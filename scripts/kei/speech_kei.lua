@@ -36,6 +36,9 @@ Merge(speech, {
         GENERIC = {
             ITEMMIMIC = "伪装得不错。但我已经记住你的反应模式了。",
         },
+        KEI_RECALL_ROTOR_DRONE = {
+            NOT_MINE = "这不是我的无人机",
+        },
         ACTIVATE = {
             LOCKED_GATE = "权限不足。需要找到正确的解锁方式。",
             HOSTBUSY = "他现在没有空。先把自己的事情处理好吧。",

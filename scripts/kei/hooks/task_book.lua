@@ -26,11 +26,12 @@ AddModRPCHandler("TendouKei", "RefuseTask", function(player, task_id)
     end
 end)
 
--- The task book only exposes the two Kei base skins. Keep the allow-list on
+-- The task book only exposes the Kei base skins. Keep the allow-list on
 -- the server so the client cannot request an arbitrary skin name.
 local KEI_TASK_BOOK_SKINS = {
     kei_none = true,
     kei_skin_decagrammaton = true,
+    kei_skin_maid = true,
 }
 
 AddModRPCHandler("TendouKei", "SetKeiTaskBookSkin", function(player, skin_name)

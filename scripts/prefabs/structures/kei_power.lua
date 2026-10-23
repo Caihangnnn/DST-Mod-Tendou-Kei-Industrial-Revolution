@@ -5,15 +5,16 @@ local Power = require("kei/power_system")
 local DEVICE_VISUAL_SCALE = 2
 local BATTERY_HAMMER_ANIM_SPEED = 3
 local ELECTROBANK_CHARGE_TIME = 60
-local ELECTROBANK_METER_BLOOM_SYMBOL = "charger_meter_bloom"
-local ELECTROBANK_METER_BLOOM_LEVELS = 10
+local ELECTROBANK_METER_SYMBOL_PREFIX = "meter_"
+local ELECTROBANK_METER_LEVELS = 15
 local ELECTROBANK_STOP_ANIMATION = "stop"
 -- Completing a charge uses the post-working animation before entering the
 -- charged idle state. Removing a battery goes directly to `off`.
 local ELECTROBANK_COMPLETE_ANIMATION = "working_pst"
--- The charger consumes power continuously through the power-system tick and
--- updates the stepped loop symbols in five-second intervals.
-local ELECTROBANK_CHARGE_TICK = 5
+-- The charger consumes power continuously through the power-system tick.
+-- Fifteen four-second steps line up with the fifteen authored meter layers
+-- while keeping the total charge time at sixty seconds.
+local ELECTROBANK_CHARGE_TICK = 4
 -- Nodes are small ground sprites, so their render bounds are too small for
 -- comfortable mouse targeting.  This is only the invisible physics hit
 -- radius; it does not scale the node animation.
@@ -183,20 +184,18 @@ local function SetChargerMeter(inst, progress)
     end
 
     -- Match wx78_drone_zap_overlay: the progress symbols belong to the
-    -- current AnimState, so change only their visibility. Do not play the
-    -- separate animation or create a second entity; either would reset the
-    -- working_loop symbols and can make the bar appear full immediately.
-    inst.AnimState:Hide(ELECTROBANK_METER_BLOOM_SYMBOL)
-    for level = 1, ELECTROBANK_METER_BLOOM_LEVELS do
-        inst.AnimState:Hide(ELECTROBANK_METER_BLOOM_SYMBOL .. "_" .. level)
+    -- current AnimState, so change only their visibility. Keep exactly one
+    -- of meter_1..meter_15 visible instead of stacking the full set of fills.
+    for level = 1, ELECTROBANK_METER_LEVELS do
+        inst.AnimState:Hide(ELECTROBANK_METER_SYMBOL_PREFIX .. level)
     end
 
-    -- Ten equal intervals: below 10% is empty, 10%~<20% is _1, ...,
-    -- 90%~<100% is _9, and exactly 100% is _10.
-    local level = progress >= 1 and ELECTROBANK_METER_BLOOM_LEVELS
-        or math.floor(progress * ELECTROBANK_METER_BLOOM_LEVELS)
+    -- Fifteen equal intervals: 0% is empty, each additional 1/15 of charge
+    -- advances one image, and exactly 100% shows meter_15.
+    local level = progress >= 1 and ELECTROBANK_METER_LEVELS
+        or math.floor(progress * ELECTROBANK_METER_LEVELS)
     if level > 0 then
-        inst.AnimState:Show(ELECTROBANK_METER_BLOOM_SYMBOL .. "_" .. level)
+        inst.AnimState:Show(ELECTROBANK_METER_SYMBOL_PREFIX .. level)
     end
 end
 
@@ -224,12 +223,9 @@ local function ApplyChargerAnimation(inst, animation)
     end
 
     -- Changing the charger's main animation can rebuild the shared KAnim
-    -- symbol state. Re-apply the loop symbols after entering the loop so they
-    -- cannot fall back to the last/full frame when a battery is
-    -- inserted.
-    if animation == "working_loop" then
-        SetChargerMeter(inst, inst.kei_electrobank_charge_progress or 0)
-    end
+    -- symbol state. Re-apply the selected meter level after every animation
+    -- transition so the authored layers never appear all at once.
+    SetChargerMeter(inst, inst.kei_electrobank_charge_progress or 0)
 end
 
 local function QueueChargerAnimationSync(inst)
@@ -822,6 +818,10 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
                 "keichargerresumeddirty"
             )
             inst._kei_charger_progress:set(0)
+            -- All authored meter layers are present in every charger
+            -- animation. Explicitly hide them before the first frame is
+            -- rendered so a newly spawned, empty charger cannot look full.
+            SetChargerMeter(inst, 0)
             inst._kei_charger_contents = net_tinybyte(
                 inst.GUID,
                 prefab .. "._contents",

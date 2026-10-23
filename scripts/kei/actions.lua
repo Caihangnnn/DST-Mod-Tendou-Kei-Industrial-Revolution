@@ -198,12 +198,61 @@ rotor_pilot_action.mount_valid = true
 local rotor_beam_action = AddAction("KEI_ROTOR_BEAM", "光束", CastRotorControllerSpell)
 rotor_beam_action.mount_valid = true
 
-local rotor_recall_action = AddAction("KEI_RECALL_ROTOR_DRONE", "收回", function(act)
-    local drone = act ~= nil and act.target or nil
-    if drone == nil or drone.RecallForOwner == nil then
+local function IsDroneGroundStandby(drone)
+    if drone == nil or not drone:IsValid() then
         return false
     end
-    return drone:RecallForOwner(act.doer)
+    if drone.IsGroundStandby ~= nil then
+        return drone:IsGroundStandby()
+    end
+    if drone.is_ground_standby ~= nil then
+        return drone.is_ground_standby:value()
+    end
+    if drone.sg ~= nil then
+        return drone.sg:HasStateTag("dormant")
+    end
+    return false
+end
+
+local rotor_recall_action = AddAction("KEI_RECALL_ROTOR_DRONE", "收回", function(act)
+    local drone = act ~= nil and act.target or nil
+    local doer = act ~= nil and act.doer or nil
+    if drone == nil or not drone:IsValid() or doer == nil or not doer:IsValid() then
+        return false
+    end
+
+    if not IsDroneGroundStandby(drone) then
+        return false
+    end
+
+    local is_owner = false
+    if drone._kei_drone_owner == doer then
+        is_owner = true
+    elseif doer.userid ~= nil and doer.userid ~= "" then
+        if drone._kei_drone_owner_userid == doer.userid then
+            is_owner = true
+        elseif drone._kei_drone_owner_userid_net ~= nil
+            and drone._kei_drone_owner_userid_net:value() == doer.userid
+        then
+            is_owner = true
+        end
+    end
+
+    if is_owner then
+        if drone.RecallForOwner ~= nil then
+            return drone:RecallForOwner(doer)
+        end
+        return false
+    else
+        if doer.components.talker ~= nil then
+            local fail_str = (STRINGS.CHARACTERS.KEI.ACTIONFAIL
+                and STRINGS.CHARACTERS.KEI.ACTIONFAIL.KEI_RECALL_ROTOR_DRONE
+                and STRINGS.CHARACTERS.KEI.ACTIONFAIL.KEI_RECALL_ROTOR_DRONE.NOT_MINE)
+                or "这不是我的无人机"
+            doer.components.talker:Say(fail_str)
+        end
+        return false, "NOT_MINE"
+    end
 end)
 rotor_recall_action.mount_valid = true
 rotor_recall_action.rmb = true
@@ -1919,6 +1968,23 @@ AddComponentAction("SCENE", "inspectable", function(inst, doer, actions, right)
         table.insert(actions, ACTIONS.KEI_CHARGER_HARVEST)
     end
 
+    if right and inst:HasTag("kei_rotor_surveyor") and not IsNonInteractiveFx(inst) then
+        local activeitem = doer ~= nil
+            and doer.replica ~= nil
+            and doer.replica.inventory ~= nil
+            and doer.replica.inventory:GetActiveItem()
+            or nil
+        if activeitem == nil
+            and IsDroneGroundStandby(inst)
+            and doer ~= nil
+            and not doer:HasTag("playerghost")
+            and TUNING.KEI_ROTOR_ALLOW_GROUND_RECALL ~= false
+        then
+            table.insert(actions, ACTIONS.KEI_RECALL_ROTOR_DRONE)
+        end
+        return
+    end
+
     if not right or not IsKei(doer) or IsNonInteractiveFx(inst) then
         return
     end
@@ -1939,18 +2005,6 @@ AddComponentAction("SCENE", "inspectable", function(inst, doer, actions, right)
     end
 
     if not inst:HasTag("kei_data_recorder") then
-        if inst:HasTag("kei_rotor_surveyor")
-            and inst.RecallForOwner ~= nil
-            and inst._kei_drone_owner_userid_net ~= nil
-            and inst._kei_drone_owner_userid_net:value() == doer.userid
-        then
-            local activeitem = doer.replica.inventory ~= nil
-                and doer.replica.inventory:GetActiveItem()
-                or nil
-            if activeitem == nil then
-                table.insert(actions, ACTIONS.KEI_RECALL_ROTOR_DRONE)
-            end
-        end
         return
     end
 

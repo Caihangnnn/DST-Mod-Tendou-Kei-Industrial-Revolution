@@ -10,6 +10,8 @@ local assets =
     Asset("ANIM", "anim/kei_drone.zip"),
     Asset("ANIM", "anim/wx78_map_marker.zip"),
     Asset("ANIM", "anim/kei_halo_350.zip"),
+    Asset("ATLAS", "images/map_icons/kei_drone.xml"),
+    Asset("IMAGE", "images/map_icons/kei_drone.tex"),
 }
 
 local prefabs =
@@ -33,6 +35,19 @@ local function PlayDroneAnimation(inst, prefix, loop, side, directional)
     return DroneAnimation.Play(inst, prefix, loop, side, false, false, directional)
 end
 
+local function IsGroundStandby(inst)
+    if inst == nil or not inst:IsValid() then
+        return false
+    end
+    if inst.is_ground_standby ~= nil then
+        return inst.is_ground_standby:value()
+    end
+    if inst.sg ~= nil then
+        return inst.sg:HasStateTag("dormant")
+    end
+    return false
+end
+
 local function HasProjectionRequest(inst)
     return (inst.scanning ~= nil and inst.scanning:value())
         or (inst.skill_beam_name ~= nil and inst.skill_beam_name:value() ~= "")
@@ -45,8 +60,10 @@ local function RefreshProjectionState(inst)
 
     local state_name = inst.sg.currentstate.name
     if HasProjectionRequest(inst) then
-        if state_name == "flight" or state_name == "projection_pst" then
+        if state_name == "flight" or state_name == "projection_pst" or state_name == "landing" then
             inst.sg:GoToState("projection")
+        elseif state_name == "dormant" or state_name == "land_pst" then
+            inst.sg:GoToState("takeoff")
         end
     elseif state_name == "projection_loop" then
         inst.sg:GoToState("projection_pst")
@@ -93,7 +110,7 @@ local function CreateDroneGroundDecal(side)
     inst.entity:AddAnimState()
     inst.AnimState:SetBank("kei_drone")
     inst.AnimState:SetBuild("kei_drone")
-    PlayDroneAnimation(inst, "idle_ground", true, side, true)
+    PlayDroneAnimation(inst, "scan_decal", true, side, true)
     inst.AnimState:SetLightOverride(0.15)
     inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
     inst.AnimState:SetLayer(LAYER_BACKGROUND)
@@ -434,9 +451,26 @@ local function RecallForOwner(inst, owner)
         or not controller:IsValid()
         or controller.RecallBoundDrone == nil
     then
-        return false
+        if owner ~= nil and owner.components ~= nil and owner.components.inventory ~= nil then
+            controller = owner.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
+            if controller == nil or controller.prefab ~= "kei_drone_controller" then
+                controller = owner.components.inventory:FindItem(function(item)
+                    return item.prefab == "kei_drone_controller"
+                end)
+            end
+        end
     end
-    return controller:RecallBoundDrone(owner)
+
+    if controller ~= nil and controller:IsValid() and controller.RecallBoundDrone ~= nil then
+        return controller:RecallBoundDrone(owner)
+    end
+
+    RotorSurveyRegistry.Unregister(inst)
+    if inst.components ~= nil and inst.components.follower ~= nil then
+        inst.components.follower:SetLeader(nil)
+    end
+    inst:Remove()
+    return true
 end
 
 local function StopFollowMovement(inst)
@@ -685,7 +719,10 @@ local function fn()
     inst.build = net_hash(inst.GUID, "kei_rotor_surveyor.build", "builddirty")
     inst.skill_beam_name = net_string(inst.GUID, "kei_rotor_surveyor.skill_beam", "skillbeamdirty")
     inst._kei_drone_owner_userid_net = net_string(inst.GUID, "kei_rotor_surveyor.owner_userid")
+    inst.is_ground_standby = net_bool(inst.GUID, "kei_rotor_surveyor.is_ground_standby")
     inst:AddComponent("spawnfader")
+
+    inst.IsGroundStandby = IsGroundStandby
 
     inst.entity:SetPristine()
 
@@ -741,10 +778,10 @@ end
 
 local globalicon, revealableicon = MakeGlobalTrackingIcons("kei_rotor_surveyor", {
     icondata = {
-        icon = "wx78_drone_scout",
+        icon = "kei_drone",
         priority = 21,
-        globalicon = "wx78_drone_scout_global",
-        selectedicon = "wx78_drone_scout_selected",
+        globalicon = "kei_drone",
+        selectedicon = "kei_drone",
         selectedpriority = MINIMAP_DECORATION_PRIORITY,
         fogrevealer = true,
     },

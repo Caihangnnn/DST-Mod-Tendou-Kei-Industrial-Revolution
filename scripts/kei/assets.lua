@@ -57,6 +57,7 @@ local ATLAS_ASSETS = {
     "images/avatars/self_inspect_kei",
     "images/map_icons/kei",
     "images/map_icons/wandering_trader",
+    "images/map_icons/kei_drone",
     "images/saveslot_portraits/kei",
     "images/inventoryimages/kei_items",
     "images/inventoryimages/kei_exp",
@@ -98,3 +99,4 @@ end
 
 AddMinimapAtlas("images/map_icons/kei.xml")
 AddMinimapAtlas("images/map_icons/wandering_trader.xml")
+AddMinimapAtlas("images/map_icons/kei_drone.xml")

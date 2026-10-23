@@ -632,6 +632,34 @@ local function CastRotorBeam(inst)
     CastControllerSpell(inst)
 end
 
+local function EnsureDroneForBeam(inst, doer)
+    local drone = FindBoundDrone(inst, doer)
+    if drone == nil then
+        local x, _, z = doer.Transform:GetWorldPosition()
+        drone = SpawnPrefab("kei_rotor_surveyor")
+        if drone == nil then
+            return nil
+        end
+        drone.Physics:Teleport(x, 0.01, z)
+        SetBoundDrone(inst, drone, doer)
+        drone.sg:GoToState("takeoff")
+        return drone
+    end
+
+    if drone.sg ~= nil then
+        local state_name = drone.sg.currentstate ~= nil and drone.sg.currentstate.name or nil
+        if state_name == "dormant" or (drone.IsGroundStandby ~= nil and drone:IsGroundStandby()) then
+            drone.sg:GoToState("takeoff")
+        elseif state_name == "land_pst" then
+            drone.sg:GoToState("takeoff")
+        elseif state_name == "landing" then
+            drone.sg:GoToState("projection")
+        end
+    end
+
+    return drone
+end
+
 local function ActivateRotorBeam(inst, doer, beam_name)
     if not TheWorld.ismastersim or inst == nil or doer == nil then
         return false
@@ -640,8 +668,8 @@ local function ActivateRotorBeam(inst, doer, beam_name)
         return false
     end
 
-    local drone = EnsureBoundDrone(inst, doer)
-    if drone == nil or not IsDroneAirborne(drone) or drone.SetSkillBeam == nil then
+    local drone = EnsureDroneForBeam(inst, doer)
+    if drone == nil or drone.SetSkillBeam == nil then
         return false
     end
 

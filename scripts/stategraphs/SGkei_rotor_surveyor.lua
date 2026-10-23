@@ -124,6 +124,15 @@ local states =
             inst.Physics:Stop()
             inst.Physics:Teleport(x, 0.01, z)
             PlayDroneAnimation(inst, "idle_ground", true, false, true, true)
+            if inst.is_ground_standby ~= nil then
+                inst.is_ground_standby:set(true)
+            end
+        end,
+
+        onexit = function(inst)
+            if inst.is_ground_standby ~= nil then
+                inst.is_ground_standby:set(false)
+            end
         end,
 
         onupdate = UpdateGround,
@@ -146,7 +155,11 @@ local states =
         {
             EventHandler("animover", function(inst)
                 if inst.AnimState:AnimDone() then
-                    inst.sg:GoToState("flight")
+                    if HasProjectionRequest(inst) then
+                        inst.sg:GoToState("projection")
+                    else
+                        inst.sg:GoToState("flight")
+                    end
                 end
             end),
         },
@@ -155,7 +168,11 @@ local states =
             if inst.sg.currentstate ~= nil
                 and inst.sg.currentstate.name == "takeoff"
             then
-                inst.sg:GoToState("flight")
+                if HasProjectionRequest(inst) then
+                    inst.sg:GoToState("projection")
+                else
+                    inst.sg:GoToState("flight")
+                end
             end
         end,
     },
