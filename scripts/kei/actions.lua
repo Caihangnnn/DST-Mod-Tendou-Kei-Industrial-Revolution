@@ -191,12 +191,15 @@ end
 
 local rotor_control_action = AddAction("KEI_ROTOR_CONTROL", "控制", CastRotorControllerSpell)
 rotor_control_action.mount_valid = true
+rotor_control_action.invalid_hold_action = true
 
 local rotor_pilot_action = AddAction("KEI_ROTOR_PILOT", "驾驶", CastRotorControllerSpell)
 rotor_pilot_action.mount_valid = true
+rotor_pilot_action.invalid_hold_action = true
 
 local rotor_beam_action = AddAction("KEI_ROTOR_BEAM", "光束", CastRotorControllerSpell)
 rotor_beam_action.mount_valid = true
+rotor_beam_action.invalid_hold_action = true
 
 local function IsDroneGroundStandby(drone)
     if drone == nil or not drone:IsValid() then
@@ -256,6 +259,7 @@ local rotor_recall_action = AddAction("KEI_RECALL_ROTOR_DRONE", "收回", functi
 end)
 rotor_recall_action.mount_valid = true
 rotor_recall_action.rmb = true
+rotor_recall_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_RECALL_ROTOR_DRONE, "doshortaction")
 
 local function IsClearTeleportPoint(pt)
@@ -637,6 +641,7 @@ flamethrower_action.mount_valid = false
 flamethrower_action.rmb = true
 flamethrower_action.distance = math.huge
 flamethrower_action.priority = 3
+flamethrower_action.invalid_hold_action = true
 AddStategraphActionHandler("wilson", ActionHandler(ACTIONS.KEI_MUTATEDWARG_FLAMETHROWER, "kei_mutatedwarg_flamethrower"))
 AddStategraphActionHandler("wilson_client", ActionHandler(ACTIONS.KEI_MUTATEDWARG_FLAMETHROWER, "kei_mutatedwarg_flamethrower"))
 
@@ -852,6 +857,7 @@ end)
 charge_action.mount_valid = true
 charge_action.rmb = true
 charge_action.priority = 2
+charge_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_CHARGE, "doshortaction")
 
 local rotor_recharge_action = AddAction("KEI_RECHARGE_ROTOR", "充电", function(act)
@@ -875,6 +881,7 @@ end)
 rotor_recharge_action.mount_valid = true
 rotor_recharge_action.rmb = true
 rotor_recharge_action.priority = 2
+rotor_recharge_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_RECHARGE_ROTOR, "give")
 
 -- 右键修理工具：恢复机体完整度，也就是 health 组件。
@@ -892,6 +899,7 @@ end)
 repair_action.mount_valid = true
 repair_action.rmb = true
 repair_action.priority = 2
+repair_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_REPAIR, "doshortaction")
 
 local dormant_action = AddAction("KEI_DORMANT", "休眠", function(act)
@@ -903,6 +911,7 @@ end)
 dormant_action.mount_valid = false
 dormant_action.rmb = true
 dormant_action.priority = 5
+dormant_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_DORMANT, "kei_dormant_poweroff")
 
 local wake_action = AddAction("KEI_WAKE", "唤醒", function(act)
@@ -914,6 +923,7 @@ end)
 wake_action.mount_valid = false
 wake_action.rmb = true
 wake_action.priority = 5
+wake_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_WAKE, "kei_dormant_poweron")
 
 local map_teleport_action = AddAction("KEI_MAP_TELEPORT", "传送", function(act)
@@ -1699,6 +1709,7 @@ local submit_cd_action = AddAction("KEI_SUBMIT_CD", "提交记录", function(act
 end)
 submit_cd_action.mount_valid = true
 submit_cd_action.rmb = true
+submit_cd_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_SUBMIT_CD, "give")
 
 -- 记录中途取消会返还原本的初级巨兽协议 CD，记录仪回到 idle。
@@ -1710,6 +1721,7 @@ local stop_record_action = AddAction("KEI_STOP_RECORD", "停止记录", function
 end)
 stop_record_action.mount_valid = true
 stop_record_action.rmb = true
+stop_record_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_STOP_RECORD, "doshortaction")
 
 -- 巨兽死亡后，从记录仪收获对应的战斗协议 CD。
@@ -1721,6 +1733,7 @@ local harvest_action = AddAction("KEI_HARVEST_RECORD", "收获数据", function(
 end)
 harvest_action.mount_valid = true
 harvest_action.rmb = true
+harvest_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_HARVEST_RECORD, "doshortaction")
 
 -- 未激活的数据记录器可以空手右键收回为部署包。
@@ -1732,6 +1745,7 @@ local packup_record_action = AddAction("KEI_PACKUP_RECORDER", "收回", function
 end)
 packup_record_action.mount_valid = true
 packup_record_action.rmb = true
+packup_record_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_PACKUP_RECORDER, "doshortaction")
 
 local function GiveCopiedCD(doer, cd)
@@ -1799,6 +1813,7 @@ local copy_cd_action = AddAction("KEI_COPY_DATA_CD", "拷贝数据", function(ac
 end)
 copy_cd_action.mount_valid = true
 copy_cd_action.rmb = true
+copy_cd_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_COPY_DATA_CD, "give")
 
 local function AnalyzeEquipment(tool, target, doer)
@@ -1902,6 +1917,7 @@ analyze_action.mount_valid = true
 -- 喂食或自定义交互动作；否则这些动作可能在 USEITEM 排序时抢先执行。
 analyze_action.rmb = true
 analyze_action.priority = HIGH_ACTION_PRIORITY
+analyze_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_ANALYZE_EQUIP, "give")
 
 -- USEITEM：拿着某个物品点另一个目标时添加动作，例如 CD -> 记录仪、解析工具 -> 装备。

@@ -392,8 +392,11 @@ local KeiProtocolSlots = Class(function(self, inst)
 
     local combat = inst.components ~= nil and inst.components.combat or nil
     if combat ~= nil then
-        self._old_combat_getattacked = combat.GetAttacked
-        combat.GetAttacked = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
+        -- Current DST routes normal attacks through GetAttacked_Internal.
+        self._old_combat_getattacked = combat.GetAttacked_Internal or combat.GetAttacked
+        local attacked_method = combat.GetAttacked_Internal ~= nil and "GetAttacked_Internal" or "GetAttacked"
+        self._kei_combat_attacked_method = attacked_method
+        self._kei_combat_getattacked_hook = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
             local reduction = self.basic_attribute_modifiers.fixed_damage_reduction or 0
             local true_fixed_damage = 0
             local attacker_combat = attacker ~= nil
@@ -467,6 +470,7 @@ local KeiProtocolSlots = Class(function(self, inst)
             end
             return result
         end
+        combat[attacked_method] = self._kei_combat_getattacked_hook
 
         self._old_combat_calcdamage = combat.CalcDamage
         combat.CalcDamage = function(component, target, weapon, multiplier, ...)
@@ -1327,8 +1331,11 @@ function KeiProtocolSlots:OnRemoveFromEntity()
 
     local combat = self.inst.components ~= nil and self.inst.components.combat or nil
     if combat ~= nil then
-        if self._old_combat_getattacked ~= nil then
-            combat.GetAttacked = self._old_combat_getattacked
+        local attacked_method = self._kei_combat_attacked_method or "GetAttacked"
+        if self._old_combat_getattacked ~= nil
+            and combat[attacked_method] == self._kei_combat_getattacked_hook
+        then
+            combat[attacked_method] = self._old_combat_getattacked
         end
         if self._old_combat_calcdamage ~= nil then
             combat.CalcDamage = self._old_combat_calcdamage
@@ -1337,6 +1344,8 @@ function KeiProtocolSlots:OnRemoveFromEntity()
             combat.DoAttack = self._old_combat_doattack
         end
     end
+    self._kei_combat_attacked_method = nil
+    self._kei_combat_getattacked_hook = nil
 end
 
 function KeiProtocolSlots:CanUnlockNextSlot()

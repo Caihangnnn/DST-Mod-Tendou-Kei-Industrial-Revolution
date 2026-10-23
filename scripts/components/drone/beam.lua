@@ -210,9 +210,9 @@ local function RemoveShieldSource(source, target)
     local combat = target.components ~= nil and target.components.combat or nil
     if combat ~= nil
         and target._kei_rotor_beam_shield_combat_hook ~= nil
-        and combat.GetAttacked == target._kei_rotor_beam_shield_combat_hook
+        and combat[target._kei_rotor_beam_shield_combat_method or "GetAttacked"] == target._kei_rotor_beam_shield_combat_hook
     then
-        combat.GetAttacked = target._kei_rotor_beam_shield_old_combat_getattacked
+        combat[target._kei_rotor_beam_shield_combat_method or "GetAttacked"] = target._kei_rotor_beam_shield_old_combat_getattacked
     end
     target._kei_rotor_beam_shield_sources = nil
     target._kei_rotor_beam_shield_hook = nil
@@ -220,6 +220,7 @@ local function RemoveShieldSource(source, target)
     target._kei_rotor_beam_shield_dodelta_hook = nil
     target._kei_rotor_beam_shield_old_dodelta = nil
     target._kei_rotor_beam_shield_combat_hook = nil
+    target._kei_rotor_beam_shield_combat_method = nil
     target._kei_rotor_beam_shield_old_combat_getattacked = nil
 end
 
@@ -278,7 +279,11 @@ local function InstallShieldSource(source, target)
 
         local combat = target.components ~= nil and target.components.combat or nil
         if combat ~= nil then
-            target._kei_rotor_beam_shield_old_combat_getattacked = combat.GetAttacked
+            -- Current DST routes normal attacks through GetAttacked_Internal.
+            target._kei_rotor_beam_shield_combat_method = combat.GetAttacked_Internal ~= nil
+                and "GetAttacked_Internal"
+                or "GetAttacked"
+            target._kei_rotor_beam_shield_old_combat_getattacked = combat[target._kei_rotor_beam_shield_combat_method]
             target._kei_rotor_beam_shield_combat_hook = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
                 local has_damage = type(damage) == "number" and damage > 0
                 local has_special_damage = spdamage ~= nil
@@ -298,7 +303,7 @@ local function InstallShieldSource(source, target)
                     ...
                 )
             end
-            combat.GetAttacked = target._kei_rotor_beam_shield_combat_hook
+            combat[target._kei_rotor_beam_shield_combat_method] = target._kei_rotor_beam_shield_combat_hook
         end
     end
 
@@ -307,10 +312,11 @@ local function InstallShieldSource(source, target)
     local combat = target.components ~= nil and target.components.combat or nil
     if combat ~= nil
         and target._kei_rotor_beam_shield_combat_hook ~= nil
-        and combat.GetAttacked ~= target._kei_rotor_beam_shield_combat_hook
+        and combat[target._kei_rotor_beam_shield_combat_method or "GetAttacked"] ~= target._kei_rotor_beam_shield_combat_hook
     then
-        target._kei_rotor_beam_shield_old_combat_getattacked = combat.GetAttacked
-        combat.GetAttacked = target._kei_rotor_beam_shield_combat_hook
+        local method = target._kei_rotor_beam_shield_combat_method or "GetAttacked"
+        target._kei_rotor_beam_shield_old_combat_getattacked = combat[method]
+        combat[method] = target._kei_rotor_beam_shield_combat_hook
     end
 
     -- Refresh the direct health hook as well. Other components may restore

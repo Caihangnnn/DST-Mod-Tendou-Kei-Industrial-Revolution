@@ -108,7 +108,9 @@ local function InstallRecorderAllyRules(inst)
     local old_can_be_ally = combat.CanBeAlly
     local old_can_target = combat.CanTarget
     local old_can_be_attacked = combat.CanBeAttacked
-    local old_get_attacked = combat.GetAttacked
+    -- Current DST routes normal attacks through GetAttacked_Internal.
+    local attacked_method = combat.GetAttacked_Internal ~= nil and "GetAttacked_Internal" or "GetAttacked"
+    local old_get_attacked = combat[attacked_method]
     local old_set_target = combat.SetTarget
 
     combat.IsAlly = function(self, target)
@@ -139,7 +141,7 @@ local function InstallRecorderAllyRules(inst)
         return old_can_be_attacked(self, attacker)
     end
 
-    combat.GetAttacked = function(self, attacker, ...)
+    combat[attacked_method] = function(self, attacker, ...)
         if IsRecorderVaultAlly(inst, attacker) then
             return true
         end

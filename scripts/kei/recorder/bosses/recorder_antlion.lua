@@ -139,8 +139,9 @@ local function RemoveShieldHooks(inst)
     end
 
     local combat = inst.components ~= nil and inst.components.combat or nil
-    if combat ~= nil and combat.GetAttacked == inst._kei_recorder_antlion_combat_hook then
-        combat.GetAttacked = inst._kei_recorder_antlion_old_combat_getattacked
+    local attacked_method = inst._kei_recorder_antlion_combat_method or "GetAttacked"
+    if combat ~= nil and combat[attacked_method] == inst._kei_recorder_antlion_combat_hook then
+        combat[attacked_method] = inst._kei_recorder_antlion_old_combat_getattacked
     end
 
     inst._kei_recorder_antlion_health_hook = nil
@@ -148,6 +149,7 @@ local function RemoveShieldHooks(inst)
     inst._kei_recorder_antlion_dodelta_hook = nil
     inst._kei_recorder_antlion_old_dodelta = nil
     inst._kei_recorder_antlion_combat_hook = nil
+    inst._kei_recorder_antlion_combat_method = nil
     inst._kei_recorder_antlion_old_combat_getattacked = nil
 end
 
@@ -185,7 +187,11 @@ local function InstallShieldHooks(inst)
 
     local combat = inst.components ~= nil and inst.components.combat or nil
     if combat ~= nil then
-        inst._kei_recorder_antlion_old_combat_getattacked = combat.GetAttacked
+        -- Current DST routes normal attacks through GetAttacked_Internal.
+        inst._kei_recorder_antlion_combat_method = combat.GetAttacked_Internal ~= nil
+            and "GetAttacked_Internal"
+            or "GetAttacked"
+        inst._kei_recorder_antlion_old_combat_getattacked = combat[inst._kei_recorder_antlion_combat_method]
         inst._kei_recorder_antlion_combat_hook = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
             local has_damage = type(damage) == "number" and damage > 0
             if HasLivingCastles(inst) and (has_damage or spdamage ~= nil) then
@@ -196,7 +202,7 @@ local function InstallShieldHooks(inst)
                 component, attacker, damage, weapon, stimuli, spdamage, ...
             )
         end
-        combat.GetAttacked = inst._kei_recorder_antlion_combat_hook
+        combat[inst._kei_recorder_antlion_combat_method] = inst._kei_recorder_antlion_combat_hook
     end
 end
 

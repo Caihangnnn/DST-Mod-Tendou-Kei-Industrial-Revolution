@@ -193,6 +193,7 @@ local charger_insert_action = AddAction(
     InsertElectrobankIntoCharger
 )
 charger_insert_action.priority = 25
+charger_insert_action.invalid_hold_action = true
 
 local charger_harvest_action = AddAction(
     "KEI_CHARGER_HARVEST",
@@ -200,6 +201,7 @@ local charger_harvest_action = AddAction(
     HarvestChargedElectrobank
 )
 charger_harvest_action.priority = 25
+charger_harvest_action.invalid_hold_action = true
 
 AddStategraphActionHandler(
     "wilson",
@@ -254,6 +256,7 @@ local place_node_action = AddAction("KEI_POWER_PLACE_NODE", "建立节点", func
 end)
 place_node_action.rmb = true
 place_node_action.priority = 20
+place_node_action.invalid_hold_action = true
 AddStategraphActionHandler("wilson", ActionHandler(ACTIONS.KEI_POWER_PLACE_NODE, "doshortaction"))
 AddStategraphActionHandler("wilson_client", ActionHandler(ACTIONS.KEI_POWER_PLACE_NODE, "doshortaction"))
 
@@ -287,6 +290,7 @@ local connect_action = AddAction("KEI_POWER_CONNECT", "连接电线", function(a
 end)
 connect_action.rmb = true
 connect_action.priority = 25
+connect_action.invalid_hold_action = true
 connect_action.pre_action_cb = function(act)
     if TheWorld ~= nil and not TheWorld.ismastersim and ThePlayer ~= nil then
         -- Mirror the two-click endpoint state locally so preview responds

@@ -354,8 +354,11 @@ function KeiExperience:InstallDamageProtection()
         return
     end
 
-    self._old_combat_getattacked = combat.GetAttacked
-    combat.GetAttacked = function(component, ...)
+    -- Current DST routes normal attacks through GetAttacked_Internal.
+    local attacked_method = combat.GetAttacked_Internal ~= nil and "GetAttacked_Internal" or "GetAttacked"
+    self._kei_combat_attacked_method = attacked_method
+    self._old_combat_getattacked = combat[attacked_method]
+    self._kei_combat_getattacked_hook = function(component, ...)
         self._combat_damage_depth = self._combat_damage_depth + 1
         local results = Pack(pcall(self._old_combat_getattacked, component, ...))
         self._combat_damage_depth = math.max(0, self._combat_damage_depth - 1)
@@ -364,6 +367,7 @@ function KeiExperience:InstallDamageProtection()
         end
         return unpack(results, 2, results.n)
     end
+    combat[attacked_method] = self._kei_combat_getattacked_hook
 
     self._old_health_dodelta = health.DoDelta
     health.DoDelta = function(component, amount, ...)
@@ -434,10 +438,15 @@ function KeiExperience:OnRemoveFromEntity()
     local health = self.inst.components ~= nil and self.inst.components.health or nil
     if combat ~= nil then
         combat.externaldamagemultipliers:RemoveModifier(self.inst, AMPLIFICATION_DAMAGE_KEY)
-        if self._old_combat_getattacked ~= nil then
-            combat.GetAttacked = self._old_combat_getattacked
+        local attacked_method = self._kei_combat_attacked_method or "GetAttacked"
+        if self._old_combat_getattacked ~= nil
+            and combat[attacked_method] == self._kei_combat_getattacked_hook
+        then
+            combat[attacked_method] = self._old_combat_getattacked
         end
     end
+    self._kei_combat_attacked_method = nil
+    self._kei_combat_getattacked_hook = nil
     if health ~= nil then
         health.externalabsorbmodifiers:RemoveModifier(self.inst, AMPLIFICATION_ABSORB_KEY)
         if self._old_health_dodelta ~= nil then
