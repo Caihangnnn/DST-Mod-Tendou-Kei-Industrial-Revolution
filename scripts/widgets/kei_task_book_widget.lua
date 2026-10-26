@@ -21,11 +21,13 @@ local KEI_SKIN_OPTIONS = {
     { skin = "kei_none", name = "新生" },
     { skin = "kei_skin_decagrammaton", name = "十字神名" },
     { skin = "kei_skin_maid", name = "女仆" },
+    { skin = "kei_skin_hmaid", name = "和服女仆" },
 }
 local KEI_SKIN_INDEX = {
     kei_none = 1,
     kei_skin_decagrammaton = 2,
     kei_skin_maid = 3,
+    kei_skin_hmaid = 4,
 }
 local KEI_PORTRAIT_FACINGS = {
     FACING_DOWN,
