@@ -27,18 +27,24 @@ local RotorSurveySkills = {
         pending_5 = 4096,
         pending_6 = 8192,
     },
-    DEFAULT_MASK = 1,
+    DEFAULT_MASK = 1 + 2 + 128 + 256,
 }
 
+local DEFAULT_SKILLS = {
+    enable_drone = true,
+    pilot = true,
+    survey = true,
+    follow = true,
+}
+
+RotorSurveySkills.DEFAULT_SKILLS = DEFAULT_SKILLS
+
 local SKILL_BY_RECIPE = {
-    kei_rotor_skill_pilot = "pilot",
     kei_rotor_skill_resurrection = "resurrection",
     kei_rotor_skill_heal = "heal",
     kei_rotor_skill_strengthen = "strengthen",
     kei_rotor_skill_confinement = "confinement",
     kei_rotor_skill_dead = "dead",
-    kei_rotor_skill_survey = "survey",
-    kei_rotor_skill_follow = "follow",
     kei_rotor_skill_teleport = "teleport",
     kei_rotor_skill_collect = "collect",
     kei_rotor_skill_friendly = "friendly",
@@ -64,6 +70,9 @@ function RotorSurveySkills.GetMask(inst)
 end
 
 function RotorSurveySkills.HasSkill(inst, skill)
+    if DEFAULT_SKILLS[skill] then
+        return true
+    end
     if skill == "collect_harvest" then
         local skills = inst ~= nil and inst.components ~= nil and inst.components["drone/skills"] or nil
         if skills ~= nil then

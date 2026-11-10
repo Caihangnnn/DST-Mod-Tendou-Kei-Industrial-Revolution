@@ -31,8 +31,46 @@ local KeiTaskBook = Class(function(self, inst)
     self.task_version = TaskBook.TASK_VERSION
     self.completed_task_count = 0
     self.claimed_task_milestones = {}
+    self.creature_marks = {}
+    self._encounter_task = nil
+    self._on_murdered_fn = nil
     self:SyncNetValues()
+
+    if TheWorld ~= nil and TheWorld.ismastersim then
+        self._on_murdered_fn = function(_, data)
+            local victim = data ~= nil and data.victim or nil
+            if victim ~= nil and type(victim.prefab) == "string" then
+                self:MarkCreatureDeathWitnessed(victim.prefab)
+            end
+        end
+        inst:ListenForEvent("murdered", self._on_murdered_fn)
+        self._encounter_task = inst:DoPeriodicTask(
+            TUNING.KEI_TASK_ENCOUNTER_CHECK_PERIOD or 1,
+            function()
+                self:ScanNearbyCreatures()
+            end
+        )
+    end
 end)
+
+function KeiTaskBook:OnRemoveFromEntity()
+    if self._encounter_task ~= nil then
+        self._encounter_task:Cancel()
+        self._encounter_task = nil
+    end
+    if self._on_murdered_fn ~= nil then
+        self.inst:RemoveEventCallback("murdered", self._on_murdered_fn)
+        self._on_murdered_fn = nil
+    end
+end
+
+function KeiTaskBook:SyncCreatureMarks()
+    if self.inst._kei_taskbook_creature_marks ~= nil then
+        self.inst._kei_taskbook_creature_marks:set(
+            TaskBook.EncodeCreatureMarks(self.creature_marks, self.tasks)
+        )
+    end
+end
 
 function KeiTaskBook:SyncNetValues()
     if self.inst._kei_taskbook_records ~= nil then self.inst._kei_taskbook_records:set(TaskBook.EncodeRecords(self.records)) end
@@ -41,6 +79,7 @@ function KeiTaskBook:SyncNetValues()
     if self.inst._kei_taskbook_completed_count ~= nil then
         self.inst._kei_taskbook_completed_count:set(self.completed_task_count or 0)
     end
+    self:SyncCreatureMarks()
 end
 
 local function GetWorldDay()
@@ -620,6 +659,115 @@ function KeiTaskBook:IsCombatProtocolRecorded(prefab)
     return protocol ~= nil and self.records[TaskBook.MakeId("combat", protocol)] == true
 end
 
+function KeiTaskBook:IsTargetInTasks(prefab)
+    if type(prefab) ~= "string" then
+        return false
+    end
+    for _, task in ipairs(self.tasks) do
+        if task.target_prefab == prefab then
+            return true
+        end
+    end
+    return false
+end
+
+function KeiTaskBook:GetCreatureMarkMask(prefab)
+    if type(prefab) ~= "string" then
+        return 0
+    end
+    return TaskBook.NormalizeCreatureMarkMask(self.creature_marks[prefab] or 0)
+end
+
+function KeiTaskBook:GetCreatureMarks(prefab)
+    local mask = self:GetCreatureMarkMask(prefab)
+    return {
+        mask = mask,
+        encountered = TaskBook.HasCreatureMark(mask, "encountered"),
+        scanned = TaskBook.HasCreatureMark(mask, "scanned"),
+        witnessed_death = TaskBook.HasCreatureMark(mask, "witnessed_death"),
+    }
+end
+
+function KeiTaskBook:IsCreatureScanned(prefab)
+    return TaskBook.HasCreatureMark(self:GetCreatureMarkMask(prefab), "scanned")
+end
+
+function KeiTaskBook:ApplyCreatureMarks(prefab, flags)
+    if type(prefab) ~= "string" or type(flags) ~= "table" then
+        return false
+    end
+    if not (TaskBook.IsTaskTargetPrefab(prefab) or self:IsTargetInTasks(prefab)) then
+        return false
+    end
+
+    local mask = self:GetCreatureMarkMask(prefab)
+    local changed = false
+    for _, flag in ipairs(flags) do
+        local updated, added = TaskBook.AddCreatureMark(mask, flag)
+        if added then
+            mask = updated
+            changed = true
+        end
+    end
+    if not changed then
+        return false
+    end
+
+    self.creature_marks[prefab] = mask
+    if self:IsTargetInTasks(prefab) then
+        self:SyncCreatureMarks()
+        self.inst:PushEvent("kei_taskbook_changed", { target_prefab = prefab, creature_marks = mask })
+    end
+    return true
+end
+
+function KeiTaskBook:MarkCreatureEncountered(prefab)
+    return self:ApplyCreatureMarks(prefab, { "encountered" })
+end
+
+function KeiTaskBook:MarkCreatureScanned(prefab)
+    return self:ApplyCreatureMarks(prefab, { "scanned" })
+end
+
+function KeiTaskBook:MarkCreatureDeathWitnessed(prefab)
+    return self:ApplyCreatureMarks(prefab, { "encountered", "witnessed_death" })
+end
+
+local ENCOUNTER_CANT_TAGS = { "INLIMBO", "FX", "DECOR" }
+
+function KeiTaskBook:ScanNearbyCreatures()
+    if TheSim == nil
+        or self.inst == nil
+        or not self.inst:IsValid()
+        or self.inst:HasTag("playerghost")
+        or self.inst:IsInLimbo()
+        or self.inst.Transform == nil
+    then
+        return
+    end
+
+    local x, y, z = self.inst.Transform:GetWorldPosition()
+    local radius = TUNING.KEI_TASK_ENCOUNTER_RADIUS or 24
+    for _, ent in ipairs(TheSim:FindEntities(x, y, z, radius, nil, ENCOUNTER_CANT_TAGS) or {}) do
+        if ent ~= self.inst
+            and ent:IsValid()
+            and not ent:HasTag("player")
+            and type(ent.prefab) == "string"
+            and (TaskBook.IsTaskTargetPrefab(ent.prefab) or self:IsTargetInTasks(ent.prefab))
+        then
+            local health = ent.components ~= nil and ent.components.health or nil
+            local is_dead = (health ~= nil and health:IsDead())
+                or ent:HasTag("corpse")
+                or ent.defeated == true
+            if is_dead then
+                self:MarkCreatureDeathWitnessed(ent.prefab)
+            else
+                self:MarkCreatureEncountered(ent.prefab)
+            end
+        end
+    end
+end
+
 function KeiTaskBook:OnSave()
     return {
         records = self.records, implanted = self.implanted, tasks = self.tasks,
@@ -628,6 +776,7 @@ function KeiTaskBook:OnSave()
         last_blueprint_reward_day = self.last_blueprint_reward_day,
         task_version = self.task_version, completed_task_count = self.completed_task_count,
         claimed_task_milestones = self.claimed_task_milestones,
+        creature_marks = self.creature_marks,
     }
 end
 
@@ -640,6 +789,13 @@ function KeiTaskBook:OnLoad(data)
     for id, value in pairs(data ~= nil and data.implanted or {}) do
         local kind = TaskBook.ParseId(id)
         if value and TaskBook.IsRecordableKind(kind) then self.records[id], self.implanted[id] = true, true end
+    end
+    self.creature_marks = {}
+    for prefab, raw_mask in pairs(data ~= nil and data.creature_marks or {}) do
+        local mask = TaskBook.NormalizeCreatureMarkMask(raw_mask)
+        if type(prefab) == "string" and mask > 0 then
+            self.creature_marks[prefab] = mask
+        end
     end
     self.tasks = data ~= nil and data.tasks or {}
     self.task_serial = tonumber(data ~= nil and data.task_serial) or 0

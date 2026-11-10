@@ -57,3 +57,50 @@ AddPrefabPostInitAny(function(inst)
         end
     end)
 end)
+
+local function RecordCreatureDeathForNearbyPlayers(inst)
+    if inst == nil or not inst:IsValid() or inst:HasTag("player") or inst:IsInLimbo()
+        or type(inst.prefab) ~= "string" then
+        return
+    end
+
+    local radius = TUNING.KEI_TASK_ENCOUNTER_RADIUS or 24
+    local radius_sq = radius * radius
+    local is_registered = TaskBook.IsTaskTargetPrefab(inst.prefab)
+
+    for _, player in ipairs(AllPlayers or {}) do
+        local taskbook = player ~= nil and player:IsValid()
+            and player:HasTag("kei")
+            and not player:HasTag("playerghost")
+            and not player:IsInLimbo()
+            and player.components ~= nil
+            and player.components.kei_taskbook
+            or nil
+        if taskbook ~= nil
+            and (is_registered or taskbook:IsTargetInTasks(inst.prefab))
+            and player:GetDistanceSqToInst(inst) <= radius_sq
+        then
+            taskbook:MarkCreatureDeathWitnessed(inst.prefab)
+        end
+    end
+end
+
+AddComponentPostInit("health", function(component)
+    if TheWorld == nil or not TheWorld.ismastersim
+        or component == nil or component.inst == nil
+        or component.inst:HasTag("player")
+    then
+        return
+    end
+
+    component.inst:ListenForEvent("death", RecordCreatureDeathForNearbyPlayers)
+    if component.inst.prefab == "daywalker2" then
+        component.inst:ListenForEvent("minhealth", function(inst)
+            inst:DoTaskInTime(0, function(target)
+                if target:IsValid() and target.defeated then
+                    RecordCreatureDeathForNearbyPlayers(target)
+                end
+            end)
+        end)
+    end
+end)

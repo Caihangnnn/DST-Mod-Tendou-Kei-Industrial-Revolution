@@ -31,8 +31,8 @@ end)
 local KEI_TASK_BOOK_SKINS = {
     kei_none = true,
     kei_skin_decagrammaton = true,
-    kei_skin_maid = true,
     kei_skin_hmaid = true,
+    kei_skin_ema = true,
 }
 
 AddModRPCHandler("TendouKei", "SetKeiTaskBookSkin", function(player, skin_name)

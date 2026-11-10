@@ -139,6 +139,27 @@ AddPowerRecipe("kei_utilities_electric_item", { Ingredient("twigs", 2), Ingredie
 AddPowerRecipe("kei_utilities_electric_conduct_item", { Ingredient("goldnugget", 1), Ingredient("transistor", 1) }, "kei_utilities_electric_conduct")
 AddPowerRecipe("kei_utilities_electric_conduct_hiwatt_item", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_utilities_electric_conduct_hiwatt")
 AddPowerRecipe("kei_logic_wires_item", { Ingredient("twigs", 2), Ingredient("transistor", 1) }, "kei_logic_wires")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_floorlamp_bristle_blossom.tex")
+AddPowerRecipe("kei_floorlamp_bristle_blossom_item", { Ingredient("twigs", 2), Ingredient("transistor", 1), Ingredient("lightbulb", 1) }, "kei_floorlamp_bristle_blossom")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_space_heater.tex")
+AddPowerRecipe("kei_space_heater_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("charcoal", 2) }, "kei_space_heater")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_fanice.tex")
+AddPowerRecipe("kei_fanice_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("ice", 4) }, "kei_fanice")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_sun_lamp.tex")
+AddPowerRecipe("kei_sun_lamp_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("lightbulb", 4) }, "kei_sun_lamp")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_genetic_analysis_station.tex")
+AddRecipe2(
+    "kei_genetic_analysis_station",
+    { Ingredient("boards", 4), Ingredient("cutstone", 2), Ingredient("transistor", 2) },
+    TECH.NONE,
+    kei_config({
+        placer = "kei_genetic_analysis_station_placer",
+        atlas = "images/inventoryimages/kei_items_ir.xml",
+        image = "kei_genetic_analysis_station.tex",
+        nounlock = true,
+    }),
+    power_filters
+)
 
 -- 空白 CD 和可直接制作的协议 CD 统一放在协议栏。
 AddRecipe2(
@@ -345,14 +366,11 @@ AddRecipe2(
 
 -- 无人机技能解锁：每项技能独立消耗 1000 点当前经验，制作后永久解锁。
 local rotor_skill_recipes = {
-    { name = "kei_rotor_skill_pilot", label = "无人机技能  驾驶" },
     { name = "kei_rotor_skill_resurrection", label = "无人机技能  苏生光束" },
     { name = "kei_rotor_skill_heal", label = "无人机技能  治愈光束" },
     { name = "kei_rotor_skill_strengthen", label = "无人机技能  强化光束" },
     { name = "kei_rotor_skill_confinement", label = "无人机技能  禁锢光束" },
     { name = "kei_rotor_skill_dead", label = "无人机技能  死亡光束" },
-    { name = "kei_rotor_skill_survey", label = "无人机技能  调查光束" },
-    { name = "kei_rotor_skill_follow", label = "无人机技能  跟随" },
     { name = "kei_rotor_skill_teleport", label = "无人机技能  传送光束" },
     { name = "kei_rotor_skill_collect", label = "无人机技能  收集光束" },
     { name = "kei_rotor_skill_fishing", label = "无人机技能  捕捞光束" },

@@ -11,6 +11,12 @@ TaskBook.TASK_RARITIES = {
 }
 TaskBook.TASK_VERSION = 15
 
+TaskBook.CREATURE_MARK_BITS = {
+    encountered = 1,
+    scanned = 2,
+    witnessed_death = 4,
+}
+
 -- These prefabs are valid game entities but should never be selected as
 -- random task targets.
 TaskBook.TASK_TARGET_EXCLUSIONS = {
@@ -468,6 +474,98 @@ local function DiscoverAllScrapbookTargets()
     print("[Tendou-Kei] Task targets excluded because they have no loot: "
         .. (#ExcludedScrapbookTargets > 0 and table.concat(ExcludedScrapbookTargets, ", ") or "none"))
     AllScrapbookTargetsDiscovered = true
+end
+
+function TaskBook.EnsureTargetsDiscovered()
+    DiscoverAllScrapbookTargets()
+end
+
+function TaskBook.IsTaskTargetPrefab(prefab)
+    if type(prefab) ~= "string" or TaskBook.TASK_TARGET_EXCLUSIONS[prefab] then
+        return false
+    end
+    DiscoverAllScrapbookTargets()
+    return RuntimeTaskTargets[prefab] ~= nil
+end
+
+function TaskBook.NormalizeCreatureMarkMask(mask)
+    local value = math.floor(tonumber(mask) or 0)
+    return math.clamp(value, 0, 7)
+end
+
+function TaskBook.HasCreatureMark(mask, flag)
+    local bit_val = TaskBook.CREATURE_MARK_BITS[flag]
+    local value = TaskBook.NormalizeCreatureMarkMask(mask)
+    return bit_val ~= nil and (value % (bit_val * 2)) >= bit_val
+end
+
+function TaskBook.AddCreatureMark(mask, flag)
+    local bit_val = TaskBook.CREATURE_MARK_BITS[flag]
+    local current = TaskBook.NormalizeCreatureMarkMask(mask)
+    if bit_val == nil or TaskBook.HasCreatureMark(current, flag) then
+        return current, false
+    end
+    return current + bit_val, true
+end
+
+function TaskBook.EncodeCreatureMarks(marks, tasks)
+    local encoded, seen = {}, {}
+    if type(tasks) == "table" then
+        for _, task in ipairs(tasks) do
+            local prefab = task ~= nil and task.target_prefab or nil
+            if type(prefab) == "string" and not seen[prefab] then
+                seen[prefab] = true
+                local mask = TaskBook.NormalizeCreatureMarkMask(marks ~= nil and marks[prefab] or 0)
+                if mask > 0 then
+                    table.insert(encoded, prefab .. ":" .. tostring(mask))
+                end
+            end
+        end
+    else
+        for prefab, raw_mask in pairs(marks or {}) do
+            local mask = TaskBook.NormalizeCreatureMarkMask(raw_mask)
+            if type(prefab) == "string" and mask > 0 then
+                table.insert(encoded, prefab .. ":" .. tostring(mask))
+            end
+        end
+    end
+    table.sort(encoded)
+    return table.concat(encoded, ",")
+end
+
+function TaskBook.DecodeCreatureMarks(encoded)
+    local marks = {}
+    if type(encoded) == "string" then
+        for entry in encoded:gmatch("[^,]+") do
+            local prefab, raw_mask = entry:match("^(.+):(%d+)$")
+            local mask = TaskBook.NormalizeCreatureMarkMask(raw_mask)
+            if prefab ~= nil and mask > 0 then
+                marks[prefab] = mask
+            end
+        end
+    end
+    return marks
+end
+
+function TaskBook.GetCreatureMarks(inst, prefab)
+    local mask = 0
+    if type(prefab) == "string" then
+        local taskbook = inst ~= nil and inst.components ~= nil and inst.components.kei_taskbook or nil
+        if taskbook ~= nil then
+            mask = taskbook:GetCreatureMarkMask(prefab)
+        else
+            local encoded = inst ~= nil and inst._kei_taskbook_creature_marks ~= nil
+                and inst._kei_taskbook_creature_marks:value() or ""
+            mask = TaskBook.DecodeCreatureMarks(encoded)[prefab] or 0
+        end
+    end
+    mask = TaskBook.NormalizeCreatureMarkMask(mask)
+    return {
+        mask = mask,
+        encountered = TaskBook.HasCreatureMark(mask, "encountered"),
+        scanned = TaskBook.HasCreatureMark(mask, "scanned"),
+        witnessed_death = TaskBook.HasCreatureMark(mask, "witnessed_death"),
+    }
 end
 
 function TaskBook.GetExcludedTaskTargets()

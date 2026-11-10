@@ -124,7 +124,7 @@ local function MakeElectrobankItem(prefab, animation, image, on_eaten)
     return Prefab(prefab, fn, assets)
 end
 
-local function MakeDeviceItem(prefab, deployed_prefab, bank, build, image, item_animation, placer_animation)
+local function MakeDeviceItem(prefab, deployed_prefab, bank, build, image, item_animation, placer_animation, visual_scale)
     local assets = {
         Asset("ANIM", "anim/" .. build .. ".zip"),
         Asset("ATLAS", IR_ATLAS),
@@ -173,7 +173,7 @@ local function MakeDeviceItem(prefab, deployed_prefab, bank, build, image, item_
         return inst
     end
     return Prefab(prefab, fn, assets),
-        MakePlacer(prefab .. "_placer", build, build, placer_animation or "ui_place", false, true, nil, nil, nil, "eight")
+        MakePlacer(prefab .. "_placer", bank or build, build, placer_animation or "ui_place", false, true, nil, visual_scale or 2, nil, "eight")
 end
 
 local function MakeWireItem(prefab, build, image, wire_kind, node_prefab)
@@ -270,6 +270,57 @@ local charger, charger_placer = MakeDeviceItem(
 )
 table.insert(prefabs, charger)
 table.insert(prefabs, charger_placer)
+local floorlamp, floorlamp_placer = MakeDeviceItem(
+    "kei_floorlamp_bristle_blossom_item",
+    "kei_floorlamp_bristle_blossom",
+    "kei_floorlamp_bristle_blossom",
+    "kei_floorlamp_bristle_blossom",
+    "kei_floorlamp_bristle_blossom.tex",
+    "ui",
+    "place",
+    2
+)
+table.insert(prefabs, floorlamp)
+table.insert(prefabs, floorlamp_placer)
+local space_heater, space_heater_placer = MakeDeviceItem(
+    "kei_space_heater_item",
+    "kei_space_heater",
+    "kei_space_heater",
+    "kei_space_heater",
+    "kei_space_heater.tex",
+    "ui",
+    "place",
+    2
+)
+table.insert(prefabs, space_heater)
+table.insert(prefabs, space_heater_placer)
+local fan_ice, fan_ice_placer = MakeDeviceItem(
+    "kei_fanice_item",
+    "kei_fanice",
+    "kei_fanice",
+    "kei_fanice",
+    "kei_fanice.tex",
+    "ui",
+    "place",
+    2
+)
+table.insert(prefabs, fan_ice)
+table.insert(prefabs, fan_ice_placer)
+table.insert(prefabs, Prefab("kei_fanIce_item", function()
+    return SpawnPrefab("kei_fanice_item")
+end))
+local sun_lamp, sun_lamp_placer = MakeDeviceItem(
+    "kei_sun_lamp_item",
+    "kei_sun_lamp",
+    "kei_sun_lamp",
+    "kei_sun_lamp",
+    "kei_sun_lamp.tex",
+    "ui",
+    "place",
+    2
+)
+table.insert(prefabs, sun_lamp)
+table.insert(prefabs, sun_lamp_placer)
 local wire, wire_placer = MakeWireItem(
     "kei_utilities_electric_item",
     "kei_utilities_electric",

@@ -24,6 +24,58 @@ function containers.params.kei_electrobank_charger_small.itemtestfn(container, i
                 and item.prefab == "kei_electrobank"))
 end
 
+local function IsFanIceFish(item)
+    if item == nil then
+        return false
+    end
+    local name = item.prefab
+    if name == "oceanfish_medium_8_inv"
+        or name == "oceanfish_medium_8"
+        or name == "oceanfish_small_8_inv"
+        or name == "oceanfish_small_8"
+    then
+        return true
+    end
+    if item.HasTag ~= nil and (item:HasTag("ice_fish") or item:HasTag("icefish")) then
+        return true
+    end
+    return false
+end
+
+local function IsFanIceBlock(item)
+    return item ~= nil and item.prefab == "ice"
+end
+
+containers.params.kei_fanice = {
+    widget = {
+        slotpos = {
+            Vector3(0, 36, 0),
+            Vector3(0, -36, 0),
+        },
+        animbank = "ui_chest_1x2",
+        animbuild = "ui_chest_1x2",
+        pos = Vector3(0, 100, 0),
+        side_align_tip = 100,
+        buttoninfo = nil,
+    },
+    usespecificslotsforitems = true,
+    type = "chest",
+    openlimit = 1,
+}
+
+function containers.params.kei_fanice.itemtestfn(container, item, slot)
+    if slot == 1 then
+        return IsFanIceBlock(item) == true
+    elseif slot == 2 then
+        return IsFanIceFish(item) == true
+    elseif slot == nil then
+        return IsFanIceBlock(item) == true or IsFanIceFish(item) == true
+    end
+    return false
+end
+
+containers.params.kei_fanIce = containers.params.kei_fanice
+
 containers.params.kei_protocol_container = deepcopy(containers.params.wx78_inventorycontainer)
 containers.params.kei_protocol_container.itemtestfn = function(container, item, slot)
     return item ~= nil and item:HasTag("kei_protocol_cd")

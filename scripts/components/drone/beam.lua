@@ -4,6 +4,8 @@ local MiniAlice = require("kei/mini_alice")
 local RotorSurveySkills = require("kei/drone/skills")
 local LifeProtocolDefs = require("kei/protocols/life")
 local RotorSurveyTargets = require("kei/drone/targets")
+local Mutations = require("kei/crops/mutations")
+local TaskBook = require("kei/task_book")
 
 local KeiRotorBeam = Class(function(self, inst)
     self.inst = inst
@@ -16,6 +18,7 @@ local KeiRotorBeam = Class(function(self, inst)
     self.teleport_portal = nil
     self.teleport_portal_follow_task = nil
     self.survey_targets = {}
+    self.creature_survey_targets = {}
     self.revive_target = nil
     self.revive_elapsed = 0
     self.heal_elapsed = 0
@@ -411,16 +414,24 @@ function KeiRotorBeam:_UpdateSurvey(dt)
         and self.owner.components ~= nil
         and self.owner.components["drone/skills"]
         or nil
+    local taskbook = self.owner ~= nil
+        and self.owner.components ~= nil
+        and self.owner.components.kei_taskbook
+        or nil
     local found = {}
+    local found_creatures = {}
 
-    if skills == nil then
+    if skills == nil and taskbook == nil then
         self.survey_targets = found
+        self.creature_survey_targets = found_creatures
         return
     end
 
+    local survey_duration = TUNING.KEI_ROTOR_SURVEY_DURATION or 3
     for _, target in ipairs(FindEntitiesInRange(self.drone, radius, nil, SURVEY_CANT_TAGS)) do
         if IsInRange(self.drone, target, radius) then
-            local definition = RotorSurveyTargets.Find(target, self.owner)
+            local announced_protocol = false
+            local definition = skills ~= nil and RotorSurveyTargets.Find(target, self.owner) or nil
             if definition ~= nil
                 and skills:CanSurvey(definition.protocol)
             then
@@ -435,7 +446,7 @@ function KeiRotorBeam:_UpdateSurvey(dt)
 
                 found[target] = true
                 progress.elapsed = progress.elapsed + (dt or 0)
-                if progress.elapsed >= (TUNING.KEI_ROTOR_SURVEY_DURATION or 3) then
+                if progress.elapsed >= survey_duration then
                     if GiveLifeProtocolCD(self.owner, definition.protocol) then
                         skills:StartSurveyCooldown(
                             definition.protocol,
@@ -446,9 +457,42 @@ function KeiRotorBeam:_UpdateSurvey(dt)
                                 STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_ROTOR_SURVEY_COMPLETE
                                     or "Survey complete."
                             )
+                            announced_protocol = true
                         end
                     end
                     self.survey_targets[target] = nil
+                end
+            end
+
+            if taskbook ~= nil
+                and target ~= self.owner
+                and not target:HasTag("player")
+                and type(target.prefab) == "string"
+                and (TaskBook.IsTaskTargetPrefab(target.prefab) or taskbook:IsTargetInTasks(target.prefab))
+                and not taskbook:IsCreatureScanned(target.prefab)
+            then
+                local progress = self.creature_survey_targets[target]
+                if progress == nil or progress.prefab ~= target.prefab then
+                    progress = {
+                        prefab = target.prefab,
+                        elapsed = 0,
+                    }
+                    self.creature_survey_targets[target] = progress
+                end
+
+                found_creatures[target] = true
+                progress.elapsed = progress.elapsed + (dt or 0)
+                if progress.elapsed >= survey_duration then
+                    if taskbook:MarkCreatureScanned(target.prefab)
+                        and not announced_protocol
+                        and self.owner.components.talker ~= nil
+                    then
+                        self.owner.components.talker:Say(
+                            STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_ROTOR_CREATURE_SURVEY_COMPLETE
+                                or "生物扫描记录完成。"
+                        )
+                    end
+                    self.creature_survey_targets[target] = nil
                 end
             end
         end
@@ -457,6 +501,11 @@ function KeiRotorBeam:_UpdateSurvey(dt)
     for target in pairs(self.survey_targets) do
         if not found[target] then
             self.survey_targets[target] = nil
+        end
+    end
+    for target in pairs(self.creature_survey_targets) do
+        if not found_creatures[target] then
+            self.creature_survey_targets[target] = nil
         end
     end
 end
@@ -726,31 +775,15 @@ local function CanReceiveCollectedLoot(container, counts, owner)
     return true
 end
 
-local function PutCollectedLoot(container, counts, owner, x, y, z)
-    for prefab, count in pairs(counts) do
-        local loot = SpawnPrefab(prefab)
-        if loot == nil then
-            return false
-        end
-
-        if loot.components ~= nil and loot.components.stackable ~= nil then
-            loot.components.stackable:SetStackSize(count)
-        elseif count > 1 then
-            loot:Remove()
-            return false
-        end
-
-        if not GiveItemToMiniAlice(container, loot, owner, Vector3(x, y, z)) then
-            -- This is only a defensive fallback for a container hook changing
-            -- between the capacity check and insertion. Do not lose the loot.
-            loot.Transform:SetPosition(x, y, z)
-            if loot.components ~= nil and loot.components.inventoryitem ~= nil then
-                loot.components.inventoryitem:OnDropped(true)
-            end
-            return false
-        end
+local function DropHarvestedItem(item, x, y, z)
+    if item == nil or not item:IsValid() then
+        return
     end
-    return true
+
+    item.Transform:SetPosition(x, y, z)
+    if item.components ~= nil and item.components.inventoryitem ~= nil then
+        item.components.inventoryitem:OnDropped(true)
+    end
 end
 
 local function IsCollectibleOversized(item)
@@ -765,20 +798,56 @@ local function IsCollectibleOversized(item)
 end
 
 local function CollectOversizedVeggie(container, item, owner)
-    local counts = GetOversizedLootCounts(item)
-    if counts == nil then
+    local lootdropper = item ~= nil and item.components ~= nil and item.components.lootdropper or nil
+    if lootdropper == nil or lootdropper.GenerateLoot == nil then
         return false
     end
 
-    local x, y, z = item.Transform:GetWorldPosition()
+    local prefabs = lootdropper:GenerateLoot()
+    if prefabs == nil or #prefabs == 0 then
+        return false
+    end
+
+    local counts = {}
+    for _, prefab in ipairs(prefabs) do
+        AddLootCount(counts, prefab)
+    end
     if not CanReceiveCollectedLoot(container, counts, owner) then
         return false
     end
 
-    -- Use the vanilla lootdropper table, but skip WorkedBy/DropLoot so no
-    -- intermediate loot entities are created on the ground.
+    local x, y, z = item.Transform:GetWorldPosition()
+    local mutation = item.components ~= nil and item.components.kei_cropmutation or nil
+    local chances = (mutation ~= nil and mutation.chances) or Mutations.GetDefaultChances(item)
+    local definition = Mutations.GetDefinition(item) or {}
+    local harvest_seed = (mutation ~= nil and mutation.harvest_seed) or definition.seed
+
+    local generated_items = {}
+    item._kei_collect_loot_sink = generated_items
+    for _, prefab in ipairs(prefabs) do
+        local loot = SpawnPrefab(prefab)
+        if loot ~= nil then
+            if mutation ~= nil then
+                mutation:ProcessLoot(loot)
+            elseif (harvest_seed ~= nil and loot.prefab == harvest_seed) or Mutations.IsSeed(loot) then
+                if not loot._kei_mutation_rolled and loot.components.kei_cropmutation ~= nil then
+                    loot._kei_mutation_rolled = true
+                    loot.components.kei_cropmutation:SetMutations(Mutations.Roll(chances), false)
+                end
+            end
+            table.insert(generated_items, loot)
+        end
+    end
+    item._kei_collect_loot_sink = nil
+
     item:Remove()
-    PutCollectedLoot(container, counts, owner, x, y, z)
+
+    for _, loot in ipairs(generated_items) do
+        if not GiveItemToMiniAlice(container, loot, owner, Vector3(x, y, z)) then
+            DropHarvestedItem(loot, x, y, z)
+        end
+    end
+
     SpawnCollectEffect(x, y, z)
     return true
 end
@@ -828,17 +897,6 @@ local function IsHarvestableCrop(item)
     return crop ~= nil
         and crop.IsReadyForHarvest ~= nil
         and crop:IsReadyForHarvest()
-end
-
-local function DropHarvestedItem(item, x, y, z)
-    if item == nil or not item:IsValid() then
-        return
-    end
-
-    item.Transform:SetPosition(x, y, z)
-    if item.components ~= nil and item.components.inventoryitem ~= nil then
-        item.components.inventoryitem:OnDropped(true)
-    end
 end
 
 local function CreateHarvestPicker(container, owner, x, y, z)
@@ -1312,6 +1370,7 @@ function KeiRotorBeam:_ClearEffects()
     end
     self:_CloseTeleportPortal()
     self.survey_targets = {}
+    self.creature_survey_targets = {}
     self.revive_target = nil
     self.revive_elapsed = 0
     self.heal_elapsed = 0

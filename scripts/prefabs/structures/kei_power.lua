@@ -96,6 +96,21 @@ local function SetBatteryVisual(inst)
     end
 end
 
+local function ResumeNearbyPlants(inst)
+    if inst == nil or not inst:IsValid() then
+        return
+    end
+    local x, y, z = inst.Transform:GetWorldPosition()
+    local radius = (inst.Light ~= nil and inst.Light:GetCalculatedRadius() or 12) * 0.7
+    for _, plant in ipairs(TheSim:FindEntities(x, 0, z, radius, nil, { "INLIMBO", "burnt" })) do
+        if plant:IsValid() and plant.components.growable ~= nil then
+            if plant.components.burnable == nil or not plant.components.burnable:IsBurning() then
+                plant.components.growable:Resume()
+            end
+        end
+    end
+end
+
 local function SetDeviceAnimation(inst, powered)
     if inst.kei_power_is_charger then
         return
@@ -106,17 +121,60 @@ local function SetDeviceAnimation(inst, powered)
     end
     local animation = powered and inst.kei_power_work_animation
         or inst.kei_power_idle_animation
+
+    if inst.kei_power_animation_powered == powered then
+        return
+    end
+
+    if inst.Light ~= nil then
+        inst.Light:Enable(powered == true)
+        if powered then
+            inst.AnimState:SetBloomEffectHandle("shaders/anim.ksh")
+            if inst.kei_power_is_daylight then
+                inst:AddTag("daylight")
+                inst:AddTag("lightsource")
+            end
+        else
+            inst.AnimState:ClearBloomEffectHandle()
+            if inst.kei_power_is_daylight then
+                inst:RemoveTag("daylight")
+                inst:RemoveTag("lightsource")
+            end
+        end
+    end
+
+    if inst.components.heater ~= nil then
+        if powered then
+            if inst.kei_power_heater_endothermic then
+                inst.components.heater:SetThermics(false, true)
+            else
+                inst.components.heater:SetThermics(true, false)
+            end
+            inst.components.heater.heat = inst.kei_power_heat or 115
+        else
+            inst.components.heater:SetThermics(false, false)
+            inst.components.heater.heat = 0
+        end
+    end
+
+    if TheWorld ~= nil and TheWorld.ismastersim and inst.SoundEmitter ~= nil and inst.kei_power_sound_toggle ~= nil then
+        if not POPULATING and inst.kei_power_animation_powered ~= nil and inst.kei_power_animation_powered ~= powered then
+            inst.SoundEmitter:PlaySound(inst.kei_power_sound_toggle)
+        end
+    end
+
+    inst.kei_power_animation_powered = powered
+    if TheWorld ~= nil and TheWorld.ismastersim and inst.kei_power_is_daylight and powered then
+        ResumeNearbyPlants(inst)
+    end
+
     local transition_animation = powered
         and inst.kei_power_work_pre_animation
         or inst.kei_power_work_post_animation
     if inst.kei_power_work_pre_animation ~= nil
         or inst.kei_power_work_post_animation ~= nil
     then
-        if inst.kei_power_animation_powered == powered then
-            return
-        end
-        inst.kei_power_animation_powered = powered
-        if transition_animation ~= nil then
+        if not POPULATING and transition_animation ~= nil then
             inst.AnimState:PlayAnimation(transition_animation, false)
             inst.AnimState:PushAnimation(animation, true)
         elseif animation ~= nil then
@@ -693,6 +751,33 @@ local function OnDeviceHammered(inst)
             inst.components.container:DropEverything()
         end
     end
+    if inst.kei_power_is_fan_ice then
+        StopFanIceTask(inst)
+        if inst.SoundEmitter ~= nil then
+            inst.SoundEmitter:KillSound("fan_loop")
+        end
+        if inst.components.temperatureoverrider ~= nil then
+            inst.components.temperatureoverrider:Disable()
+        end
+        if inst.components.container ~= nil then
+            inst.components.container:DropEverything()
+        end
+    end
+    if inst.components.lootdropper ~= nil then
+        local recipe = AllRecipes[inst.prefab] or AllRecipes[inst.prefab .. "_item"]
+        if recipe ~= nil then
+            local loot = inst.components.lootdropper:GetRecipeLoot(recipe)
+            for _, item_name in ipairs(loot) do
+                inst.components.lootdropper:SpawnLootPrefab(item_name)
+            end
+        else
+            inst.components.lootdropper:DropLoot()
+        end
+    end
+    local fx = SpawnPrefab("collapse_small")
+    if fx ~= nil then
+        fx.Transform:SetPosition(inst.Transform:GetWorldPosition())
+    end
     inst:Remove()
 end
 
@@ -731,6 +816,217 @@ local function OnBatteryWorked(inst)
     end
 end
 
+local FAN_RADIUS = 10
+local FAN_ICE_PER_BLOCK_DURATION = 240
+
+local function IsFanIceFish(item)
+    if item == nil then
+        return false
+    end
+    local name = item.prefab
+    if name == "oceanfish_medium_8_inv"
+        or name == "oceanfish_medium_8"
+        or name == "oceanfish_small_8_inv"
+        or name == "oceanfish_small_8"
+    then
+        return true
+    end
+    if item.HasTag ~= nil and (item:HasTag("ice_fish") or item:HasTag("icefish")) then
+        return true
+    end
+    return false
+end
+
+local function IsFanIceBlock(item)
+    return item ~= nil and item.prefab == "ice"
+end
+
+local function HasFanIceFish(inst)
+    local container = inst ~= nil and inst.components ~= nil and inst.components.container or nil
+    if container == nil then
+        return false
+    end
+    return IsFanIceFish(container:GetItemInSlot(2))
+end
+
+local function HasFanIceBlock(inst)
+    local container = inst ~= nil and inst.components ~= nil and inst.components.container or nil
+    if container == nil then
+        return false
+    end
+    return IsFanIceBlock(container:GetItemInSlot(1))
+end
+
+local function HasFanIceFuel(inst)
+    return HasFanIceFish(inst) or HasFanIceBlock(inst)
+end
+
+local function ConsumeFanIceBlock(inst)
+    local container = inst ~= nil and inst.components ~= nil and inst.components.container or nil
+    if container == nil then
+        return false
+    end
+    local item = container:GetItemInSlot(1)
+    if IsFanIceBlock(item) then
+        local removed = container:RemoveItem(item, false)
+        if removed ~= nil then
+            removed:Remove()
+            return true
+        end
+    end
+    return false
+end
+
+local function UpdateFanIcePowerDemand(inst)
+    if inst == nil or not inst:IsValid() then
+        return
+    end
+    local has_fuel = HasFanIceFuel(inst)
+    inst.kei_power_consumption = has_fuel and (inst.kei_fan_power or 200) or 0
+end
+
+local function StopFanIceTask(inst)
+    if inst.kei_fan_task ~= nil then
+        inst.kei_fan_task:Cancel()
+        inst.kei_fan_task = nil
+    end
+end
+
+local FAN_NOTAGS = { "playerghost", "INLIMBO", "flight", "invisible" }
+local FAN_FREEZETARGET_ONEOF_TAGS = { "heatrock", "freezable", "fire", "smolder", "inventoryitemtemperature" }
+
+local SetFanIcePowered
+
+local function StartFanIceTask(inst)
+    StopFanIceTask(inst)
+    inst.kei_fan_task = inst:DoPeriodicTask(1, function(entity)
+        if not entity:IsValid() or not entity.kei_fan_working then
+            StopFanIceTask(entity)
+            return
+        end
+
+        if entity.components.temperatureoverrider ~= nil and TheWorld ~= nil and TheWorld.state ~= nil then
+            entity.components.temperatureoverrider:SetTemperature(math.min(5, TheWorld.state.temperature))
+        end
+
+        local x, y, z = entity.Transform:GetWorldPosition()
+        for _, v in ipairs(TheSim:FindEntities(x, 0, z, FAN_RADIUS, nil, FAN_NOTAGS, FAN_FREEZETARGET_ONEOF_TAGS)) do
+            if v:IsValid() and not (v.components.health ~= nil and v.components.health:IsDead()) then
+                if v.components.burnable ~= nil and v.components.fueled == nil then
+                    v.components.burnable:Extinguish()
+                end
+                if v.components.inventoryitemtemperature ~= nil then
+                    local ent_temp = GetEntityTemperature(v)
+                    if ent_temp ~= nil and ent_temp > 5 then
+                        SetEntityTemperature(v, math.max(5, ent_temp - 2))
+                    end
+                end
+            end
+        end
+
+        if HasFanIceFish(entity) then
+            return
+        end
+
+        if not HasFanIceBlock(entity) then
+            entity.kei_fan_ice_time_left = 0
+            UpdateFanIcePowerDemand(entity)
+            Power.RefreshAll(0)
+            if entity.SetFanIcePowered ~= nil then
+                entity:SetFanIcePowered(false)
+            end
+            return
+        end
+
+        entity.kei_fan_ice_time_left = (entity.kei_fan_ice_time_left or FAN_ICE_PER_BLOCK_DURATION) - 1
+        if entity.kei_fan_ice_time_left <= 0 then
+            ConsumeFanIceBlock(entity)
+            if HasFanIceBlock(entity) then
+                entity.kei_fan_ice_time_left = FAN_ICE_PER_BLOCK_DURATION
+            else
+                entity.kei_fan_ice_time_left = 0
+                UpdateFanIcePowerDemand(entity)
+                Power.RefreshAll(0)
+                if entity.SetFanIcePowered ~= nil then
+                    entity:SetFanIcePowered(false)
+                end
+            end
+        end
+    end)
+end
+
+SetFanIcePowered = function(inst, powered)
+    if inst == nil or not inst:IsValid() then
+        return
+    end
+
+    local can_work = powered == true and HasFanIceFuel(inst)
+    inst._kei_powered:set(can_work)
+
+    if inst.kei_fan_working == can_work then
+        return
+    end
+    inst.kei_fan_working = can_work
+
+    SetDeviceAnimation(inst, can_work)
+
+    if can_work then
+        if inst.SoundEmitter ~= nil then
+            inst.SoundEmitter:PlaySound("dontstarve/common/fan_twirl_LP", "fan_loop")
+        end
+        if inst.components.temperatureoverrider ~= nil then
+            if TheWorld ~= nil and TheWorld.state ~= nil then
+                inst.components.temperatureoverrider:SetTemperature(math.min(5, TheWorld.state.temperature))
+            else
+                inst.components.temperatureoverrider:SetTemperature(5)
+            end
+            inst.components.temperatureoverrider:Enable()
+        end
+        if inst.components.heater ~= nil then
+            inst.components.heater:SetThermics(false, true)
+            inst.components.heater.heat = 5
+        end
+        StartFanIceTask(inst)
+    else
+        if inst.SoundEmitter ~= nil then
+            inst.SoundEmitter:KillSound("fan_loop")
+        end
+        if inst.components.temperatureoverrider ~= nil then
+            inst.components.temperatureoverrider:Disable()
+        end
+        if inst.components.heater ~= nil then
+            inst.components.heater:SetThermics(false, false)
+            inst.components.heater.heat = 0
+        end
+        StopFanIceTask(inst)
+    end
+end
+
+local function ReevaluateFanIceWorkState(inst)
+    if inst == nil or not inst:IsValid() then
+        return
+    end
+    local has_fuel = HasFanIceFuel(inst)
+    local is_circuit_powered = inst._kei_powered ~= nil and inst._kei_powered:value() == true
+    if not has_fuel and inst.kei_fan_working then
+        SetFanIcePowered(inst, false)
+    elseif has_fuel and is_circuit_powered and not inst.kei_fan_working then
+        SetFanIcePowered(inst, true)
+    end
+end
+
+local function OnFanIceItemChanged(inst)
+    if inst == nil or not inst:IsValid() then
+        return
+    end
+    UpdateFanIcePowerDemand(inst)
+    if not HasFanIceFish(inst) and HasFanIceBlock(inst) and (inst.kei_fan_ice_time_left == nil or inst.kei_fan_ice_time_left <= 0) then
+        inst.kei_fan_ice_time_left = FAN_ICE_PER_BLOCK_DURATION
+    end
+    Power.RefreshAll(0)
+    ReevaluateFanIceWorkState(inst)
+end
+
 local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
     config = config or {}
     local assets = { Asset("ANIM", "anim/" .. build .. ".zip") }
@@ -740,6 +1036,15 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
 
         inst.entity:AddTransform()
         inst.entity:AddAnimState()
+        inst.entity:AddSoundEmitter()
+        if config.light ~= nil then
+            inst.entity:AddLight()
+            inst.Light:SetRadius(config.light.radius or 5.5)
+            inst.Light:SetFalloff(config.light.falloff or 0.85)
+            inst.Light:SetIntensity(config.light.intensity or 0.75)
+            inst.Light:SetColour(unpack(config.light.colour or { 0.65, 0.65, 0.5 }))
+            inst.Light:Enable(false)
+        end
         inst.entity:AddNetwork()
 
         MakeObstaclePhysics(inst, 0.42)
@@ -757,6 +1062,7 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         inst.kei_power_battery_full_animation = config.battery_full_animation
         inst.kei_power_battery_empty_animation = config.battery_empty_animation
         inst.kei_power_set_battery_visual = SetBatteryVisual
+        inst.kei_power_sound_toggle = config.sound_toggle
         inst.kei_power_animation_powered = false
         inst.AnimState:PlayAnimation(inst.kei_power_idle_animation, true)
         -- Enlarge only the rendered device.  Physics remains the same
@@ -784,6 +1090,12 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         inst.kei_power_battery_full_build = config.battery_full_build
         inst.kei_power_battery_empty_build = config.battery_empty_build
         inst.kei_power_is_charger = config.is_charger == true
+        inst.kei_power_is_fan_ice = config.is_fan_ice == true
+        inst.kei_power_is_daylight = config.daylight == true
+        inst.kei_power_light_radius = config.light and config.light.radius or 5.5
+        if inst.kei_power_is_fan_ice then
+            inst.kei_power_consumption = 0
+        end
         if inst.kei_power_is_charger then
             inst.kei_power_idle_animation = "off"
             inst.kei_power_work_animation = "working_loop"
@@ -837,10 +1149,21 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         if on_work ~= nil then
             inst._kei_work_event = net_event(inst.GUID, prefab .. "._work")
         end
+        if config.heater ~= nil then
+            inst:AddTag("HASHEATER")
+        end
+        if inst.kei_power_is_fan_ice then
+            inst:AddComponent("temperatureoverrider")
+        end
         inst.entity:SetPristine()
 
         if not TheWorld.ismastersim then
             inst:ListenForEvent("keipowerstatedirty", OnPowerStateDirty)
+            inst:DoTaskInTime(0, function()
+                if inst:IsValid() and inst._kei_powered ~= nil and inst._kei_powered:value() then
+                    SetDeviceAnimation(inst, true)
+                end
+            end)
             if inst.kei_power_is_charger then
                 inst:ListenForEvent("keichargeranimationdirty", OnChargerAnimationDirty)
                 inst:ListenForEvent("keichargerprogressdirty", OnChargerProgressDirty)
@@ -873,6 +1196,57 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         end
 
         inst:AddComponent("inspectable")
+        inst:AddComponent("lootdropper")
+        if config.heater ~= nil then
+            inst:AddComponent("heater")
+            local heat = type(config.heater) == "table" and config.heater.heat or 115
+            inst.kei_power_heat = heat
+            inst.kei_power_heater_endothermic = type(config.heater) == "table" and config.heater.endothermic == true
+            if type(config.heater) == "table" and config.heater.radius_cutoff ~= nil then
+                inst.components.heater:SetHeatRadiusCutoff(config.heater.radius_cutoff)
+            end
+            inst.components.heater:SetThermics(false, false)
+            inst.components.heater.heat = 0
+        end
+        if inst.kei_power_is_fan_ice then
+            inst.kei_fan_power = config.power_consumption or 200
+            inst.kei_power_consumption = 0
+            inst.kei_fan_ice_time_left = 0
+            inst.kei_fan_working = false
+            inst.SetFanIcePowered = SetFanIcePowered
+
+            inst:AddComponent("container")
+            inst.components.container:WidgetSetup("kei_fanice")
+            inst.components.container.onopenfn = function(entity)
+                entity.SoundEmitter:PlaySound("dontstarve/common/icebox_open")
+            end
+            inst.components.container.onclosefn = function(entity)
+                entity.SoundEmitter:PlaySound("dontstarve/common/icebox_close")
+            end
+
+            inst:AddComponent("preserver")
+            inst.components.preserver:SetPerishRateMultiplier(0)
+
+            local override_radius = config.temperatureoverrider and config.temperatureoverrider.radius or 10
+            local override_temp = config.temperatureoverrider and config.temperatureoverrider.temperature or 5
+            inst.components.temperatureoverrider:SetRadius(override_radius)
+            inst.components.temperatureoverrider:SetTemperature(override_temp)
+            inst.components.temperatureoverrider:Disable()
+
+            inst:ListenForEvent("itemget", OnFanIceItemChanged)
+            inst:ListenForEvent("itemlose", OnFanIceItemChanged)
+
+            inst.OnEntitySleep = function(entity)
+                if entity.SoundEmitter ~= nil then
+                    entity.SoundEmitter:KillSound("fan_loop")
+                end
+            end
+            inst.OnEntityWake = function(entity)
+                if entity.kei_fan_working and entity.SoundEmitter ~= nil and not entity.SoundEmitter:PlayingSound("fan_loop") then
+                    entity.SoundEmitter:PlaySound("dontstarve/common/fan_twirl_LP", "fan_loop")
+                end
+            end
+        end
         if inst.kei_power_is_charger then
             inst:AddComponent("container")
             inst.components.container:WidgetSetup("kei_electrobank_charger_small")
@@ -912,11 +1286,20 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
             inst.components.workable:SetOnWorkCallback(on_work)
         end
         inst.components.workable:SetOnFinishCallback(OnDeviceHammered)
+        if inst.kei_power_is_daylight then
+            inst:WatchWorldState("isnight", function(entity, isnight)
+                if isnight and entity._kei_powered ~= nil and entity._kei_powered:value() then
+                    ResumeNearbyPlants(entity)
+                end
+            end)
+        end
 
         inst.SetPowerState = function(entity, powered)
             entity._kei_powered:set(powered == true)
             if entity.kei_power_is_charger then
                 SetChargerPowered(entity, powered == true)
+            elseif entity.kei_power_is_fan_ice then
+                SetFanIcePowered(entity, powered == true)
             else
                 SetDeviceAnimation(entity, powered == true)
             end
@@ -981,6 +1364,36 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
                     Power.RefreshAll(0)
                     if IsEmptyElectrobank(GetChargerBattery(charger)) then
                         ReevaluateChargerWorkState(charger)
+                    end
+                end)
+            end
+        end
+        if inst.kei_power_is_fan_ice then
+            inst.OnSave = function(entity, data)
+                DeviceOnSave(entity, data)
+                data.fan_ice_time_left = entity.kei_fan_ice_time_left or 0
+            end
+            inst.OnLoad = function(entity, data)
+                DeviceOnLoad(entity, data)
+                if data ~= nil and data.fan_ice_time_left ~= nil then
+                    entity.kei_fan_ice_time_left = data.fan_ice_time_left
+                end
+            end
+            inst.OnLoadPostPass = function(entity, newents, data)
+                RestoreConnections(entity, newents, data)
+                entity:DoTaskInTime(0, function(fan)
+                    if not fan:IsValid() then
+                        return
+                    end
+                    UpdateFanIcePowerDemand(fan)
+                    if HasFanIceBlock(fan) and (fan.kei_fan_ice_time_left == nil or fan.kei_fan_ice_time_left <= 0) then
+                        fan.kei_fan_ice_time_left = FAN_ICE_PER_BLOCK_DURATION
+                    end
+                    Power.RefreshAll(0)
+                    if fan._kei_powered ~= nil and fan._kei_powered:value() and HasFanIceFuel(fan) then
+                        SetFanIcePowered(fan, true)
+                    else
+                        SetFanIcePowered(fan, false)
                     end
                 end)
             end
@@ -1234,6 +1647,140 @@ local prefabs = {
             idle_animation = "off",
             work_animation = "working_loop",
         }
+    ),
+    MakePowerDevice(
+        "kei_floorlamp_bristle_blossom",
+        "kei_floorlamp_bristle_blossom",
+        "kei_floorlamp_bristle_blossom",
+        { "kei_power_consumer", "lamp" },
+        {
+            power_consumption = 50,
+            idle_animation = "off",
+            work_animation = "on",
+            sound_toggle = "dontstarve/common/together/mushroom_lamp/lantern_1_on",
+            light = {
+                radius = 5.5,
+                falloff = 0.85,
+                intensity = 0.75,
+                colour = { 0.65, 0.65, 0.5 },
+            },
+        }
+    ),
+    MakePlacer(
+        "kei_floorlamp_bristle_blossom_placer",
+        "kei_floorlamp_bristle_blossom",
+        "kei_floorlamp_bristle_blossom",
+        "place",
+        false,
+        true,
+        nil,
+        2,
+        nil,
+        "eight"
+    ),
+    MakePowerDevice(
+        "kei_space_heater",
+        "kei_space_heater",
+        "kei_space_heater",
+        { "kei_power_consumer", "wildfireprotected" },
+        {
+            power_consumption = 200,
+            idle_animation = "on",
+            work_pre_animation = "working_pre",
+            work_animation = "working_loop",
+            work_post_animation = "working_pst",
+            sound_toggle = "dontstarve/common/together/dragonfly_furnace/light",
+            light = {
+                radius = 1.0,
+                falloff = 0.9,
+                intensity = 0.5,
+                colour = { 235 / 255, 121 / 255, 12 / 255 },
+            },
+            heater = {
+                heat = 115,
+            },
+        }
+    ),
+    MakePlacer(
+        "kei_space_heater_placer",
+        "kei_space_heater",
+        "kei_space_heater",
+        "place",
+        false,
+        true,
+        nil,
+        2,
+        nil,
+        "eight"
+    ),
+    MakePowerDevice(
+        "kei_fanice",
+        "kei_fanice",
+        "kei_fanice",
+        { "kei_power_consumer", "wildfireprotected", "fridge" },
+        {
+            power_consumption = 200,
+            is_fan_ice = true,
+            idle_animation = "off",
+            work_pre_animation = "working_pre",
+            work_animation = "working_loop",
+            work_post_animation = "working_pst",
+            temperatureoverrider = {
+                radius = 10,
+                temperature = 5,
+            },
+            heater = {
+                heat = 5,
+                endothermic = true,
+                radius_cutoff = 10,
+            },
+        }
+    ),
+    MakePlacer(
+        "kei_fanice_placer",
+        "kei_fanice",
+        "kei_fanice",
+        "place",
+        false,
+        true,
+        nil,
+        2,
+        nil,
+        "eight"
+    ),
+    Prefab("kei_fanIce", function()
+        return SpawnPrefab("kei_fanice")
+    end),
+    MakePowerDevice(
+        "kei_sun_lamp",
+        "kei_sun_lamp",
+        "kei_sun_lamp",
+        { "kei_power_consumer", "lamp" },
+        {
+            power_consumption = 200,
+            daylight = true,
+            idle_animation = "off",
+            work_animation = "on",
+            sound_toggle = "dontstarve/common/together/mushroom_lamp/lantern_1_on",
+            light = {
+                radius = 12,
+                falloff = 0.75,
+                intensity = 0.75,
+                colour = { 223 / 255, 208 / 255, 69 / 255 },
+            },
+        }
+    ),
+    MakePlacer(
+        "kei_sun_lamp_placer",
+        "kei_sun_lamp",
+        "kei_sun_lamp",
+        "place",
+        false,
+        true,
+        nil,
+        2,
+        nil,
+        "eight"
     ),
     -- Each ordinary wire grade has its own node prefab and visual build.
     MakeWire("kei_power_wire_node", true, "power", "kei_utilities_electric", "None", "kei_utilities_electric"),

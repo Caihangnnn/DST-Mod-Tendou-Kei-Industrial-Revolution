@@ -20,14 +20,14 @@ local PROTOCOL_DETAIL_TEXT_COLOUR = { .95, .95, .95, 1 }
 local KEI_SKIN_OPTIONS = {
     { skin = "kei_none", name = "新生" },
     { skin = "kei_skin_decagrammaton", name = "十字神名" },
-    { skin = "kei_skin_maid", name = "女仆" },
     { skin = "kei_skin_hmaid", name = "和服女仆" },
+    { skin = "kei_skin_ema", name = "艾玛" },
 }
 local KEI_SKIN_INDEX = {
     kei_none = 1,
     kei_skin_decagrammaton = 2,
-    kei_skin_maid = 3,
-    kei_skin_hmaid = 4,
+    kei_skin_hmaid = 3,
+    kei_skin_ema = 4,
 }
 local KEI_PORTRAIT_FACINGS = {
     FACING_DOWN,
@@ -226,6 +226,36 @@ local TASK_RARITY_COLOURS = {
     [3] = UICOLOURS.GOLD,
 }
 
+local CREATURE_MARK_DEFS = {
+    {
+        key = "encountered",
+        label = "已遭遇",
+        text_width = 45,
+        atlas = "images/hud.xml",
+        image = "map_button.tex",
+        done_hover = "已遭遇：曾在世界中见过该生物",
+        todo_hover = "未遭遇：在世界中靠近并见过该生物即可达成",
+    },
+    {
+        key = "scanned",
+        label = "已扫描",
+        text_width = 45,
+        atlas = "images/map_icons/kei_drone.xml",
+        image = "kei_drone_128.tex",
+        done_hover = "已扫描：曾用无人机调查光束扫描过该生物",
+        todo_hover = "未扫描：使用无人机调查光束照射该生物即可达成",
+    },
+    {
+        key = "witnessed_death",
+        label = "目击死亡",
+        text_width = 60,
+        atlas = "images/crafting_menu_icons.xml",
+        image = "filter_skull.tex",
+        done_hover = "目击死亡：曾在遭遇期间见过该生物死亡",
+        todo_hover = "未目击死亡：在遭遇期间见证该生物死亡即可达成",
+    },
+}
+
 local function GetReplicaStackSize(item)
     local stackable = item ~= nil and item.replica ~= nil and item.replica.stackable or nil
     return stackable ~= nil and stackable:StackSize() or 1
@@ -395,8 +425,33 @@ function TaskListPage:BuildGrid(entries)
     self:UpdateGridDecor()
 end
 
+function TaskListPage:UpdateCreatureMarkControls(selected)
+    if selected == nil or self.details_selected_id ~= selected.id then return end
+    local marks = selected.marks or {}
+    for _, entry in ipairs(self.creature_mark_entries or {}) do
+        local done = marks[entry.def.key] == true
+        if done then
+            entry.status_icon:SetTexture("images/ui.xml", "checkmark.tex")
+            entry.status_icon:ScaleToSize(15, 15)
+            entry.status_icon:SetTint(.2, .65, .25, 1)
+            entry.icon:SetTint(1, 1, 1, 1)
+            entry.label:SetColour(unpack(UICOLOURS.BROWN_DARK))
+            entry.hit:SetHoverText(entry.def.done_hover)
+        else
+            entry.status_icon:SetTexture("images/global_redux.xml", "close.tex")
+            entry.status_icon:ScaleToSize(12, 12)
+            entry.status_icon:SetTint(.72, .24, .22, .85)
+            entry.icon:SetTint(.5, .5, .5, .55)
+            entry.label:SetColour(.48, .38, .28, .75)
+            entry.hit:SetHoverText(entry.def.todo_hover)
+        end
+    end
+end
+
 function TaskListPage:UpdateOfferControls(selected)
     if selected == nil or self.details_selected_id ~= selected.id then return end
+
+    self:UpdateCreatureMarkControls(selected)
 
     for shares, choice in pairs(self.offer_choices or {}) do
         local selected_choice = selected.offer ~= nil and selected.offer.shares == shares
@@ -444,6 +499,7 @@ end
 function TaskListPage:RefreshDetails()
     if self.details_content ~= nil then self.details_content:Kill() end
     self.details_content = self.details_root:AddChild(Widget("task_details"))
+    self.creature_mark_entries = nil
     self.offer_choices = nil
     self.submit_button = nil
     self.status_text = nil
@@ -457,30 +513,81 @@ function TaskListPage:RefreshDetails()
     end
     self.detail_signature = GetDetailSignature(selected)
     self.details_selected_id = selected.id
+
+    self.creature_mark_entries = {}
+    local mark_icon_size = 18
+    local mark_status_size = 15
+    local mark_inner_gap = 2
+    local sum_mark_width = 0
+    for index, def in ipairs(CREATURE_MARK_DEFS) do
+        local slot = self.details_content:AddChild(Widget("creature_mark_" .. def.key))
+
+        local icon = slot:AddChild(Image(def.atlas, def.image))
+        icon:ScaleToSize(mark_icon_size, mark_icon_size)
+
+        local label = slot:AddChild(Text(HEADERFONT, 15, def.label, UICOLOURS.BROWN_DARK))
+        local measured_w = label.GetRegionSize ~= nil and label:GetRegionSize() or nil
+        local label_w = (type(measured_w) == "number" and measured_w > 0) and measured_w or def.text_width
+        local item_w = mark_icon_size + mark_inner_gap + label_w + mark_inner_gap + mark_status_size
+
+        icon:SetPosition(-item_w / 2 + mark_icon_size / 2, 0)
+        label:SetPosition(-item_w / 2 + mark_icon_size + mark_inner_gap + label_w / 2, 0)
+
+        local status_icon = slot:AddChild(Image("images/global_redux.xml", "close.tex"))
+        status_icon:ScaleToSize(12, 12)
+        status_icon:SetPosition(item_w / 2 - mark_status_size / 2, 0)
+
+        local hit = slot:AddChild(Image("images/global.xml", "square.tex"))
+        hit:ScaleToSize(item_w + 8, 28)
+        hit:SetTint(1, 1, 1, 0)
+
+        sum_mark_width = sum_mark_width + item_w
+        self.creature_mark_entries[index] = {
+            def = def,
+            slot = slot,
+            width = item_w,
+            hit = hit,
+            icon = icon,
+            label = label,
+            status_icon = status_icon,
+        }
+    end
+
+    local mark_gap = math.min(26, math.max(12, (324 - sum_mark_width) / math.max(1, #self.creature_mark_entries - 1)))
+    local total_mark_width = sum_mark_width + mark_gap * math.max(0, #self.creature_mark_entries - 1)
+    local mark_cursor_x = -total_mark_width / 2
+    for _, entry in ipairs(self.creature_mark_entries) do
+        entry.slot:SetPosition(mark_cursor_x + entry.width / 2, 221)
+        mark_cursor_x = mark_cursor_x + entry.width + mark_gap
+    end
+
+    local top_horizontal = self.details_content:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
+    top_horizontal:ScaleToSize(330, 3)
+    top_horizontal:SetPosition(0, 198)
     local horizontal = self.details_content:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
     horizontal:ScaleToSize(330, 3)
     horizontal:SetPosition(0, 42)
     local vertical = self.details_content:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
-    vertical:ScaleToSize(3, 185)
-    vertical:SetPosition(0, 135)
+    vertical:ScaleToSize(3, 156)
+    vertical:SetPosition(0, 120)
 
     local animal = self.details_content:AddChild(UIAnim())
-    if ShowTaskAnimal(animal, selected.visual, 140, 130, -88, 135) then
+    if ShowTaskAnimal(animal, selected.visual, 136, 124, -88, 120) then
     else
         animal:Hide()
         local target_atlas, target_texture = TaskBook.GetScrapbookPrefabIcon(selected.target_prefab)
         local target_icon = self.details_content:AddChild(Image(target_atlas or "images/global.xml", target_texture or "square.tex"))
-        target_icon:ScaleToSize(112, 112)
-        target_icon:SetPosition(-88, 135)
+        target_icon:ScaleToSize(104, 104)
+        target_icon:SetPosition(-88, 120)
         target_icon:SetHoverText(selected.target_name)
     end
     local wanted_title = self.details_content:AddChild(Text(HEADERFONT, 30, "它想要", UICOLOURS.BROWN_DARK))
-    wanted_title:SetPosition(88, 184)
+    wanted_title:SetPosition(88, 173)
     if selected.offer ~= nil then
         local atlas, texture = TaskBook.GetPrefabIcon(selected.offer.submit_prefab)
         local wanted_icon = self.details_content:AddChild(Image(atlas or "images/global.xml", texture or "square.tex"))
         wanted_icon:ScaleToSize(62, 62)
-        wanted_icon:SetPosition(88, 116)
+        wanted_icon:SetPosition(88, 106)
         wanted_icon:SetHoverText(selected.offer.submit_name)
     end
     local possible_title = self.details_content:AddChild(Text(HEADERFONT, 18, "可能获得", UICOLOURS.BROWN_DARK))
@@ -571,6 +678,7 @@ function TaskListPage:RefreshEntries(force)
         local can_submit = not task.completed and offer ~= nil and task.expires_day > day and owned >= offer.submit_count
         local status = task.completed and "已完成" or (can_submit and "可提交" or "未完成")
         local atlas, texture = TaskBook.GetScrapbookPrefabIcon(task.target_prefab)
+        local marks = TaskBook.GetCreatureMarks(self.owner, task.target_prefab)
         local entry = {
             id = task.id, target_prefab = task.target_prefab,
             rarity = task.rarity, created_day = task.created_day, expires_day = task.expires_day,
@@ -587,6 +695,7 @@ function TaskListPage:RefreshEntries(force)
             target_name = TaskBook.GetPrefabName(task.target_prefab),
             atlas = atlas, texture = texture,
             visual = TaskBook.GetTaskVisual(task.target_prefab, task.visual),
+            marks = marks,
         }
         for shares = 1, 3 do
             local task_offer = task.offers ~= nil and task.offers[shares] or nil
@@ -598,6 +707,7 @@ function TaskListPage:RefreshEntries(force)
             end
         end
         table.insert(signature, task.id .. ":" .. status .. ":" .. tostring(day)
+            .. ":" .. tostring(marks.mask)
             .. ":" .. (offer ~= nil and table.concat({ offer.shares, offer.submit_prefab, offer.submit_count, offer.reward_prefab, offer.reward_count }, ":") or ""))
         if self.filter_mode == "all" or (self.filter_mode == "active" and not task.completed)
             or (self.filter_mode == "submittable" and can_submit)

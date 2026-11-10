@@ -7,6 +7,17 @@ local function ClampConfigNumber(value, fallback, min_value, max_value)
     return math.clamp(value, min_value, max_value)
 end
 
+TUNING.KEI_CROP_MUTATION_CHANCES = {}
+for _, trait in ipairs(require("kei/crops/mutations").TRAITS) do
+    TUNING.KEI_CROP_MUTATION_CHANCES[trait.id] = ClampConfigNumber(
+        GetModConfigData("KEI_CROP_MUTATION_" .. string.upper(trait.id)), 0.01, 0, 1)
+end
+TUNING.KEI_CROP_MUTATION_FAMILY_BONUS = 0.01
+TUNING.KEI_CROP_MUTATION_INHERIT_CHANCE = ClampConfigNumber(
+    GetModConfigData("KEI_CROP_MUTATION_INHERIT_CHANCE"), 0.33, 0, 1)
+TUNING.KEI_GENETIC_ANALYSIS_DURATION = ClampConfigNumber(
+    GetModConfigData("KEI_GENETIC_ANALYSIS_DURATION"), 10, 1, 300)
+
 local protocol_slot_hard_max = 7
 local protocol_slot_max = ClampConfigNumber(GetModConfigData("KEI_PROTOCOL_SLOT_MAX"), protocol_slot_hard_max, 1, protocol_slot_hard_max)
 local protocol_slot_base_initial = 1
@@ -84,6 +95,8 @@ TUNING.KEI_EXPERIENCE_BLUEPRINT_DAILY_CAP = 50
 TUNING.KEI_TASK_EXPERIENCE_REWARD_BY_RARITY = { [1] = 10, [2] = 25, [3] = 50 }
 TUNING.KEI_TASK_REFUSAL_MONSTER_CHANCE = 0.33 -- 拒绝任务后生成敌对生物的概率
 TUNING.KEI_TASK_REFUSAL_GIFT_CHANCE = 0.5 -- 拒绝任务生成的生物死亡时掉落礼盒的概率
+TUNING.KEI_TASK_ENCOUNTER_RADIUS = 24 -- 判定玩家遭遇生物及目击生物死亡的范围
+TUNING.KEI_TASK_ENCOUNTER_CHECK_PERIOD = 1 -- 任务书扫描附近遭遇生物的间隔（秒）
 
 -- 累计经验能力：心灵手巧。
 TUNING.KEI_CRAFTSMANSHIP_EXPERIENCE_THRESHOLD = 2000 -- 激活心灵手巧所需的累计经验值
