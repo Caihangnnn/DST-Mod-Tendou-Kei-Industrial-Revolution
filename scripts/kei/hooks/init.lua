@@ -10,6 +10,7 @@ local HOOKS = {
     "miasma",
     "inventory",
     "inventorybar",
+    "protocol_sidebar",
     "craftingmenu",
     "itemtile",
     "experience",

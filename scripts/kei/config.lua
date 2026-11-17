@@ -1,6 +1,7 @@
 FOODTYPE.KEI_DEVICE = "KEI_DEVICE"
 
 local KEI_RPC_NAMESPACE = "TendouKei"
+local MiniAlice = require("kei/mini_alice")
 
 local function ClampConfigNumber(value, fallback, min_value, max_value)
     value = tonumber(value) or fallback
@@ -22,7 +23,8 @@ local protocol_slot_hard_max = 7
 local protocol_slot_max = ClampConfigNumber(GetModConfigData("KEI_PROTOCOL_SLOT_MAX"), protocol_slot_hard_max, 1, protocol_slot_hard_max)
 local protocol_slot_base_initial = 1
 local protocol_slot_initial_extra = ClampConfigNumber(GetModConfigData("KEI_PROTOCOL_INITIAL_EXTRA_SLOTS"), 0, 0, protocol_slot_max - protocol_slot_base_initial)
-local mini_alice_max_pages = ClampConfigNumber(GetModConfigData("KEI_MINI_ALICE_MAX_PAGES"), 7, 1, 7)
+local mini_alice_max_pages = ClampConfigNumber(GetModConfigData("KEI_MINI_ALICE_MAX_PAGES"),
+    MiniAlice.DEFAULT_MAX_PAGES, 1, MiniAlice.HARD_MAX_PAGES)
 local rotor_surveyor_range = 500 -- 旋翼调查仪无人机的最大飞行半径，可直接修改
 TUNING.KEI_ANALYSIS_CONSUME_EQUIPMENT = GetModConfigData("KEI_ANALYSIS_CONSUME_EQUIPMENT") == true
 TUNING.KEI_ANALYSIS_RECORD_ENCHANT = GetModConfigData("KEI_ANALYSIS_RECORD_ENCHANT") == true

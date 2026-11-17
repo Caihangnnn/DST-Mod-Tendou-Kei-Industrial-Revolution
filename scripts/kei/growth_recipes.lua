@@ -1,6 +1,7 @@
 -- Growth recipes consume experience and perform their operation directly.
 
 local ProtocolSlotUnlocks = require("kei/protocol_slot_unlocks")
+local ProtocolContainers = require("kei/protocol_containers")
 local MiniAlice = require("kei/mini_alice")
 local RotorSurveySkills = require("kei/drone/skills")
 local RotorUpgrades = require("kei/drone/upgrades")
@@ -414,7 +415,7 @@ local function GetFirstProtocolSlotItem(builder)
         return nil, nil, nil
     end
 
-    local protocol_container = inventory:GetItemInSlot(1)
+    local protocol_container = ProtocolContainers.Get(owner, 1)
     if protocol_container == nil or not protocol_container:HasTag("kei_protocol_slot") then
         return nil, nil, nil
     end

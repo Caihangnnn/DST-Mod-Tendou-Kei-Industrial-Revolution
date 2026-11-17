@@ -1,19 +1,19 @@
 local RegisterKeiSkin = require("kei/skins/registry")
 
 local assets = {
-    Asset("ANIM", "anim/kei_skin_hmaid.zip"),
+    Asset("ANIM", "anim/kei_skin_rulutieh.zip"),
 }
 
-local skin = CreatePrefabSkin("kei_skin_hmaid", {
+local skin = CreatePrefabSkin("kei_skin_rulutieh", {
     base_prefab = "kei",
     type = "base",
     skins = {
-        normal_skin = "kei_skin_hmaid",
+        normal_skin = "kei_skin_rulutieh",
         ghost_skin = "ghost_kei_build",
     },
     assets = assets,
     skin_tags = { "NORMAL", "KEI", "CHARACTER" },
-    build_name_override = "kei_skin_hmaid",
+    build_name_override = "kei_skin_rulutieh",
     share_bigportrait_name = "kei_none",
     rarity = "Character",
 })
@@ -21,9 +21,9 @@ local skin = CreatePrefabSkin("kei_skin_hmaid", {
 STRINGS.SKIN_NAMES = STRINGS.SKIN_NAMES or {}
 STRINGS.SKIN_DESCRIPTIONS = STRINGS.SKIN_DESCRIPTIONS or {}
 STRINGS.SKIN_QUOTES = STRINGS.SKIN_QUOTES or {}
-STRINGS.SKIN_NAMES.kei_skin_hmaid = "和服女仆"
-STRINGS.SKIN_DESCRIPTIONS.kei_skin_hmaid = ""
-STRINGS.SKIN_QUOTES.kei_skin_hmaid = ""
+STRINGS.SKIN_NAMES.kei_skin_rulutieh = "露露缇耶"
+STRINGS.SKIN_DESCRIPTIONS.kei_skin_rulutieh = ""
+STRINGS.SKIN_QUOTES.kei_skin_rulutieh = ""
 
-RegisterKeiSkin("kei_skin_hmaid")
+RegisterKeiSkin("kei_skin_rulutieh")
 return skin

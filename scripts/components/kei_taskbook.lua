@@ -478,7 +478,9 @@ function KeiTaskBook:RefuseTask(id)
             if #self.tasks == 0 then
                 self.waiting_for_task_targets = false
             end
-            if math.random() < (TUNING.KEI_TASK_REFUSAL_MONSTER_CHANCE or 0.33) then
+            if TaskBook.HasCreatureMark(self:GetCreatureMarkMask(task.target_prefab), "encountered")
+                and math.random() < (TUNING.KEI_TASK_REFUSAL_MONSTER_CHANCE or 0.33)
+            then
                 if self:SpawnRefusedTaskTarget(task.target_prefab, task.rarity) then
                     local talker = self.inst.components ~= nil and self.inst.components.talker or nil
                     if talker ~= nil then

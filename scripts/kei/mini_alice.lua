@@ -3,7 +3,9 @@
 local MiniAlice = {}
 local ClientSettings
 
-MiniAlice.SLOTS_PER_PAGE = 8
+MiniAlice.SLOTS_PER_PAGE = 14
+MiniAlice.DEFAULT_MAX_PAGES = 6
+MiniAlice.HARD_MAX_PAGES = 10
 MiniAlice.DISPLAY_MODE_PAGE = 1
 MiniAlice.DISPLAY_MODE_EXPANDED = 2
 MiniAlice.DISPLAY_MODE_FUSED = 3
@@ -42,7 +44,11 @@ function MiniAlice.GetOpenContainer(owner)
 end
 
 function MiniAlice.GetMaxPages()
-    return math.clamp(tonumber(TUNING.KEI_MINI_ALICE_MAX_PAGES) or 7, 1, 7)
+    return math.clamp(
+        math.floor(tonumber(TUNING.KEI_MINI_ALICE_MAX_PAGES) or MiniAlice.DEFAULT_MAX_PAGES),
+        1,
+        MiniAlice.HARD_MAX_PAGES
+    )
 end
 
 function MiniAlice.GetArrowMode()
@@ -205,6 +211,27 @@ end
 
 function MiniAlice.GetAccessibleSlotCount(owner)
     return MiniAlice.GetUnlockedPages(owner) * MiniAlice.SLOTS_PER_PAGE
+end
+
+function MiniAlice.MigrateSaveData(data)
+    if data == nil or data.items == nil
+        or (data.kei_mini_alice_slots_per_page ~= nil and data.kei_mini_alice_slots_per_page ~= 8)
+    then
+        return data
+    end
+
+    -- Legacy saves used eight slots per page. Preserve each item's page and
+    -- column when widening a row, including pages not yet attached to an owner.
+    local migrated = {}
+    for key, value in pairs(data) do migrated[key] = value end
+    migrated.items = {}
+    for slot, item in pairs(data.items) do
+        local page = math.floor((slot - 1) / 8)
+        local column = (slot - 1) % 8
+        migrated.items[page * MiniAlice.SLOTS_PER_PAGE + column + 1] = item
+    end
+    migrated.kei_mini_alice_slots_per_page = MiniAlice.SLOTS_PER_PAGE
+    return migrated
 end
 
 local function GetContainerOwner(container)

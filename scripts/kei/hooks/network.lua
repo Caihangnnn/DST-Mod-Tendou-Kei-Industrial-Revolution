@@ -2,6 +2,13 @@ local KEI_RPC_NAMESPACE = "TendouKei"
 local ClientSettings = require("kei/client_settings")
 local KeiEffectManager = require("kei/effect_manager")
 
+AddModRPCHandler(KEI_RPC_NAMESPACE, "SetProtocolPanelExpanded", function(player, expanded)
+    local slots = player ~= nil and player.components ~= nil and player.components.kei_protocolslots or nil
+    if slots ~= nil then
+        slots:SetProtocolPanelExpanded(expanded)
+    end
+end)
+
 -- The engine can dispatch the disconnect callback after the world entity has
 -- already been removed during shard migration. The vanilla handler assumes
 -- TheWorld still exists, so safely ignore that late callback.

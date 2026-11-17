@@ -84,7 +84,7 @@ local start_inv = {
     "kei_analysis_tool",
 }
 
-local MINI_ALICE_SLOT = 8
+local MINI_ALICE_SLOT = 1
 
 local function FindMiniAliceItem(inst)
     local inventory = inst ~= nil and inst.components ~= nil and inst.components.inventory or nil
@@ -138,6 +138,9 @@ local function EnsureMiniAliceItem(inst)
     end
 
     local inventory = inst.components.inventory
+    if inst.components.kei_protocolslots ~= nil then
+        inst.components.kei_protocolslots:EnsureProtocolContainers()
+    end
     local icon = inventory:GetItemInSlot(MINI_ALICE_SLOT)
 
     if icon ~= nil and icon:HasTag("kei_mini_alice") then
@@ -612,7 +615,13 @@ local function common_postinit(inst)
 
     inst._kei_unlocked_protocol_slots = net_smallbyte(inst.GUID, "kei.unlocked_protocol_slots", "kei_protocol_slots_dirty")
     inst._kei_protocol_slot_visuals = {}
+    inst._kei_protocol_containers = {}
     for slot = 1, 7 do
+        inst._kei_protocol_containers[slot] = net_entity(
+            inst.GUID,
+            "kei.protocol_container_" .. tostring(slot),
+            "kei_protocol_containers_dirty"
+        )
         inst._kei_protocol_slot_visuals[slot] = net_string(
             inst.GUID,
             "kei.protocol_slot_visual_" .. tostring(slot),
@@ -1253,6 +1262,14 @@ local function OnSave(inst, data)
     end
 end
 
+local function OnPreLoad(inst, data)
+    -- 旧存档可能仍在使用已移除的皮肤，在 skinner 读取前恢复默认外观。
+    local skin = data ~= nil and data.skinner or nil
+    if skin ~= nil and skin.skin_name == "kei_skin_hmaid" then
+        skin.skin_name = "kei_none"
+    end
+end
+
 local function OnLoad(inst, data)
     if data ~= nil and data.kei_protocolslots ~= nil and inst.components.kei_protocolslots ~= nil then
         inst.components.kei_protocolslots:OnLoad(data.kei_protocolslots)
@@ -1310,7 +1327,7 @@ local function master_postinit(inst)
         inst.components.eater:SetOnEatFn(OnEat)
     end
 
-    -- 协议槽负责扫描背包前 1/3/5/7 格中的协议 CD 并施加效果。
+    -- 协议槽独立持有容器，不占用主物品栏格子。
     inst:AddComponent("kei_protocolslots")
     inst:AddComponent("kei_experience")
     inst:AddComponent("drone/skills")
@@ -1359,6 +1376,7 @@ local function master_postinit(inst)
     inst:ListenForEvent("ms_playerjoined", inst._kei_mini_alice_player_joined_fn, TheWorld)
     inst:ListenForEvent("ms_respawnedfromghost", OnKeiRespawnedFromGhost)
 
+    inst.OnPreLoad = OnPreLoad
     -- MakePlayerCharacter 会调用角色实例上的 OnSave / OnLoad 字段。
     inst._OnSave = OnSave
     inst._OnLoad = OnLoad

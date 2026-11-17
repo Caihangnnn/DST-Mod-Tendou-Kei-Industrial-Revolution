@@ -2,6 +2,7 @@ local CombatProtocolDefs = require("kei/protocols/combat")
 local LifeProtocolDefs = require("kei/protocols/life")
 local BasicAttributeProtocolDefs = require("kei/protocols/basic_attributes")
 local ProtocolSlotUnlocks = require("kei/protocol_slot_unlocks")
+local ProtocolContainers = require("kei/protocol_containers")
 local AnalysisArmorUpgrade = require("kei/analysis_armor_upgrade")
 local LifeRecipeUnlocks = require("kei/protocols/life/recipe_unlocks")
 local VirtualHandEquipment = require("kei/protocols/analysis/virtual_hand_equipment")
@@ -344,10 +345,12 @@ local function RemoveProtocolContainer(owner, inventory, container)
             end
         end
     end
-    if inventory ~= nil then
+    if inventory ~= nil and inventory:GetItemSlot(container) ~= nil then
         inventory:RemoveItem(container, true)
     end
     if container:IsValid() then
+        container.components.container:Close()
+        container.components.inventoryitem:OnRemoved()
         container:Remove()
     end
 end
@@ -358,6 +361,7 @@ end
 
 local KeiProtocolSlots = Class(function(self, inst)
     self.inst = inst
+    self.protocol_containers = {}
     self.unlocked_slots = ProtocolSlotUnlocks.GetInitialSlots()
     self.mini_alice_pages = 1
     self.analysis_armor_upgrade_level = 0
@@ -848,10 +852,9 @@ function KeiProtocolSlots:SyncProtocolSlotVisuals()
         return
     end
 
-    local inventory = self.inst.components.inventory
     for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
         local value = ""
-        local protocol_container = inventory ~= nil and inventory:GetItemInSlot(slot) or nil
+        local protocol_container = self:GetProtocolContainer(slot)
         local container = protocol_container ~= nil and protocol_container.components.container or nil
         local item = container ~= nil and container:GetItemInSlot(1) or nil
         local inventoryitem = item ~= nil and item.components.inventoryitem or nil
@@ -900,14 +903,14 @@ function KeiProtocolSlots:UpgradeAnalysisArmor()
 end
 
 function KeiProtocolSlots:SyncMiniAlicePages()
-    local max_pages = math.clamp(tonumber(TUNING.KEI_MINI_ALICE_MAX_PAGES) or 7, 1, 7)
+    -- 保存实际解锁进度；配置上限降低时只限制当前可用页数。
     self.mini_alice_pages = math.clamp(
         math.floor(tonumber(self.mini_alice_pages) or 1),
         1,
-        max_pages
+        MiniAlice.HARD_MAX_PAGES
     )
     if self.inst._kei_mini_alice_pages ~= nil then
-        self.inst._kei_mini_alice_pages:set(self.mini_alice_pages)
+        self.inst._kei_mini_alice_pages:set(math.min(self.mini_alice_pages, MiniAlice.GetMaxPages()))
     end
 end
 
@@ -933,7 +936,7 @@ function KeiProtocolSlots:UpdateProtocolSlotSnapshot()
 
     local snapshot = {}
     for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
-        local container = inventory:GetItemInSlot(slot)
+        local container = self:GetProtocolContainer(slot)
         local contents = IsProtocolContainer(container)
             and container.components ~= nil
             and container.components.container
@@ -954,7 +957,7 @@ function KeiProtocolSlots:HasProtocolSlotContentsChanged()
 
     local snapshot = self._protocol_slot_snapshot or {}
     for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
-        local container = inventory:GetItemInSlot(slot)
+        local container = self:GetProtocolContainer(slot)
         local contents = IsProtocolContainer(container)
             and container.components ~= nil
             and container.components.container
@@ -1201,6 +1204,7 @@ end
 function KeiProtocolSlots:ConfigureProtocolContainer(container, slot)
     container:AddTag("kei_protocol_slot")
     container.kei_protocol_slot_index = slot
+    container:SetUnlocked(slot <= self.unlocked_slots)
 
     if container._kei_protocol_slot_contents_fn == nil then
         container._kei_protocol_slot_contents_fn = function()
@@ -1238,6 +1242,28 @@ function KeiProtocolSlots:ConfigureProtocolContainer(container, slot)
     end
 end
 
+function KeiProtocolSlots:GetProtocolContainer(slot)
+    return ProtocolContainers.Get(self.inst, slot)
+end
+
+function KeiProtocolSlots:SetProtocolPanelExpanded(expanded)
+    if type(expanded) ~= "boolean" then return false end
+    local visible_slots = expanded and ProtocolSlotUnlocks.GetMaxSlots() or 1
+    local functional = self:IsFunctional()
+    for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
+        local item = self:GetProtocolContainer(slot)
+        local container = item ~= nil and item.components.container or nil
+        if container ~= nil then
+            if functional and slot <= visible_slots and slot <= self.unlocked_slots and container.canbeopened then
+                if not container:IsOpenedBy(self.inst) then container:Open(self.inst) end
+            elseif container:IsOpenedBy(self.inst) then
+                container:Close(self.inst)
+            end
+        end
+    end
+    return true
+end
+
 function KeiProtocolSlots:EnsureProtocolContainers()
     local inventory = self.inst.components.inventory
     if inventory == nil then return end
@@ -1247,39 +1273,38 @@ function KeiProtocolSlots:EnsureProtocolContainers()
     self:SyncUnlockedSlots()
     self:ApplyStatProgression()
 
-    for slot = 1, max_slots do
-        local current = inventory:GetItemInSlot(slot)
-
-        if IsProtocolContainer(current) then
-            self:ConfigureProtocolContainer(current, slot)
-        else
-            local displaced = current ~= nil and inventory:RemoveItem(current, true) or nil
-            local container = SpawnPrefab("kei_protocol_container")
-            if container ~= nil then
-                self:ConfigureProtocolContainer(container, slot)
-                inventory:GiveItem(container, slot)
-
-                if displaced ~= nil then
-                    if IsProtocol(displaced)
-                        and slot <= self.unlocked_slots
-                        and container.components.container ~= nil
-                        and container.components.container:GetItemInSlot(1) == nil
-                    then
-                        container.components.container:GiveItem(displaced, 1)
-                    else
-                        ReturnItemToOwner(self.inst, displaced)
-                    end
-                end
-            elseif displaced ~= nil then
-                ReturnItemToOwner(self.inst, displaced)
+    -- Old saves kept the protocol containers in main inventory slots 1..7.
+    -- Move those same entities (including their CDs) before Alice takes slot 1.
+    for slot = 1, ProtocolSlotUnlocks.GetHardMaxSlots() do
+        local legacy = inventory:GetItemInSlot(slot)
+        if IsProtocolContainer(legacy) then
+            if self:GetProtocolContainer(slot) == nil and slot <= max_slots then
+                inventory:RemoveItem(legacy, true)
+                ProtocolContainers.Set(self, slot, legacy)
+            else
+                RemoveProtocolContainer(self.inst, inventory, legacy)
             end
         end
     end
 
+    for slot = 1, max_slots do
+        local container = self:GetProtocolContainer(slot)
+        if container == nil then
+            container = SpawnPrefab("kei_protocol_container")
+            if container ~= nil then
+                ProtocolContainers.Set(self, slot, container)
+            end
+        end
+        if container ~= nil then
+            self:ConfigureProtocolContainer(container, slot)
+        end
+    end
+
     for slot = max_slots + 1, ProtocolSlotUnlocks.GetHardMaxSlots() do
-        local current = inventory:GetItemInSlot(slot)
+        local current = self:GetProtocolContainer(slot)
         if IsProtocolContainer(current) then
             RemoveProtocolContainer(self.inst, inventory, current)
+            ProtocolContainers.Set(self, slot, nil)
         end
     end
 
@@ -1314,7 +1339,7 @@ function KeiProtocolSlots:OnRemoveFromEntity()
     local inventory = self.inst.components ~= nil and self.inst.components.inventory or nil
     if inventory ~= nil then
         for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
-            local container = inventory:GetItemInSlot(slot)
+            local container = self:GetProtocolContainer(slot)
             if IsProtocolContainer(container) and container._kei_protocol_slot_contents_fn ~= nil then
                 container:RemoveEventCallback("itemget", container._kei_protocol_slot_contents_fn)
                 container:RemoveEventCallback("itemlose", container._kei_protocol_slot_contents_fn)
@@ -1346,6 +1371,9 @@ function KeiProtocolSlots:OnRemoveFromEntity()
     end
     self._kei_combat_attacked_method = nil
     self._kei_combat_getattacked_hook = nil
+    for slot = 1, ProtocolSlotUnlocks.GetHardMaxSlots() do
+        ProtocolContainers.Remove(self, slot)
+    end
 end
 
 function KeiProtocolSlots:CanUnlockNextSlot()
@@ -1374,7 +1402,7 @@ function KeiProtocolSlots:UnlockNextSlot()
 end
 
 function KeiProtocolSlots:CanUnlockMiniAlicePage()
-    local max_pages = math.clamp(tonumber(TUNING.KEI_MINI_ALICE_MAX_PAGES) or 7, 1, 7)
+    local max_pages = MiniAlice.GetMaxPages()
     if (self.mini_alice_pages or 1) >= max_pages then
         return false, "KEI_MINI_ALICE_PAGES_FULL"
     end
@@ -1402,7 +1430,7 @@ function KeiProtocolSlots:GetFirstImplantableProtocol()
         return nil, nil
     end
 
-    local container = inventory:GetItemInSlot(1)
+    local container = self:GetProtocolContainer(1)
     if not IsProtocolContainer(container) or container.components.container == nil then
         return nil, nil
     end
@@ -1439,8 +1467,7 @@ function KeiProtocolSlots:DeepImplantFirst()
     end
 
     local item, data = self:GetFirstImplantableProtocol()
-    local inventory = self.inst.components.inventory
-    local container = inventory:GetItemInSlot(1)
+    local container = self:GetProtocolContainer(1)
     local removed = container.components.container:RemoveItem(item, true)
     if removed == nil then
         return false, "KEI_DEEP_IMPLANT_NO_PROTOCOL"
@@ -1490,7 +1517,7 @@ function KeiProtocolSlots:HasProtocolInUnlockedSlots(protocol)
     if inventory == nil then return false end
 
     for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
-        local container = inventory:GetItemInSlot(slot)
+        local container = self:GetProtocolContainer(slot)
         if IsProtocolContainer(container) and container.components.container ~= nil and slot <= self.unlocked_slots then
             local item = container.components.container:GetItemInSlot(1)
             local data = IsProtocol(item) and item.kei_protocol_data or nil
@@ -1524,9 +1551,10 @@ function KeiProtocolSlots:SetProtocolContainersPowered(powered)
     if inventory == nil then return end
 
     for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
-        local container = inventory:GetItemInSlot(slot)
+        local container = self:GetProtocolContainer(slot)
         if IsProtocolContainer(container) and container.components.container ~= nil then
             local enabled = powered and slot <= self.unlocked_slots
+            container:SetUnlocked(slot <= self.unlocked_slots)
             if container.SetPowered ~= nil then
                 container:SetPowered(enabled)
             else
@@ -1569,7 +1597,7 @@ function KeiProtocolSlots:GetProtocolSlotItems()
     -- 协议槽按数字顺序遍历，因此第 1 格到第 N 格天然具有优先级。
     local analysis_sources = {}
     for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
-        local container = inventory:GetItemInSlot(slot)
+        local container = self:GetProtocolContainer(slot)
         if IsProtocolContainer(container) and container.components.container ~= nil then
             local item = container.components.container:GetItemInSlot(1)
             local data = IsProtocol(item) and item.kei_protocol_data or nil
@@ -1613,13 +1641,12 @@ function KeiProtocolSlots:SwapWithProtocolBinder(binder)
     self:EnsureProtocolContainers()
 
     local swapped = false
-    local inventory = self.inst.components.inventory
     local binder_container = binder.components.container
     local max_slots = math.min(ProtocolSlotUnlocks.GetMaxSlots(), binder_container.numslots or 0)
 
     for slot = 1, max_slots do
         if slot <= self.unlocked_slots then
-            local protocol_container = inventory:GetItemInSlot(slot)
+            local protocol_container = self:GetProtocolContainer(slot)
             if IsProtocolContainer(protocol_container) and protocol_container.components.container ~= nil then
                 local slot_container = protocol_container.components.container
                 local equipped_cd = slot_container:GetItemInSlot(1)
@@ -1934,7 +1961,7 @@ function KeiProtocolSlots:ConsumeLifeProtocol(protocol)
     end
 
     for slot = 1, ProtocolSlotUnlocks.GetMaxSlots() do
-        local protocol_container = inventory:GetItemInSlot(slot)
+        local protocol_container = self:GetProtocolContainer(slot)
         local container = protocol_container ~= nil
             and IsProtocolContainer(protocol_container)
             and protocol_container.components ~= nil
@@ -2226,17 +2253,24 @@ end
 ----------------------------------------------------------------
 
 function KeiProtocolSlots:OnSave()
+    local containers, references = ProtocolContainers.Save(self)
     return {
+        protocol_containers = containers,
         unlocked_slots = self.unlocked_slots,
         mini_alice_pages = self.mini_alice_pages,
         implanted_combat_protocols = self.implanted_combat_protocols,
         implanted_basic_attributes = self.implanted_basic_attributes,
         permanent_life_recipes = self.permanent_life_recipes,
         analysis_armor_upgrade_level = self.analysis_armor_upgrade_level,
-    }
+    }, references
 end
 
-function KeiProtocolSlots:OnLoad(data)
+function KeiProtocolSlots:OnLoad(data, newents)
+    -- Restore during OnLoad so nested entities enter newents before the engine's
+    -- LoadPostPass. The character's legacy OnLoad also invokes us; do this once.
+    if not self._protocol_containers_loaded and data ~= nil and data.protocol_containers ~= nil then
+        ProtocolContainers.Restore(self, data.protocol_containers, newents)
+    end
     if data ~= nil and data.unlocked_slots ~= nil then
         self.unlocked_slots = ProtocolSlotUnlocks.ClampUnlockedSlots(data.unlocked_slots)
     end

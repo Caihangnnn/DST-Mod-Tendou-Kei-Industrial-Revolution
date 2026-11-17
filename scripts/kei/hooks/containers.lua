@@ -1,7 +1,9 @@
 local containers = require("containers")
 local MiniAlice = require("kei/mini_alice")
 
-local mini_alice_max_slots = MiniAlice.GetMaxPages() * MiniAlice.SLOTS_PER_PAGE
+-- 保留所有物理槽位，降低最大页数配置时也不会丢失旧存档后几页的物品。
+-- 可见页数和物品访问权限仍按当前配置及已解锁页数限制。
+local mini_alice_max_slots = MiniAlice.HARD_MAX_PAGES * MiniAlice.SLOTS_PER_PAGE
 containers.MAXITEMSLOTS = math.max(containers.MAXITEMSLOTS or 0, mini_alice_max_slots)
 
 -- 移动电源充电机只有一个电池槽，并且只接受空的移动电池。
@@ -76,32 +78,26 @@ end
 
 containers.params.kei_fanIce = containers.params.kei_fanice
 
-containers.params.kei_protocol_container = deepcopy(containers.params.wx78_inventorycontainer)
-containers.params.kei_protocol_container.itemtestfn = function(container, item, slot)
-    return item ~= nil and item:HasTag("kei_protocol_cd")
-end
-containers.params.kei_protocol_container.priorityfn = nil
-containers.params.kei_protocol_container.widget.animbank = "kei_protocol_popup"
-containers.params.kei_protocol_container.widget.animbuild = "kei_protocol_popup"
-containers.params.kei_protocol_container.widget.slotpos = {
-    Vector3(0, -7, 0),
-}
-containers.params.kei_protocol_container.widget.slotscale = 1.3
-containers.params.kei_protocol_container.widget.slothighlightscale = 1.15
-containers.params.kei_protocol_container.widget.animloop = nil
-containers.params.kei_protocol_container.widget.slotbg = {
-    {
-        atlas = "images/inventoryimages/transparent_slot.xml",
-        image = "transparent_slot.tex",
+containers.params.kei_protocol_container = {
+    type = "kei_protocol", -- Do not close Alice or other inventory containers.
+    typefn = function() return "inv" end,
+    widget = {
+        slotpos = { Vector3(0, 0, 0) },
+        slotscale = 1,
+        slothighlightscale = 1.15,
+        slotbg = {
+            { atlas = "images/hud/kei_protocol_slot_unlocked.xml", image = "kei_protocol_slot_unlocked.tex" },
+        },
+        bgatlas = "images/inventoryimages/transparent_slot.xml",
+        bgimage = "transparent_slot.tex",
+        top_align_tip = 50,
     },
 }
-containers.params.kei_protocol_container.widget.animfn = function(container, doer, anim)
-    if anim == "open" then
-        return "opening"
-    elseif anim == "close" then
-        return "closing"
-    end
-    return anim
+containers.params.kei_protocol_container.itemtestfn = function(container, item, slot)
+    local inst = container.inst
+    return item ~= nil and item:HasTag("kei_protocol_cd")
+        and (inst._kei_loading_contents == true
+            or (inst._kei_protocol_unlocked ~= nil and inst._kei_protocol_unlocked:value()))
 end
 
 local function IsMiniAliceContainer(container)
@@ -268,11 +264,21 @@ AddComponentPostInit("container", function(self)
     local old_RemoveItemBySlot = self.RemoveItemBySlot
     local old_DropItemBySlot = self.DropItemBySlot
     local old_RemoveItem = self.RemoveItem
+    local old_OnSave = self.OnSave
     local old_OnLoad = self.OnLoad
+
+    function self:OnSave()
+        local data, references = old_OnSave(self)
+        if IsMiniAliceContainer(self) then
+            data.kei_mini_alice_slots_per_page = MiniAlice.SLOTS_PER_PAGE
+        end
+        return data, references
+    end
 
     function self:OnLoad(data, newents)
         local is_mini_alice = IsMiniAliceContainer(self)
         if is_mini_alice then
+            data = MiniAlice.MigrateSaveData(data)
             self._kei_mini_alice_loading = true
         end
 
@@ -646,9 +652,11 @@ if not TheNet:IsDedicated() then
     end)
 end
 
+local PROTOCOL_BINDER_SLOT_SPACING = 72
+
 local function MakeProtocolBinderSlotPositions(count)
     local slots = {}
-    local spacing = 75
+    local spacing = PROTOCOL_BINDER_SLOT_SPACING
     local start = -spacing * (count - 1) * 0.5
     for i = 1, count do
         slots[i] = Vector3(start + spacing * (i - 1), 0, 0)
@@ -660,53 +668,19 @@ local function MakeProtocolBinderSlotBgs(count)
     local slotbgs = {}
     for i = 1, count do
         slotbgs[i] = {
-            atlas = "images/inventoryimages/transparent_slot.xml",
-            image = "transparent_slot.tex",
+            atlas = "images/inventoryimages/kei_alice_slot.xml",
+            image = "kei_alice_slot.tex",
         }
     end
     return slotbgs
 end
 
-local MINI_ALICE_SLOT_POSITIONS = {
-    Vector3(-252, 0, 0),
-    Vector3(-180, 0, 0),
-    Vector3(-108, 0, 0),
-    Vector3(-36, 0, 0),
-    Vector3(36, 0, 0),
-    Vector3(108, 0, 0),
-    Vector3(180, 0, 0),
-    Vector3(252, 0, 0),
-}
-
-local PROTOCOL_SLOT_UI_OFFSET = Vector3(0, 100, 0)
-
--- 通过角色物品栏的真实槽位定位容器，避免 HUD 尚未刷新时多个容器共用首格坐标。
-local function GetInventorySlotWidget(container, doer)
-    if container == nil
-        or doer == nil
-        or doer.HUD == nil
-        or doer.HUD.controls == nil
-        or doer.HUD.controls.inv == nil
-        or doer.HUD.controls.inv.inv == nil
-    then
-        return nil
-    end
-
-    local inventory = doer.replica ~= nil and doer.replica.inventory or nil
-    if inventory ~= nil and inventory.GetNumSlots ~= nil then
-        for slot = 1, inventory:GetNumSlots() do
-            if inventory:GetItemInSlot(slot) == container then
-                return doer.HUD.controls.inv.inv[slot]
-            end
-        end
-    end
-
-    -- 兼容部分客户端 replica 尚未同步物品栏数据的瞬间。
-    for _, slot in pairs(doer.HUD.controls.inv.inv) do
-        if slot.tile ~= nil and slot.tile.item == container then
-            return slot
-        end
-    end
+local MINI_ALICE_SLOT_SPACING = 72
+local MINI_ALICE_PAGE_WIDTH = MiniAlice.SLOTS_PER_PAGE * MINI_ALICE_SLOT_SPACING
+local MINI_ALICE_SLOT_POSITIONS = {}
+for column = 1, MiniAlice.SLOTS_PER_PAGE do
+    MINI_ALICE_SLOT_POSITIONS[column] = Vector3(
+        (column - (MiniAlice.SLOTS_PER_PAGE + 1) * .5) * MINI_ALICE_SLOT_SPACING, 0, 0)
 end
 
 local function MakeMiniAliceAllSlotPositions(max_pages)
@@ -730,23 +704,32 @@ local function MakeMiniAliceSlotBgs(count)
     return slotbgs
 end
 
-local MINI_ALICE_UI_OFFSET = Vector3(290, 100, 0)
+local MINI_ALICE_UI_OFFSET = Vector3(0, 100, 0)
 local MINI_ALICE_PAGE_TWEEN_TIME = 0.1
-local MINI_ALICE_PAGE_TWEEN_DISTANCE = 620
-local MINI_ALICE_PAGE_ROW_SPACING = 72
+local MINI_ALICE_PAGE_TWEEN_DISTANCE = MINI_ALICE_PAGE_WIDTH + 44
+local MINI_ALICE_PAGE_ROW_SPACING = MINI_ALICE_SLOT_SPACING
+local MINI_ALICE_PAGE_ARROW_X = MINI_ALICE_PAGE_WIDTH * .5 + 32
 
 local function GetMiniAlicePosition(container, doer)
-    local slot = GetInventorySlotWidget(container, doer)
-    if slot ~= nil then
-        return slot:GetPosition() + MINI_ALICE_UI_OFFSET
+    local controls = doer ~= nil and doer.HUD ~= nil and doer.HUD.controls or nil
+    local parent = controls ~= nil and controls.inv ~= nil and controls.inv.toprow_inv or nil
+    if parent ~= nil then
+        -- Convert the screen's horizontal centre into the popup parent's local
+        -- coordinates; slot 1, HUD scaling and inventory offsets do not affect it.
+        local screen_width = TheSim:GetScreenSize()
+        local scale = parent:GetScale().x
+        if scale > 0 then
+            return Vector3((screen_width * .5 - parent:GetWorldPosition().x) / scale, MINI_ALICE_UI_OFFSET.y, 0)
+        end
     end
 
     return MINI_ALICE_UI_OFFSET
 end
 
 local function GetProtocolSlotPosition(container, doer)
-    local slot = GetInventorySlotWidget(container, doer)
-    return slot ~= nil and slot:GetPosition() + PROTOCOL_SLOT_UI_OFFSET or nil
+    local controls = doer ~= nil and doer.HUD ~= nil and doer.HUD.controls or nil
+    local sidebar = controls ~= nil and controls.kei_protocol_sidebar or nil
+    return sidebar ~= nil and sidebar:GetContainerPosition(container) or nil
 end
 
 -- 不使用 wx78_inventorycontainer 的备份体定位逻辑。
@@ -866,16 +849,16 @@ end
 
 containers.params.kei_mini_alice_box = {
     widget = {
-        slotpos = MakeMiniAliceAllSlotPositions(MiniAlice.GetMaxPages()),
+        slotpos = MakeMiniAliceAllSlotPositions(MiniAlice.HARD_MAX_PAGES),
         slotbg = MakeMiniAliceSlotBgs(mini_alice_max_slots),
         -- 动画包内 entity 名称为 kei_mini_alice_box，build 名称为
-        -- ui_kei_mini_alice_box_8x1，二者需要分别设置。
+        -- ui_kei_mini_alice_box_14x1，二者需要分别设置。
         animbank = "kei_mini_alice_box",
-        animbuild = "ui_kei_mini_alice_box_8x1",
+        animbuild = "ui_kei_mini_alice_box_14x1",
         -- 无限堆叠容器会走 containerwidget 的 upgraded 动画分支。
         -- 娇小爱丽丝不需要另一套外观，因此显式复用普通动画资源。
         animbank_upgraded = "kei_mini_alice_box",
-        animbuild_upgraded = "ui_kei_mini_alice_box_8x1",
+        animbuild_upgraded = "ui_kei_mini_alice_box_14x1",
         animloop = nil,
         scale = 1.9,
         itemscale = 0.8,
@@ -900,7 +883,7 @@ containers.params.kei_mini_alice_box.priorityfn = ShouldPrioritizeMiniAlice
 containers.params.kei_mini_alice = containers.params.kei_mini_alice_box
 
 local protocol_binder_slots = TUNING.KEI_PROTOCOL_SLOT_HARD_MAX or 7
-local protocol_binder_width = 75 * math.max(protocol_binder_slots - 1, 0)
+local protocol_binder_width = PROTOCOL_BINDER_SLOT_SPACING * math.max(protocol_binder_slots - 1, 0)
 local PROTOCOL_BINDER_BUTTON_COOLDOWN = 0.5
 
 local function RefreshProtocolBinderButton(inst)
@@ -937,31 +920,19 @@ end
 
 containers.params.kei_protocol_binder = {
     widget = {
-        slotpos = {
-            Vector3(-267, 3, 0),
-            Vector3(-190, 3, 0),
-            Vector3(-113, 3, 0),
-            Vector3(-36, 3, 0),
-            Vector3(41, 3, 0),
-            Vector3(118, 3, 0),
-            Vector3(195, 3, 0),
-        },
+        slotpos = MakeProtocolBinderSlotPositions(protocol_binder_slots),
         slotbg = MakeProtocolBinderSlotBgs(protocol_binder_slots),
         animbank = "ui_kei_protocol_box_7x1",
         animbuild = "ui_kei_protocol_box_7x1",
-        animfn = function(container, doer, anim)
-            if anim == "open" then
-                return "opening"
-            elseif anim == "close" then
-                return "closing"
-            end
-            return anim
-        end,
+        animbank_upgraded = "ui_kei_protocol_box_7x1",
+        animbuild_upgraded = "ui_kei_protocol_box_7x1",
+        -- 与爱丽丝共用无格线底板的风格；槽位由 InvSlot 独立绘制。
+        animloop = nil,
         pos = Vector3(0, -300, 0),
         side_align_tip = math.max(160, protocol_binder_width * 0.5 + 120),
         buttoninfo = {
             text = "交换",
-            position = Vector3(305, 5, 0),
+            position = Vector3(0, 65, 0),
         },
     },
     type = "kei_protocol_binder",
@@ -1002,6 +973,10 @@ if not TheNet:IsDedicated() then
 
     local function IsProtocolWidgetContainer(container)
         return container ~= nil and container:HasTag("kei_protocol_slot")
+    end
+
+    local function IsProtocolBinderWidgetContainer(container)
+        return container ~= nil and container:HasTag("kei_protocol_binder")
     end
 
     local function ApplyMiniAliceItemScale(slot)
@@ -1047,12 +1022,13 @@ if not TheNet:IsDedicated() then
         end
 
         local clip = widget:AddChild(Widget("MiniAliceSlotClip"))
-        -- Alice UI 动画包的可见横向范围约为 -304 到 300。
+        -- 随每页列数扩展裁剪区，保留原先边框内侧的留白。
         -- 纵向留出足够空间，只裁剪翻页时左右越界的格子。
+        local clip_width = MINI_ALICE_PAGE_WIDTH + 8
         clip:SetScissor(
-            -294,
+            -clip_width * .5 - 2,
             -60,
-            584,
+            clip_width,
             MINI_ALICE_PAGE_ROW_SPACING * MiniAlice.GetMaxPages() + 120
         )
 
@@ -1269,7 +1245,7 @@ if not TheNet:IsDedicated() then
             { 0, 0 }
         ))
         previous_button.scale_on_focus = false
-        previous_button:SetPosition(Vector3(-320, 0, 0))
+        previous_button:SetPosition(Vector3(-MINI_ALICE_PAGE_ARROW_X, 0, 0))
         previous_button:SetOnClick(function()
             local page = widget._kei_mini_alice_page or 1
             local page_count = MiniAlice.GetUnlockedPages(owner)
@@ -1290,7 +1266,7 @@ if not TheNet:IsDedicated() then
             { 0, 0 }
         ))
         next_button.scale_on_focus = false
-        next_button:SetPosition(Vector3(320, 0, 0))
+        next_button:SetPosition(Vector3(MINI_ALICE_PAGE_ARROW_X, 0, 0))
         next_button:SetOnClick(function()
             local page = widget._kei_mini_alice_page or 1
             local page_count = MiniAlice.GetUnlockedPages(owner)
@@ -1407,8 +1383,10 @@ if not TheNet:IsDedicated() then
             return widget
         end
 
-        local function PlayMiniAliceAnimationOnce(widget, container, doer, name)
-            local config = GetMiniAliceWidget(container)
+        local function PlayContainerAnimationOnce(widget, container, doer, name)
+            local replica = container ~= nil and container.replica ~= nil and container.replica.container or nil
+            local config = IsMiniAliceWidgetContainer(container) and GetMiniAliceWidget(container)
+                or (replica ~= nil and replica:GetWidget() or nil)
             if config == nil or widget.bganim == nil then
                 return
             end
@@ -1439,36 +1417,45 @@ if not TheNet:IsDedicated() then
 
             old_Open(widget, container, doer, ...)
             if IsProtocolWidgetContainer(container) then
-                if widget._kei_protocol_position_task ~= nil then
-                    widget._kei_protocol_position_task:Cancel()
+                local owner = doer or widget.owner
+                local controls = owner ~= nil and owner.HUD ~= nil and owner.HUD.controls or nil
+                if controls ~= nil and controls.kei_protocol_sidebar ~= nil then
+                    controls.kei_protocol_sidebar:AttachContainerWidget(widget, container)
+                else
+                    widget:Hide()
                 end
-                -- ContainerWidget.Open 会先显示默认坐标，再等待物品栏 HUD
-                -- 刷新。先隐藏一帧，避免从首个协议槽位置闪现。
-                widget:Hide()
-                widget._kei_protocol_position_task = widget.inst:DoTaskInTime(0, function()
-                    widget._kei_protocol_position_task = nil
-                    if widget.isopen and widget.container == container then
-                        local position = GetProtocolSlotPosition(container, doer)
-                        if position ~= nil then
-                            widget:SetPosition(position)
-                        end
-                        widget:Show()
-                    end
-                end)
             end
             if IsMiniAliceWidgetContainer(container) then
                 ApplyMiniAliceScale(widget, container)
                 InstallMiniAliceSlotClip(widget)
-                PlayMiniAliceAnimationOnce(widget, container, doer, "open")
+                PlayContainerAnimationOnce(widget, container, doer, "open")
                 InstallMiniAlicePageControls(widget, doer or widget.owner)
                 InstallMiniAliceActionButtons(widget)
+                local owner = doer or widget.owner
+                if owner ~= nil and owner.HUD ~= nil then
+                    widget._kei_mini_alice_hud = owner.HUD.inst
+                    widget._kei_mini_alice_resize_fn = function() widget:RefreshPosition() end
+                    widget.inst:ListenForEvent("refreshhudsize", widget._kei_mini_alice_resize_fn, widget._kei_mini_alice_hud)
+                end
+            elseif IsProtocolBinderWidgetContainer(container) then
+                PlayContainerAnimationOnce(widget, container, doer, "open")
             end
         end
 
         self.Close = function(widget, ...)
-            if widget._kei_protocol_position_task ~= nil then
-                widget._kei_protocol_position_task:Cancel()
-                widget._kei_protocol_position_task = nil
+            if IsProtocolWidgetContainer(widget.container) then
+                local controls = widget.owner ~= nil and widget.owner.HUD ~= nil and widget.owner.HUD.controls or nil
+                local inventorybar = controls ~= nil and controls.inv or nil
+                if inventorybar ~= nil and inventorybar.active_slot ~= nil and inventorybar.active_slot == widget.inv[1] then
+                    inventorybar:SelectDefaultSlot()
+                    inventorybar:UpdateCursor()
+                end
+                widget:Hide()
+            end
+            if widget._kei_mini_alice_resize_fn ~= nil then
+                widget.inst:RemoveEventCallback("refreshhudsize", widget._kei_mini_alice_resize_fn, widget._kei_mini_alice_hud)
+                widget._kei_mini_alice_resize_fn = nil
+                widget._kei_mini_alice_hud = nil
             end
 
             if widget._kei_mini_alice_slots_dirty_fn ~= nil
@@ -1526,8 +1513,8 @@ if not TheNet:IsDedicated() then
                 widget._kei_mini_alice_slot_clip:Kill()
                 widget._kei_mini_alice_slot_clip = nil
             end
-            if IsMiniAliceWidgetContainer(container) then
-                PlayMiniAliceAnimationOnce(widget, container, widget.owner, "close")
+            if IsMiniAliceWidgetContainer(container) or IsProtocolBinderWidgetContainer(container) then
+                PlayContainerAnimationOnce(widget, container, widget.owner, "close")
             end
             return result
         end

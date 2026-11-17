@@ -1,21 +1,16 @@
 local assets =
 {
     Asset("ANIM", "anim/kei_protocol_popup.zip"),
-    Asset("ATLAS", "images/inventoryimages/kei_protocol_slot_states.xml"),
-    Asset("IMAGE", "images/inventoryimages/kei_protocol_slot_states.tex"),
+    Asset("ATLAS", "images/hud/kei_protocol_slot_locked.xml"),
+    Asset("IMAGE", "images/hud/kei_protocol_slot_locked.tex"),
+    Asset("ATLAS", "images/hud/kei_protocol_slot_unlocked.xml"),
+    Asset("IMAGE", "images/hud/kei_protocol_slot_unlocked.tex"),
 }
 
 local SLOT_BANK = "kei_protocol_popup"
 local SLOT_BUILD = "kei_protocol_popup"
 local SLOT_ANIM_OPENING = "opening"
 local SLOT_ANIM_CLOSING = "closing"
-
-local SLOT_ICON_ATLAS_CLOSED = "images/inventoryimages/kei_protocol_slot_states.xml"
-local SLOT_ICON_IMAGE_CLOSED = "kei_protocol_slot_closed"
-local SLOT_ICON_ATLAS_LOCKED = "images/inventoryimages/kei_protocol_slot_states.xml"
-local SLOT_ICON_IMAGE_LOCKED = "kei_protocol_slot_locked"
-local SLOT_ICON_ATLAS_OPENABLE = "images/inventoryimages/kei_protocol_slot_states.xml"
-local SLOT_ICON_IMAGE_OPENABLE = "kei_protocol_slot_openable"
 
 local RefreshIcon
 
@@ -58,19 +53,14 @@ local function OnDropped(inst)
 end
 
 function RefreshIcon(inst)
-    local atlas, image
-    if inst.components.container:IsOpen() then
-        atlas = SLOT_ICON_ATLAS_OPENABLE
-        image = SLOT_ICON_IMAGE_OPENABLE
-    elseif inst.components.container.canbeopened then
-        atlas = SLOT_ICON_ATLAS_CLOSED
-        image = SLOT_ICON_IMAGE_CLOSED
-    else
-        atlas = SLOT_ICON_ATLAS_LOCKED
-        image = SLOT_ICON_IMAGE_LOCKED
-    end
-    inst.components.inventoryitem.atlasname = atlas
+    local image = inst._kei_protocol_unlocked:value() and "kei_protocol_slot_unlocked" or "kei_protocol_slot_locked"
+    inst.components.inventoryitem.atlasname = "images/hud/" .. image .. ".xml"
     inst.components.inventoryitem:ChangeImageName(image)
+end
+
+local function SetUnlocked(inst, unlocked)
+    inst._kei_protocol_unlocked:set(unlocked == true)
+    RefreshIcon(inst)
 end
 
 local function OnOpen(inst)
@@ -173,6 +163,7 @@ local function fn()
     inst:AddTag("nosteal")
     inst:AddTag("no_container_store")
     inst:AddTag("kei_protocol_slot")
+    inst._kei_protocol_unlocked = net_bool(inst.GUID, "kei_protocol_container.unlocked")
 
     inst.displaynamefn = DisplayNameFn
 
@@ -197,12 +188,19 @@ local function fn()
     inst.components.container.onopenfn = OnOpen
     inst.components.container.onclosefn = OnClose
     inst.components.container.canbeopened = false
+    inst.components.container.skipopensnd = true
+    inst.components.container.skipclosesnd = true
     AllowParallelProtocolSlotOpen(inst.components.container)
     RefreshIcon(inst)
 
     MakeHauntableLaunchAndDropFirstItem(inst)
 
     inst.SetPowered = SetPowered
+    inst.SetUnlocked = SetUnlocked
+    -- Saved CDs load before the owner reconnects this private container and
+    -- reapplies its unlock state. Only deserialization may bypass the lock.
+    inst.OnPreLoad = function() inst._kei_loading_contents = true end
+    inst.OnLoad = function() inst._kei_loading_contents = nil end
 
     return inst
 end

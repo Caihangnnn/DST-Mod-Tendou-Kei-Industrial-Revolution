@@ -10,14 +10,18 @@ local function GetSavedTab(owner)
 end
 
 local function LoadSavedTab(screen)
+    local selection_revision = screen.book._tab_selection_revision
     TheSim:GetPersistentString(TASK_BOOK_UI_SAVE_KEY, function(success, data)
         if not success or data == nil or screen == nil or not screen.inst:IsValid() then
             return
         end
 
         local ok, saved = pcall(json.decode, data)
-        local tab = ok and saved ~= nil and tonumber(saved.tab) or nil
-        if tab ~= nil and screen.book ~= nil and screen.book.inst:IsValid() then
+        local tab = ok and type(saved) == "table" and tonumber(saved.tab) or nil
+        if tab ~= nil and screen.book ~= nil and screen.book.inst:IsValid()
+            and screen.book._tab_selection_revision == selection_revision
+            and tab >= 1 and tab <= #screen.book.tabs and tab == math.floor(tab)
+        then
             screen.book:SelectTab(tab)
         end
     end)
@@ -25,6 +29,9 @@ end
 
 local KeiTaskBookScreen = Class(Screen, function(self, owner)
     self.owner = owner
+    -- The live selection is newer than an asynchronous disk read. Only load
+    -- persisted history when this player has no in-memory selection yet.
+    local has_saved_tab = owner ~= nil and owner._kei_taskbook_selected_tab ~= nil
     Screen._ctor(self, "KeiTaskBookScreen")
 
     local black = self:AddChild(ImageButton("images/global.xml", "square.tex"))
@@ -45,7 +52,7 @@ local KeiTaskBookScreen = Class(Screen, function(self, owner)
     self.book = root:AddChild(KeiTaskBookWidget(owner, GetSavedTab(owner)))
     self.default_focus = self.book
     SetAutopaused(true)
-    LoadSavedTab(self)
+    if not has_saved_tab then LoadSavedTab(self) end
 end)
 
 function KeiTaskBookScreen:OnDestroy()

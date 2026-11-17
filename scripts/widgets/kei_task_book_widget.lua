@@ -5,11 +5,13 @@ local Text = require "widgets/text"
 local TextButton = require "widgets/textbutton"
 local UIAnim = require "widgets/uianim"
 local Spinner = require "widgets/spinner"
+local TrueScrollArea = require "widgets/truescrollarea"
 local TEMPLATES = require "widgets/redux/templates"
 local PlayerAvatarPortrait = require "widgets/redux/playeravatarportrait"
 local TaskBook = require "kei/task_book"
 local ClientSettings = require "kei/client_settings"
 local MiniAlice = require "kei/mini_alice"
+local ProtocolContainers = require "kei/protocol_containers"
 local MusicAPI = _G.TENDOU_KEI_MUSIC
 
 local ATLAS = "images/quagmire_recipebook.xml"
@@ -20,14 +22,16 @@ local PROTOCOL_DETAIL_TEXT_COLOUR = { .95, .95, .95, 1 }
 local KEI_SKIN_OPTIONS = {
     { skin = "kei_none", name = "新生" },
     { skin = "kei_skin_decagrammaton", name = "十字神名" },
-    { skin = "kei_skin_hmaid", name = "和服女仆" },
+    { skin = "kei_skin_rulutieh", name = "露露缇耶" },
     { skin = "kei_skin_ema", name = "艾玛" },
+    { skin = "kei_skin_whalemaid", name = "DS娘" },
 }
 local KEI_SKIN_INDEX = {
     kei_none = 1,
     kei_skin_decagrammaton = 2,
-    kei_skin_hmaid = 3,
+    kei_skin_rulutieh = 3,
     kei_skin_ema = 4,
+    kei_skin_whalemaid = 5,
 }
 local KEI_PORTRAIT_FACINGS = {
     FACING_DOWN,
@@ -91,6 +95,25 @@ local function CreateAtlasBackground(parent, atlas, texture, width, height)
     return background
 end
 
+local function StyleTaskBookScrollbar(scroller, track_height)
+    scroller.up_button:SetTextures(ATLAS, "quagmire_recipe_scroll_arrow_hover.tex")
+    scroller.up_button:SetScale(.5)
+    scroller.down_button:SetTextures(ATLAS, "quagmire_recipe_scroll_arrow_hover.tex")
+    scroller.down_button:SetScale(-.5)
+    scroller.scroll_bar_line:SetTexture(ATLAS, "quagmire_recipe_scroll_bar.tex")
+    if track_height ~= nil then
+        local track_width = scroller.scroll_bar_line:GetSize()
+        local click_width = scroller.scroll_bar.image:GetScaledSize()
+        scroller.scroll_bar_line:ScaleToSize(track_width * .8, track_height)
+        scroller.scroll_bar.image:ScaleToSize(click_width, track_height)
+    else
+        scroller.scroll_bar_line:SetScale(.8)
+    end
+    scroller.position_marker:SetTextures(ATLAS, "quagmire_recipe_scroll_handle.tex")
+    scroller.position_marker.image:SetTexture(ATLAS, "quagmire_recipe_scroll_handle.tex")
+    scroller.position_marker:SetScale(.6)
+end
+
 -- AnimState cannot enumerate an animation bank. Try the common idle variants
 -- in a random order and retain the first one with a valid visual boundary.
 local IDLE_ANIM_FALLBACKS = {
@@ -98,37 +121,51 @@ local IDLE_ANIM_FALLBACKS = {
     "idle_creepy", "idle_happy", "idle_angry", "idle_scared", "idle_sad", "idle_pre",
 }
 
-local function ConfigureTaskAnimal(animal, data, anim)
-    if animal == nil or type(data) ~= "table" or data.build == nil or data.bank == nil then return false end
-    local success, valid = pcall(function()
-        local animstate = animal:GetAnimState()
-        animstate:SetBuild(data.build)
-        animstate:SetBank(data.bank)
-        animstate:PlayAnimation(anim or data.anim or "idle_loop", true)
+local function ConfigureTaskAnimalBase(animal, data)
+    if animal == nil or type(data) ~= "table" or data.build == nil or data.bank == nil then return nil end
+    local success, animstate = pcall(function()
+        local state = animal:GetAnimState()
+        state:SetBuild(data.build)
+        state:SetBank(data.bank)
         if data.facing ~= nil then
             animal:SetFacing(data.facing)
-            animstate:MakeFacingDirty()
+            state:MakeFacingDirty()
         end
-        return animstate:IsCurrentAnimation(anim or data.anim or "idle_loop")
+        return state
+    end)
+    return success and animstate or nil
+end
+
+local function TryPlayTaskAnimal(animstate, anim)
+    local success, valid = pcall(function()
+        animstate:PlayAnimation(anim, true)
+        return animstate:IsCurrentAnimation(anim)
     end)
     return success and valid
 end
 
-local function FitTaskAnimal(animal, max_width, max_height, center_x, center_y)
+local function FitUIAnim(widget, animstate, max_width, max_height, center_x, center_y)
     local success, x1, y1, x2, y2 = pcall(function()
-        animal:SetScale(1)
-        return animal:GetAnimState():GetVisualBB()
+        widget:SetScale(1)
+        return animstate:GetVisualBB()
     end)
-    local width, height = success and x2 - x1 or 0, success and y2 - y1 or 0
+    if not success or y2 == nil then return false end
+    local width, height = x2 - x1, y2 - y1
     if width <= 0 or height <= 0 then return false end
     local scale = math.min(max_width / width, max_height / height)
-    animal:SetScale(scale)
+    widget:SetScale(scale)
     -- AnimState's vertical bounding-box axis is opposite the UI axis.
-    animal:SetPosition(center_x - (x1 + x2) * scale / 2, center_y + (y1 + y2) * scale / 2)
+    widget:SetPosition(center_x - (x1 + x2) * scale / 2, center_y + (y1 + y2) * scale / 2)
     return true
 end
 
 local function ShowTaskAnimal(animal, data, max_width, max_height, center_x, center_y)
+    local animstate = ConfigureTaskAnimalBase(animal, data)
+    if animstate == nil then
+        if animal ~= nil then animal:Hide() end
+        return false
+    end
+
     local candidates, seen = {}, {}
     local function AddCandidate(anim)
         if type(anim) == "string" and anim ~= "" and not seen[anim] then
@@ -136,15 +173,15 @@ local function ShowTaskAnimal(animal, data, max_width, max_height, center_x, cen
             table.insert(candidates, anim)
         end
     end
-    AddCandidate(data ~= nil and data.anim)
+    AddCandidate(data.anim)
     for _, anim in ipairs(IDLE_ANIM_FALLBACKS) do AddCandidate(anim) end
     for index = #candidates, 2, -1 do
         local swap = math.random(index)
         candidates[index], candidates[swap] = candidates[swap], candidates[index]
     end
     for _, anim in ipairs(candidates) do
-        if ConfigureTaskAnimal(animal, data, anim)
-            and FitTaskAnimal(animal, max_width, max_height, center_x, center_y) then
+        if TryPlayTaskAnimal(animstate, anim)
+            and FitUIAnim(animal, animstate, max_width, max_height, center_x, center_y) then
             animal:Show()
             return true
         end
@@ -171,7 +208,6 @@ end
 
 local function GetInsertedProtocols(owner)
     local protocols = {}
-    local inventory = owner ~= nil and owner.replica ~= nil and owner.replica.inventory or nil
     local slot_count = owner ~= nil and owner._kei_unlocked_protocol_slots ~= nil
         and owner._kei_unlocked_protocol_slots:value() or 0
 
@@ -181,7 +217,7 @@ local function GetInsertedProtocols(owner)
 
     for slot = 1, math.min(slot_count, 7) do
         local atlas, image = GetSyncedProtocolVisual(owner, slot)
-        local slot_container = inventory ~= nil and inventory:GetItemInSlot(slot) or nil
+        local slot_container = ProtocolContainers.Get(owner, slot)
         local container = slot_container ~= nil and slot_container.replica ~= nil and slot_container.replica.container or nil
         local protocol = container ~= nil and container:GetItemInSlot(1) or nil
         local inventoryitem = protocol ~= nil and protocol.replica ~= nil and protocol.replica.inventoryitem or nil
@@ -233,8 +269,8 @@ local CREATURE_MARK_DEFS = {
         text_width = 45,
         atlas = "images/hud.xml",
         image = "map_button.tex",
-        done_hover = "已遭遇：曾在世界中见过该生物",
-        todo_hover = "未遭遇：在世界中靠近并见过该生物即可达成",
+        done_hover = "已遭遇：拒绝任务时有33%的概率出现并攻击你",
+        todo_hover = "未遭遇：拒绝任务时不会出现该生物",
     },
     {
         key = "scanned",
@@ -397,15 +433,28 @@ function TaskListPage:BuildGrid(entries)
         cell.data = data
         if data == nil then cell:Hide() return end
         cell:Show()
-        if ShowTaskAnimal(cell.animal, data.visual, 64, 64, 0, 0) then
-            cell.icon:Hide()
-        else
-            cell.icon:Show()
-            cell.icon:SetTexture(data.atlas or "images/global.xml", data.texture or "square.tex")
-            cell.icon:ScaleToSize(93, 93)
+        local visual = data.visual
+        local visual_key = data._visual_key or table.concat({
+            data.id, data.atlas or "", data.texture or "",
+            tostring(visual ~= nil and visual.bank or ""), visual ~= nil and visual.build or "",
+            tostring(visual ~= nil and visual.facing or ""), visual ~= nil and visual.anim or "",
+        }, "\t")
+        if cell._visual_key ~= visual_key then
+            cell._visual_key = visual_key
+            if ShowTaskAnimal(cell.animal, visual, 64, 64, 0, 0) then
+                cell.icon:Hide()
+            else
+                cell.icon:Show()
+                cell.icon:SetTexture(data.atlas or "images/global.xml", data.texture or "square.tex")
+                cell.icon:ScaleToSize(93, 93)
+            end
         end
-        cell.root.image:SetTint(unpack(TASK_RARITY_COLOURS[data.rarity] or { 1, 1, 1, 1 }))
-        cell.root:SetHoverText(data.target_name .. "\n" .. data.status)
+        local meta_key = tostring(data.rarity) .. "\t" .. data.target_name .. "\t" .. data.status
+        if cell._meta_key ~= meta_key then
+            cell._meta_key = meta_key
+            cell.root.image:SetTint(unpack(TASK_RARITY_COLOURS[data.rarity] or { 1, 1, 1, 1 }))
+            cell.root:SetHoverText(data.target_name .. "\n" .. data.status)
+        end
     end
     self.grid = self.gridroot:AddChild(TEMPLATES.ScrollingGrid(entries, {
         context = {}, widget_width = 78, widget_height = 78, force_peek = true,
@@ -413,15 +462,7 @@ function TaskListPage:BuildGrid(entries)
         scrollbar_offset = 20, scrollbar_height_offset = -60,
     }))
     self.grid:SetPosition(-15, 0)
-    self.grid.up_button:SetTextures(ATLAS, "quagmire_recipe_scroll_arrow_hover.tex")
-    self.grid.up_button:SetScale(.5)
-    self.grid.down_button:SetTextures(ATLAS, "quagmire_recipe_scroll_arrow_hover.tex")
-    self.grid.down_button:SetScale(-.5)
-    self.grid.scroll_bar_line:SetTexture(ATLAS, "quagmire_recipe_scroll_bar.tex")
-    self.grid.scroll_bar_line:SetScale(.8)
-    self.grid.position_marker:SetTextures(ATLAS, "quagmire_recipe_scroll_handle.tex")
-    self.grid.position_marker.image:SetTexture(ATLAS, "quagmire_recipe_scroll_handle.tex")
-    self.grid.position_marker:SetScale(.6)
+    StyleTaskBookScrollbar(self.grid)
     self:UpdateGridDecor()
 end
 
@@ -669,56 +710,109 @@ function TaskListPage:RefreshDetails()
     self:UpdateOfferControls(selected)
 end
 
+local function BuildMarksFromOwner(owner, taskbook, decoded_marks, prefab)
+    local mask = 0
+    if type(prefab) == "string" then
+        if taskbook ~= nil then
+            mask = taskbook:GetCreatureMarkMask(prefab)
+        elseif decoded_marks ~= nil then
+            mask = decoded_marks[prefab] or 0
+        else
+            return TaskBook.GetCreatureMarks(owner, prefab)
+        end
+    end
+    mask = TaskBook.NormalizeCreatureMarkMask(mask)
+    return {
+        mask = mask,
+        encountered = TaskBook.HasCreatureMark(mask, "encountered"),
+        scanned = TaskBook.HasCreatureMark(mask, "scanned"),
+        witnessed_death = TaskBook.HasCreatureMark(mask, "witnessed_death"),
+    }
+end
+
 function TaskListPage:RefreshEntries(force)
     local day = TheWorld ~= nil and TheWorld.state ~= nil and (TheWorld.state.cycles or 0) or 0
-    local entries, signature = {}, {}
-    for _, task in ipairs(TaskBook.GetTasks(self.owner)) do
+    local tasks = TaskBook.GetTasks(self.owner)
+    local completed_count = self.owner ~= nil and self.owner._kei_taskbook_completed_count ~= nil
+        and self.owner._kei_taskbook_completed_count:value() or 0
+    local taskbook = self.owner ~= nil and self.owner.components ~= nil and self.owner.components.kei_taskbook or nil
+    local encoded_marks = taskbook ~= nil
+        and TaskBook.EncodeCreatureMarks(taskbook.creature_marks, tasks)
+        or (self.owner ~= nil and self.owner._kei_taskbook_creature_marks ~= nil
+            and self.owner._kei_taskbook_creature_marks:value() or "")
+
+    local owned_cache, can_submit_list, status_list, signature = {}, {}, {}, {}
+    for index, task in ipairs(tasks) do
         local offer = task.offer
-        local owned = offer ~= nil and CountOwnedPrefab(self.owner, offer.submit_prefab) or 0
-        local can_submit = not task.completed and offer ~= nil and task.expires_day > day and owned >= offer.submit_count
-        local status = task.completed and "已完成" or (can_submit and "可提交" or "未完成")
-        local atlas, texture = TaskBook.GetScrapbookPrefabIcon(task.target_prefab)
-        local marks = TaskBook.GetCreatureMarks(self.owner, task.target_prefab)
-        local entry = {
-            id = task.id, target_prefab = task.target_prefab,
-            rarity = task.rarity, created_day = task.created_day, expires_day = task.expires_day,
-            loot = task.loot,
-            offer = offer ~= nil and {
-                shares = offer.shares, submit_prefab = offer.submit_prefab, submit_count = offer.submit_count,
-                reward_prefab = offer.reward_prefab, reward_count = offer.reward_count,
-                submit_name = TaskBook.GetPrefabName(offer.submit_prefab),
-                reward_name = TaskBook.GetPrefabName(offer.reward_prefab),
-            } or nil,
-            offers = {},
-            reward_preview = TaskBook.GetTaskOfferRewardPreview(task),
-            completed = task.completed, can_submit = can_submit, status = status,
-            target_name = TaskBook.GetPrefabName(task.target_prefab),
-            atlas = atlas, texture = texture,
-            visual = TaskBook.GetTaskVisual(task.target_prefab, task.visual),
-            marks = marks,
-        }
-        for shares = 1, 3 do
-            local task_offer = task.offers ~= nil and task.offers[shares] or nil
-            if task_offer ~= nil then
-                entry.offers[shares] = {
-                    shares = task_offer.shares,
-                    submit_count = task_offer.submit_count,
-                }
+        local can_submit = false
+        if not task.completed and offer ~= nil and task.expires_day > day then
+            local prefab = offer.submit_prefab
+            local owned = owned_cache[prefab]
+            if owned == nil then
+                owned = CountOwnedPrefab(self.owner, prefab)
+                owned_cache[prefab] = owned
             end
+            can_submit = owned >= offer.submit_count
         end
-        table.insert(signature, task.id .. ":" .. status .. ":" .. tostring(day)
-            .. ":" .. tostring(marks.mask)
+        local status = task.completed and "已完成" or (can_submit and "可提交" or "未完成")
+        can_submit_list[index] = can_submit
+        status_list[index] = status
+        table.insert(signature, task.id .. ":" .. tostring(task.rarity) .. ":" .. status .. ":" .. tostring(day)
             .. ":" .. (offer ~= nil and table.concat({ offer.shares, offer.submit_prefab, offer.submit_count, offer.reward_prefab, offer.reward_count }, ":") or ""))
-        if self.filter_mode == "all" or (self.filter_mode == "active" and not task.completed)
+    end
+    local current_signature = table.concat(signature, ",") .. "/" .. encoded_marks .. "/"
+        .. tostring(completed_count) .. "/" .. self.sort_mode .. "/" .. self.filter_mode
+    if not force and current_signature == self.last_signature then return end
+    self.last_signature = current_signature
+
+    local decoded_marks = taskbook == nil and TaskBook.DecodeCreatureMarks(encoded_marks) or nil
+    local entries = {}
+    for index, task in ipairs(tasks) do
+        local can_submit = can_submit_list[index]
+        local include = self.filter_mode == "all"
+            or (self.filter_mode == "active" and not task.completed)
             or (self.filter_mode == "submittable" and can_submit)
             or (self.filter_mode == "completed" and task.completed)
-        then
+        if include then
+            local offer = task.offer
+            local atlas, texture = TaskBook.GetScrapbookPrefabIcon(task.target_prefab)
+            local visual = TaskBook.GetTaskVisual(task.target_prefab, task.visual)
+            local entry = {
+                id = task.id, target_prefab = task.target_prefab,
+                rarity = task.rarity, created_day = task.created_day, expires_day = task.expires_day,
+                loot = task.loot,
+                offer = offer ~= nil and {
+                    shares = offer.shares, submit_prefab = offer.submit_prefab, submit_count = offer.submit_count,
+                    reward_prefab = offer.reward_prefab, reward_count = offer.reward_count,
+                    submit_name = TaskBook.GetPrefabName(offer.submit_prefab),
+                    reward_name = TaskBook.GetPrefabName(offer.reward_prefab),
+                } or nil,
+                offers = {},
+                reward_preview = TaskBook.GetTaskOfferRewardPreview(task),
+                completed = task.completed, can_submit = can_submit, status = status_list[index],
+                target_name = TaskBook.GetPrefabName(task.target_prefab),
+                atlas = atlas, texture = texture,
+                visual = visual,
+                marks = BuildMarksFromOwner(self.owner, taskbook, decoded_marks, task.target_prefab),
+                _visual_key = table.concat({
+                    task.id, atlas or "", texture or "",
+                    tostring(visual ~= nil and visual.bank or ""), visual ~= nil and visual.build or "",
+                    tostring(visual ~= nil and visual.facing or ""), visual ~= nil and visual.anim or "",
+                }, "\t"),
+            }
+            for shares = 1, 3 do
+                local task_offer = task.offers ~= nil and task.offers[shares] or nil
+                if task_offer ~= nil then
+                    entry.offers[shares] = {
+                        shares = task_offer.shares,
+                        submit_count = task_offer.submit_count,
+                    }
+                end
+            end
             table.insert(entries, entry)
         end
     end
-    local current_signature = table.concat(signature, ",") .. "/" .. self.sort_mode .. "/" .. self.filter_mode
-    if not force and current_signature == self.last_signature then return end
-    self.last_signature = current_signature
+
     table.sort(entries, function(a, b)
         if self.sort_mode == "active" then
             if a.completed ~= b.completed then return not a.completed end
@@ -733,21 +827,17 @@ function TaskListPage:RefreshEntries(force)
     end
     if not selected_found then self.selected_id = entries[1] ~= nil and entries[1].id or nil end
     self.count_text:SetString(tostring(#entries))
-    local completed_count = self.owner ~= nil and self.owner._kei_taskbook_completed_count ~= nil
-        and self.owner._kei_taskbook_completed_count:value() or 0
     self.completed_count_text:SetString(tostring(completed_count))
     local grid_values = {}
     for _, entry in ipairs(entries) do
-        local visual = entry.visual or {}
-        table.insert(grid_values, table.concat({
-            entry.id, tostring(entry.rarity), entry.atlas or "", entry.texture or "",
-            tostring(visual.bank or ""), visual.build or "", tostring(visual.facing or ""), visual.anim or "",
-        }, "\t"))
+        table.insert(grid_values, tostring(entry.rarity) .. "\t" .. entry._visual_key)
     end
     local grid_signature = table.concat(grid_values, ",")
     if self.grid_signature ~= grid_signature then
         self.grid_signature = grid_signature
         self:BuildGrid(entries)
+    elseif self.grid ~= nil then
+        self.grid:SetItemsData(entries)
     end
     local selected
     for _, entry in ipairs(entries) do
@@ -1478,6 +1568,13 @@ function DataPage:BuildGrid(entries)
         cell.data = data
         if data == nil then cell:Hide(); return end
         cell:Show()
+        local data_key = table.concat({
+            tostring(data.id), data.atlas or "", data.image or "", data.name or "", data.prefab or "",
+        }, "\t")
+        if cell._data_key == data_key then
+            return
+        end
+        cell._data_key = data_key
         cell.icon:SetTexture(data.atlas, data.image .. ".tex")
         -- This is the original cookbook food size. Only the displayed image
         -- differs from a cookbook entry; its cell remains completely vanilla.
@@ -1493,15 +1590,7 @@ function DataPage:BuildGrid(entries)
         scrollbar_offset = 20, scrollbar_height_offset = -60,
     }))
     self.grid:SetPosition(-15, 0)
-    self.grid.up_button:SetTextures(ATLAS, "quagmire_recipe_scroll_arrow_hover.tex")
-    self.grid.up_button:SetScale(.5)
-    self.grid.down_button:SetTextures(ATLAS, "quagmire_recipe_scroll_arrow_hover.tex")
-    self.grid.down_button:SetScale(-.5)
-    self.grid.scroll_bar_line:SetTexture(ATLAS, "quagmire_recipe_scroll_bar.tex")
-    self.grid.scroll_bar_line:SetScale(.8)
-    self.grid.position_marker:SetTextures(ATLAS, "quagmire_recipe_scroll_handle.tex")
-    self.grid.position_marker.image:SetTexture(ATLAS, "quagmire_recipe_scroll_handle.tex")
-    self.grid.position_marker:SetScale(.6)
+    StyleTaskBookScrollbar(self.grid)
     self:UpdateGridDecor()
 end
 
@@ -1616,19 +1705,653 @@ function DataPage:RefreshEntries()
     self:RefreshDetails()
 end
 
+local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
+local TECH_CHARACTER_UPGRADES = {
+    {
+        prefab = "kei_protocol_slot_unlock", name = "插槽解锁",
+        atlas = "images/inventoryimages/kei_protocol_slot_states.xml", image = "kei_protocol_slot_openable.tex",
+    },
+    {
+        prefab = "kei_mini_alice_page_unlock", name = "娇小爱丽丝升级",
+        atlas = "images/inventoryimages/kei_alice_slot.xml", image = "kei_alice_slot.tex",
+    },
+    {
+        prefab = "kei_analysis_armor_upgrade", name = "虚拟护甲升级",
+        atlas = "images/inventoryimages/kei_items.xml", image = "kei_analysis_cd.tex",
+    },
+}
+
+local function MakeTechCharacterUpgradeRow(building)
+    local row = {}
+    for index, upgrade in ipairs(TECH_CHARACTER_UPGRADES) do
+        row[index] = {
+            id = upgrade.prefab .. ":" .. building,
+            prefab = upgrade.prefab, name = upgrade.name, atlas = upgrade.atlas, image = upgrade.image,
+            requirements = { building },
+        }
+    end
+    return row
+end
+
+local TECH_LEVELS = {
+    {
+        building = "kei_research_center",
+        left_rows = {
+            {
+                {
+                    prefab = "kei_rotor_upgrade_mobility", anim = "icon_upgrade_mobility",
+                    requirements = { "kei_research_center" },
+                },
+                {
+                    prefab = "kei_rotor_upgrade_battery", anim = "icon_upgrade_battery",
+                    requirements = { "kei_research_center" },
+                },
+            },
+            MakeTechCharacterUpgradeRow("kei_research_center"),
+            {
+                { prefab = "kei_rotor_skill_resurrection", name = "苏生光束", anim = "icon_resurrection" },
+                { prefab = "kei_rotor_skill_heal", name = "治愈光束", anim = "icon_heal" },
+                {
+                    id = "kei_rotor_skill_collect_1", prefab = "kei_rotor_skill_collect",
+                    name = "收集光束 I", rank = "I", anim = "icon_collect",
+                    description = "收集地面物品与巨大作物，并收入娇小爱丽丝。",
+                    requirements = { "kei_research_center" },
+                },
+            },
+        },
+        right_rows = {
+            {
+                {
+                    prefab = "kei_genetic_analysis_station",
+                    atlas = TECH_ICON_ATLAS, image = "kei_genetic_analysis_station.tex",
+                    requirements = { "kei_research_center" },
+                },
+            },
+            {
+                {
+                    prefab = "kei_generator_wood", name = "木料发电机",
+                    atlas = TECH_ICON_ATLAS, image = "kei_generator_wood.tex",
+                    description = "以木料为燃料的发电设备。",
+                    requirements = { "kei_research_center" },
+                },
+                {
+                    prefab = "kei_floorlamp_bristle_blossom_item",
+                    atlas = TECH_ICON_ATLAS, image = "kei_floorlamp_bristle_blossom.tex",
+                    requirements = { "kei_research_center" },
+                },
+                {
+                    prefab = "kei_data_miner", name = "数据挖掘机",
+                    anim = "ui", bank = "kei_data_miner",
+                    description = "用于挖掘数据的设备。",
+                    requirements = { "kei_research_center" },
+                },
+            },
+            {
+                { prefab = "researchlab" },
+                {
+                    prefab = "kei_utilities_electric_item",
+                    atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric.tex",
+                    requirements = { "kei_research_center" },
+                },
+                {
+                    prefab = "kei_utilities_electric_conduct_item",
+                    atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric_conduct.tex",
+                    requirements = { "kei_research_center", "kei_utilities_electric_item" },
+                },
+            },
+        },
+    },
+    {
+        building = "kei_research_center2",
+        left_rows = {
+            {
+                {
+                    id = "kei_rotor_skill_collect_2", prefab = "kei_rotor_skill_collect",
+                    name = "收集光束 II", rank = "II", anim = "icon_collect",
+                    description = "额外解锁范围采集作物，并收入娇小爱丽丝。",
+                    requirements = { "kei_research_center2", "kei_rotor_skill_collect_1" },
+                    split_top_inputs = true,
+                },
+            },
+            MakeTechCharacterUpgradeRow("kei_research_center2"),
+            {
+                {
+                    prefab = "kei_rotor_skill_confinement", name = "禁锢光束",
+                    anim = "icon_confinement", requirements = { "kei_research_center2" },
+                },
+                {
+                    id = "kei_rotor_skill_friendly_1", prefab = "kei_rotor_skill_friendly",
+                    name = "隐匿光束 I", rank = "I",
+                    anim = "icon_friendly", requirements = { "kei_research_center2" },
+                },
+                {
+                    id = "kei_rotor_skill_nature_1", prefab = "kei_rotor_skill_nature",
+                    name = "自然光束 I", rank = "I",
+                    anim = "icon_nature", requirements = { "kei_research_center2" },
+                },
+            },
+        },
+        right_rows = {
+            {
+                { prefab = "researchlab2" },
+                {
+                    prefab = "kei_generator_petrol", name = "石油发电机",
+                    atlas = TECH_ICON_ATLAS, image = "kei_generator_petrol.tex",
+                    description = "以石油为燃料的发电设备。",
+                    requirements = { "kei_research_center2" },
+                },
+                {
+                    prefab = "kei_utilities_electric_conduct_hiwatt_item",
+                    atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric_conduct_hiwatt.tex",
+                    requirements = { "kei_research_center2", "kei_utilities_electric_conduct_item" },
+                    split_top_inputs = true,
+                },
+            },
+            {
+                {
+                    prefab = "kei_electrobank",
+                    atlas = TECH_ICON_ATLAS, image = "kei_electrobank.tex",
+                    requirements = { "kei_research_center2" },
+                },
+                {
+                    prefab = "kei_electrobank_charger_small_item", name = "移动电池充电机",
+                    atlas = TECH_ICON_ATLAS, image = "kei_electrobank_charger_small.tex",
+                    requirements = { "kei_research_center2" },
+                },
+                {
+                    prefab = "kei_electrobank_discharger_large", name = "大型放电器",
+                    atlas = TECH_ICON_ATLAS, image = "kei_electrobank_discharger_large.tex",
+                    description = "移动电池用大型放电设备。",
+                    requirements = { "kei_research_center2" },
+                },
+            },
+            {
+                {
+                    prefab = "kei_space_heater_item",
+                    atlas = TECH_ICON_ATLAS, image = "kei_space_heater.tex",
+                    requirements = { "kei_research_center2" },
+                },
+                {
+                    prefab = "kei_fanice_item",
+                    atlas = TECH_ICON_ATLAS, image = "kei_fanice.tex",
+                    requirements = { "kei_research_center2" },
+                },
+                {
+                    prefab = "kei_sun_lamp_item",
+                    atlas = TECH_ICON_ATLAS, image = "kei_sun_lamp.tex",
+                    requirements = { "kei_research_center2" },
+                },
+            },
+        },
+    },
+    {
+        building = "kei_research_space",
+        left_rows = {
+            {
+                {
+                    id = "kei_rotor_skill_friendly_2", prefab = "kei_rotor_skill_friendly",
+                    name = "隐匿光束 II", rank = "II", anim = "icon_friendly",
+                    description = "隐匿光束的进阶研究。",
+                    requirements = { "kei_research_space", "kei_rotor_skill_friendly_1" },
+                    split_top_inputs = true,
+                },
+                {
+                    id = "kei_rotor_skill_nature_2", prefab = "kei_rotor_skill_nature",
+                    name = "自然光束 II", rank = "II", anim = "icon_nature",
+                    description = "自然光束的进阶研究。",
+                    requirements = { "kei_research_space", "kei_rotor_skill_nature_1" },
+                    split_top_inputs = true,
+                },
+            },
+            MakeTechCharacterUpgradeRow("kei_research_space"),
+        },
+        right_rows = {
+            {
+                { prefab = "researchlab4" },
+                {
+                    prefab = "kei_solar_panel", name = "太阳能发电机",
+                    atlas = TECH_ICON_ATLAS, image = "kei_solar_panel.tex",
+                    description = "利用阳光发电。",
+                    requirements = { "kei_research_space" },
+                },
+                {
+                    prefab = "kei_turbine_reef", name = "潮汐发电机",
+                    atlas = TECH_ICON_ATLAS, image = "kei_turbine_reef.tex",
+                    description = "利用潮汐发电。",
+                    requirements = { "kei_research_space" },
+                },
+            },
+        },
+    },
+    {
+        building = "kei_material_research_centre",
+        left_rows = { MakeTechCharacterUpgradeRow("kei_material_research_centre") },
+        right_rows = {
+            {
+                { prefab = "researchlab3", name = "暗影操控仪" },
+                {
+                    prefab = "kei_generator_nuclear", name = "核能发电机",
+                    atlas = TECH_ICON_ATLAS, image = "kei_generator_nuclear.tex",
+                    description = "利用核能发电的设备。",
+                    requirements = { "kei_material_research_centre" },
+                },
+            },
+        },
+    },
+}
+local TECH_TREE_ATLAS = "images/skilltree.xml"
+local TECH_DETAILS_Y = -210
+local TECH_DETAILS_HEIGHT = 104
+local TECH_VIEW_WIDTH = 780
+local TECH_VIEW_TOP = 235
+local TECH_VIEW_BOTTOM = TECH_DETAILS_Y + TECH_DETAILS_HEIGHT / 2 + 8
+local TECH_VIEW_HEIGHT = TECH_VIEW_TOP - TECH_VIEW_BOTTOM
+local TECH_LEVEL_SPACING = 100
+local TECH_RESEARCH_X = 112
+local TECH_RESEARCH_COLUMN_SPACING = 72
+local TECH_BRANCH_DROP = 40
+local TECH_BRANCH_ROW_SPACING = 76
+local TECH_NODE_SIZE = 46
+local TECH_FRAME_SIZE = 56
+local TECH_NODE_PADDING = TECH_FRAME_SIZE / 2 + 8
+
+local function AddTechLink(tree, x, y, width, height)
+    local link = tree:AddChild(Image("images/ui.xml", "white.tex"))
+    link:ScaleToSize(width, height)
+    link:SetPosition(x, y)
+    link:SetTint(.45, .32, .20, .65)
+    link:SetClickable(false)
+    return link
+end
+
+local function LinkTechFocusVertically(above, below)
+    if above ~= nil then
+        above:SetFocusChangeDir(MOVE_DOWN, below)
+        below:SetFocusChangeDir(MOVE_UP, above)
+    end
+end
+
+local function GetTechBranchRowOffset(rows, row_count, index)
+    return ((row_count - #rows) / 2 + index - 1) * TECH_BRANCH_ROW_SPACING
+end
+
+local function GetTechBranchSpan(rows, row_count)
+    local span = 0
+    for index, row in ipairs(rows) do
+        local depth = GetTechBranchRowOffset(rows, row_count, index) + TECH_BRANCH_DROP
+        if row.lower_nodes ~= nil and #row.lower_nodes > 0 then
+            depth = depth + TECH_BRANCH_ROW_SPACING
+        end
+        span = math.max(span, depth)
+    end
+    return span
+end
+
+local TechPage = Class(Widget, function(self)
+    Widget._ctor(self, "KeiTaskBookTechPage")
+
+    local tree = Widget("tech_tree")
+    self.tech_nodes = {}
+    self.tech_branch_rails = {}
+    local building_depth = TECH_LEVEL_SPACING / 2
+    local last_branch_depth
+    local first_building, previous_building, previous_left, previous_right
+    for level, def in ipairs(TECH_LEVELS) do
+        local left_rows, right_rows = def.left_rows or {}, def.right_rows or {}
+        local row_count = math.max(#left_rows, #right_rows)
+        local first_branch_depth = building_depth + TECH_LEVEL_SPACING / 2
+        -- Keep the branch junctions alternating even when both sides have the same number of rows.
+        local right_stagger = row_count > 0 and #left_rows == #right_rows and TECH_BRANCH_ROW_SPACING / 2 or 0
+        last_branch_depth = first_branch_depth + math.max(
+            GetTechBranchSpan(left_rows, row_count), GetTechBranchSpan(right_rows, row_count) + right_stagger)
+        local next_building_depth = last_branch_depth + TECH_LEVEL_SPACING / 2
+
+        local trunk_start = building_depth + TECH_NODE_SIZE / 2
+        local trunk_end = level < #TECH_LEVELS and next_building_depth - TECH_NODE_SIZE / 2 or last_branch_depth
+        AddTechLink(tree, 0, -(trunk_start + trunk_end) / 2, 3, trunk_end - trunk_start)
+
+        local building = self:AddTechNode(tree, 0, -building_depth, def.building)
+        previous_left = self:AddTechBranchRows(tree, building, first_branch_depth, -1, left_rows, row_count, previous_left)
+        previous_right = self:AddTechBranchRows(tree, building, first_branch_depth + right_stagger, 1, right_rows, row_count, previous_right)
+        LinkTechFocusVertically(previous_building, building)
+        first_building = first_building or building
+        previous_building = building
+        building_depth = next_building_depth
+    end
+    self:AddTechPrerequisiteLinks(tree)
+    tree.focus_forward = function() return self.selected_node end
+
+    self.scroll_area = self:AddChild(TrueScrollArea({
+        widget = tree,
+        offset = { x = TECH_VIEW_WIDTH / 2, y = TECH_VIEW_HEIGHT / 2 },
+        size = { height = last_branch_depth + TECH_NODE_PADDING },
+    }, {
+        x = 0, y = -TECH_VIEW_HEIGHT / 2, width = TECH_VIEW_WIDTH, height = TECH_VIEW_HEIGHT,
+    }, {
+        scroll_per_click = 48,
+        h_offset = -32,
+        v_offset = -8, -- Leave room between the lower arrow and the details frame.
+    }))
+    self.scroll_area:SetPosition(-TECH_VIEW_WIDTH / 2, (TECH_VIEW_TOP + TECH_VIEW_BOTTOM) / 2)
+    StyleTaskBookScrollbar(self.scroll_area, self.scroll_area:GetSlideRange() + 20)
+    self.focus_forward = self.scroll_area
+
+    local details = self:AddChild(Widget("tech_details"))
+    details:SetPosition(0, TECH_DETAILS_Y)
+    CreateAtlasBackground(details, TECH_TREE_ATLAS, "wilson_background_text.tex", 760, TECH_DETAILS_HEIGHT)
+
+    self.detail_name = details:AddChild(Text(HEADERFONT, 23, nil, UICOLOURS.BROWN_DARK))
+    self.detail_name:SetPosition(0, 24)
+    self.detail_description = details:AddChild(Text(CHATFONT, 20, nil, UICOLOURS.BROWN_DARK))
+    self.detail_description:SetPosition(0, -14)
+    self.detail_description:SetHAlign(ANCHOR_LEFT)
+    self.detail_requirements = details:AddChild(Text(CHATFONT, 18, nil, UICOLOURS.BROWN_DARK))
+    self.detail_requirements:SetPosition(0, -28)
+    self.detail_requirements:Hide()
+
+    self:SelectTechNode(first_building)
+end)
+
+local function GetTierStemInset(point)
+    return point.split_top_inputs and TECH_NODE_SIZE / 3 or 0
+end
+
+local function GetTechNodeX(points, side, index)
+    local column = points[index].column or (side < 0 and #points - index or index - 1)
+    return side * (TECH_RESEARCH_X + column * TECH_RESEARCH_COLUMN_SPACING)
+end
+
+local function GetTechRailWidth(points, side)
+    local width = 0
+    for index, point in ipairs(points) do
+        width = math.max(width, math.abs(GetTechNodeX(points, side, index)) - GetTierStemInset(point))
+    end
+    return width
+end
+
+function TechPage:AddTechBranchRows(tree, building, depth, side, rows, row_count, previous)
+    for index, row in ipairs(rows) do
+        local row_depth = depth + GetTechBranchRowOffset(rows, row_count, index)
+        local lower_nodes = row.lower_nodes or {}
+        local width = math.max(GetTechRailWidth(row, side), GetTechRailWidth(lower_nodes, side))
+        if width > 0 then
+            -- The lower nodes also attach directly to this rail.
+            AddTechLink(tree, side * width / 2, -row_depth, width, 3)
+            table.insert(self.tech_branch_rails, { x = side * width, y = -row_depth })
+            previous = self:AddTechBranchNodes(tree, building, row_depth, side, row, previous, index == 1, TECH_BRANCH_DROP)
+            previous = self:AddTechBranchNodes(tree, building, row_depth, side, lower_nodes, previous, false,
+                TECH_BRANCH_DROP + TECH_BRANCH_ROW_SPACING)
+        end
+    end
+    return previous
+end
+
+local function GetNearestBranchNode(nodes, x)
+    local nearest, distance
+    for _, node in ipairs(nodes or {}) do
+        local dx = math.abs(node:GetPosition().x - x)
+        if distance == nil or dx < distance then
+            nearest, distance = node, dx
+        end
+    end
+    return nearest
+end
+
+function TechPage:AddTechBranchNodes(tree, building, depth, side, points, previous, is_entry_row, drop)
+    if #points == 0 then return previous end
+
+    local nodes = {}
+    local y = -depth - drop
+    local stem_height = drop - TECH_NODE_SIZE / 2
+    for index, point in ipairs(points) do
+        local x = GetTechNodeX(points, side, index)
+        local stem_x = x - side * GetTierStemInset(point)
+        AddTechLink(tree, stem_x, -depth - stem_height / 2, 3, stem_height)
+        nodes[index] = self:AddTechNode(tree, x, y, point.prefab, point)
+    end
+
+    local outward = side < 0 and MOVE_LEFT or MOVE_RIGHT
+    local inward = side < 0 and MOVE_RIGHT or MOVE_LEFT
+    local nearest = nodes[side < 0 and #nodes or 1]
+    if is_entry_row then
+        building:SetFocusChangeDir(outward, nearest)
+    end
+    nearest:SetFocusChangeDir(inward, building)
+    for index, node in ipairs(nodes) do
+        if index > 1 then
+            nodes[index - 1]:SetFocusChangeDir(MOVE_RIGHT, node)
+            node:SetFocusChangeDir(MOVE_LEFT, nodes[index - 1])
+        end
+        node:SetFocusChangeDir(MOVE_UP, GetNearestBranchNode(previous, node:GetPosition().x) or building)
+    end
+    for _, node in ipairs(previous or {}) do
+        node:SetFocusChangeDir(MOVE_DOWN, GetNearestBranchNode(nodes, node:GetPosition().x))
+    end
+    return nodes
+end
+
+function TechPage:AddTechNode(tree, x, y, prefab, research)
+    local node = tree:AddChild(ImageButton(TECH_TREE_ATLAS, "unselected.tex", "unselected_over.tex"))
+    node.tech_prefab = prefab
+    node.is_research = research ~= nil
+    node.tech_name = research ~= nil and research.name or nil
+    node.tech_description = research ~= nil and research.description or nil
+    node.tech_requirements = research ~= nil and research.requirements or nil
+    self.tech_nodes[research ~= nil and research.id or prefab] = node
+    node:SetPosition(x, y)
+    node:ForceImageSize(TECH_NODE_SIZE, TECH_NODE_SIZE)
+    node.scale_on_focus = false
+    node.move_on_click = false
+
+    local icon
+    if research ~= nil and research.anim ~= nil then
+        icon = node:AddChild(UIAnim())
+        local animstate = icon:GetAnimState()
+        local bank = research.bank or "drone_icons_kei"
+        animstate:SetBank(bank)
+        animstate:SetBuild(research.build or bank)
+        animstate:PlayAnimation(research.anim, false)
+        if bank == "drone_icons_kei" then
+            animstate:Hide("mouseover")
+        end
+        if not FitUIAnim(icon, animstate, 36, 36, 0, 0) then
+            icon:SetScale(.4)
+        end
+    else
+        local texture = research ~= nil and research.image or prefab .. ".tex"
+        local atlas = research ~= nil and (research.atlas or GetInventoryItemAtlas(texture)) or TECH_ICON_ATLAS
+        icon = node:AddChild(Image(atlas, texture))
+        icon:ScaleToSize(36, 36)
+    end
+    icon:SetClickable(false)
+
+    node.selection_frame = node:AddChild(Image(TECH_TREE_ATLAS, "frame.tex"))
+    node.selection_frame:ScaleToSize(TECH_FRAME_SIZE, TECH_FRAME_SIZE)
+    node.selection_frame:SetClickable(false)
+    node.selection_frame:Hide()
+
+    if research ~= nil and research.rank ~= nil then
+        local badge = node:AddChild(Image("images/ui.xml", "white.tex"))
+        badge:ScaleToSize(20, 16)
+        badge:SetPosition(13, -15)
+        badge:SetTint(.18, .13, .09, .95)
+        badge:SetClickable(false)
+        local rank = node:AddChild(Text(HEADERFONT, 14, research.rank, UICOLOURS.GOLD))
+        rank:SetPosition(13, -15)
+        rank:SetClickable(false)
+    end
+
+    node:SetOnClick(function() self:SelectTechNode(node) end)
+    node:SetOnGainFocus(function()
+        if TheInput:ControllerAttached() then
+            self:SelectTechNode(node)
+            self:ScrollToDepth(-y)
+        end
+    end)
+    return node
+end
+
+local function AddTechPrerequisiteLink(tree, x, y, width, height)
+    local link = AddTechLink(tree, x, y, width, height)
+    link:SetTint(.24, .145, .065, .95)
+    link:MoveToBack()
+    return link
+end
+
+local function AddVerticalTechPrerequisiteLink(tree, x, start_y, end_y, rails)
+    local bottom, top = math.min(start_y, end_y), math.max(start_y, end_y)
+    local crossings = {}
+    for _, rail in ipairs(rails) do
+        if x * rail.x > 0 and math.abs(x) <= math.abs(rail.x) and bottom < rail.y and rail.y < top then
+            table.insert(crossings, rail.y)
+        end
+    end
+    table.sort(crossings)
+
+    local function AddSegment(from_y, to_y)
+        if from_y < to_y then
+            AddTechPrerequisiteLink(tree, x, (from_y + to_y) / 2, 3, to_y - from_y)
+        end
+    end
+
+    -- Leave a gap at crossings so the tier rail and prerequisite line don't look joined.
+    for _, y in ipairs(crossings) do
+        AddSegment(bottom, y - 5)
+        bottom = y + 5
+    end
+    AddSegment(bottom, top)
+end
+
+function TechPage:AddTechPrerequisiteLinks(tree)
+    for _, node in pairs(self.tech_nodes) do
+        for _, id in ipairs(node.tech_requirements or {}) do
+            local prerequisite = self.tech_nodes[id]
+            if prerequisite ~= nil and prerequisite.is_research then
+                local from, to = prerequisite:GetPosition(), node:GetPosition()
+                local dx = to.x - from.x
+                local mid_x = (from.x + to.x) / 2
+                if from.y == to.y then
+                    AddTechPrerequisiteLink(tree, mid_x, from.y, math.abs(dx) - TECH_NODE_SIZE, 3)
+                else
+                    local start_y = from.y - TECH_NODE_SIZE / 2
+                    local end_y = to.y + TECH_NODE_SIZE / 2
+                    if dx == 0 then
+                        AddVerticalTechPrerequisiteLink(tree, mid_x, start_y, end_y, self.tech_branch_rails)
+                    else
+                        local dy = end_y - start_y
+                        local mid_y = (start_y + end_y) / 2
+                        local link = AddTechPrerequisiteLink(tree, mid_x, mid_y, math.sqrt(dx * dx + dy * dy), 3)
+                        link:SetRotation(-math.atan2(dy, dx) / DEGREES)
+                    end
+                    prerequisite:SetFocusChangeDir(MOVE_DOWN, node)
+                    node:SetFocusChangeDir(MOVE_UP, prerequisite)
+                end
+            end
+        end
+    end
+end
+
+function TechPage:SelectTechNode(node)
+    if self.selected_node == node then return end
+    if self.selected_node ~= nil then
+        self.selected_node.selection_frame:Hide()
+    end
+
+    self.selected_node = node
+    node.selection_frame:Show()
+    local prefab = node.tech_prefab
+    local key = prefab:upper()
+    local description = node.tech_description
+        or (node.is_research and STRINGS.RECIPE_DESC[key] or STRINGS.CHARACTERS.GENERIC.DESCRIBE[key])
+    self.detail_name:SetString(node.tech_name or TaskBook.GetPrefabName(prefab))
+    local requirements = {}
+    for _, id in ipairs(node.tech_requirements or {}) do
+        local prerequisite = self.tech_nodes[id]
+        if prerequisite ~= nil then
+            table.insert(requirements, prerequisite.tech_name or TaskBook.GetPrefabName(prerequisite.tech_prefab))
+        end
+    end
+    local has_requirements = #requirements > 0
+    self.detail_description:SetPosition(0, has_requirements and -2 or -14)
+    self.detail_description:SetMultilineTruncatedString(description or "", has_requirements and 1 or 2, 650, nil, nil, true, 14)
+    if has_requirements then
+        self.detail_requirements:SetMultilineTruncatedString(
+            "需全部解锁：" .. table.concat(requirements, "、"), 1, 650, nil, nil, true, 14)
+        self.detail_requirements:Show()
+    else
+        self.detail_requirements:Hide()
+    end
+end
+
+function TechPage:ScrollToDepth(depth)
+    local area = self.scroll_area
+    local min_scroll = math.max(0, depth + TECH_NODE_PADDING - TECH_VIEW_HEIGHT)
+    local max_scroll = math.min(area.scroll_pos_end, depth - TECH_NODE_PADDING)
+    local target = math.clamp(area.target_scroll_pos, min_scroll, max_scroll)
+    area:Scroll(target - area.target_scroll_pos)
+end
+
+local TASK_BOOK_WIDTH = 900
+local TASK_BOOK_HEIGHT = 550
+local TASK_BOOK_TAB_SCALE = .7
+local TASK_BOOK_TAB_BASE_WIDTH = 228
+local TASK_BOOK_TAB_STEP_SHRINK = 16
+local TASK_BOOK_TAB_MIN_WIDTH = 90
+local TASK_BOOK_TAB_OVERLAP = 22
+local TASK_BOOK_TAB_MAX_TOTAL_WIDTH = TASK_BOOK_WIDTH * 0.8
+local TASK_BOOK_TAB_Y = 285
+local TASK_BOOK_TABS = {
+    { label = "状态", build_page = function(owner) return TaskPage(owner) end },
+    { label = "任务", build_page = function(owner) return TaskListPage(owner) end },
+    { label = "数据", build_page = function(owner) return DataPage(owner) end },
+    { label = "科技", build_page = function() return TechPage() end },
+}
+
+local function GetTabLayout(tabs)
+    local count = #tabs
+    if count <= 0 then
+        return TASK_BOOK_TAB_SCALE, 0
+    end
+
+    local tab = tabs[1]
+    local raw_w = tab ~= nil and tab.image ~= nil and tab.image.GetSize ~= nil
+        and select(1, tab.image:GetSize()) or nil
+    local max_budget_width = count > 1
+        and (TASK_BOOK_TAB_MAX_TOTAL_WIDTH + (count - 1) * TASK_BOOK_TAB_OVERLAP) / count
+        or TASK_BOOK_TAB_MAX_TOTAL_WIDTH
+    local desired_width = TASK_BOOK_TAB_BASE_WIDTH - math.max(count - 1, 0) * TASK_BOOK_TAB_STEP_SHRINK
+    local target_width = math.max(TASK_BOOK_TAB_MIN_WIDTH, math.min(desired_width, max_budget_width))
+
+    local scale_x = TASK_BOOK_TAB_SCALE
+    local tab_width = target_width
+    if raw_w ~= nil and raw_w > 0 then
+        local natural_width = raw_w * TASK_BOOK_TAB_SCALE
+        if natural_width < target_width then
+            tab_width = natural_width
+        else
+            scale_x = target_width / raw_w
+        end
+    end
+
+    local spacing = tab_width - TASK_BOOK_TAB_OVERLAP
+    if count > 1 then
+        local max_spacing = (TASK_BOOK_TAB_MAX_TOTAL_WIDTH - tab_width) / (count - 1)
+        spacing = math.min(spacing, max_spacing)
+    end
+    return scale_x, spacing
+end
+
 local KeiTaskBookWidget = Class(Widget, function(self, owner, initial_tab)
     Widget._ctor(self, "KeiTaskBookWidget")
     self.owner = owner
     self.root = self:AddChild(Widget("root"))
     local tab_root = self.root:AddChild(Widget("tab_root"))
     local backdrop = self.root:AddChild(Image(ATLAS, "quagmire_recipe_menu_bg.tex"))
-    backdrop:ScaleToSize(900, 550)
+    backdrop:ScaleToSize(TASK_BOOK_WIDTH, TASK_BOOK_HEIGHT)
     self.tabs = {}
-    for index, label in ipairs({ "任务", "状态", "数据" }) do
+    for index, def in ipairs(TASK_BOOK_TABS) do
         local tab = tab_root:AddChild(ImageButton(ATLAS, "quagmire_recipe_tab_inactive.tex", nil, nil, nil, "quagmire_recipe_tab_active.tex"))
-        tab:SetFocusScale(.7, .7)
-        tab:SetNormalScale(.7, .7)
-        tab:SetText(label)
+        tab:SetText(def.label)
         tab:SetTextSize(22)
         tab:SetFont(HEADERFONT)
         tab:SetTextColour(UICOLOURS.GOLD)
@@ -1636,16 +2359,24 @@ local KeiTaskBookWidget = Class(Widget, function(self, owner, initial_tab)
         tab:SetTextSelectedColour(UICOLOURS.GOLD)
         tab.text:SetPosition(0, -2)
         tab.clickoffset = Vector3(0, 5, 0)
-        tab:SetPosition((index - 2) * 200, 285)
         tab:SetOnClick(function() self:SelectTab(index) end)
         tab:MoveToBack()
         self.tabs[index] = tab
+    end
+
+    local tab_offset = #self.tabs / 2
+    local tab_scale_x, tab_spacing = GetTabLayout(self.tabs)
+    for index, tab in ipairs(self.tabs) do
+        tab:SetFocusScale(tab_scale_x, TASK_BOOK_TAB_SCALE)
+        tab:SetNormalScale(tab_scale_x, TASK_BOOK_TAB_SCALE)
+        tab:SetPosition((index - tab_offset - 0.5) * tab_spacing, TASK_BOOK_TAB_Y)
     end
     self:SelectTab(initial_tab or (owner ~= nil and owner._kei_taskbook_selected_tab) or 1)
 end)
 
 function KeiTaskBookWidget:SelectTab(index)
     index = math.clamp(tonumber(index) or 1, 1, #self.tabs)
+    self._tab_selection_revision = (self._tab_selection_revision or 0) + 1
     if self.last_selected ~= nil then self.last_selected:Unselect() end
     self.last_selected = self.tabs[index]
     self.selected_tab = index
@@ -1655,13 +2386,8 @@ function KeiTaskBookWidget:SelectTab(index)
     self.last_selected:Select()
     self.last_selected:MoveToFront()
     if self.panel ~= nil then self.panel:Kill() end
-    if index == 1 then
-        self.panel = self.root:AddChild(TaskListPage(self.owner))
-    elseif index == 2 then
-        self.panel = self.root:AddChild(TaskPage(self.owner))
-    else
-        self.panel = self.root:AddChild(DataPage(self.owner))
-    end
+    local def = TASK_BOOK_TABS[index]
+    self.panel = def ~= nil and self.root:AddChild(def.build_page(self.owner)) or nil
     self.focus_forward = self.panel
 end
 
