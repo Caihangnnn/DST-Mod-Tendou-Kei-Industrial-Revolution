@@ -1,6 +1,7 @@
--- 旋翼调查仪控制器：手部装备，右键打开无人机控制轮盘。
+-- 控制器在物品栏内即可操作无人机，驾驶时临时装备到手部。
 local RotorSurveyRegistry = require("kei/drone/registry")
 local RotorSurveySkills = require("kei/drone/skills")
+local PilotEquipment = require("kei/drone/pilot_equipment")
 local ResearchDefs = require("kei/research_defs")
 
 local DRONE_CONTROL_WHEEL_RADIUS = 100
@@ -48,32 +49,6 @@ local function IsDroneAirborne(drone)
         or IsDroneInState(drone, "projection")
         or IsDroneInState(drone, "projection_loop")
         or IsDroneInState(drone, "projection_pst")
-end
-
-local function OnControlWheelClose(inst)
-    if TheWorld.ismastersim or inst._kei_rotor_skill_casting then
-        inst._kei_rotor_skill_casting = nil
-        return
-    end
-
-    -- 驾驶无人机时，关闭轮盘只代表结束选项选择，不应退出驾驶状态。
-    if ThePlayer ~= nil and ThePlayer.sg ~= nil then
-        local state = ThePlayer.sg.currentstate
-        local state_name = state ~= nil and state.name or nil
-        if state_name == "kei_rotor_drone_pilot"
-            or state_name == "kei_rotor_drone_pilot_wheel"
-            or state_name == "kei_rotor_drone_pilot_action"
-        then
-            return
-        end
-    end
-
-    if MOD_RPC ~= nil
-        and MOD_RPC.TendouKei ~= nil
-        and MOD_RPC.TendouKei.StopRotorControl ~= nil
-    then
-        SendModRPCToServer(MOD_RPC.TendouKei.StopRotorControl)
-    end
 end
 
 local function FindBoundDrone(inst, owner)
@@ -285,6 +260,7 @@ local function OnSave(inst, data)
     end
 
     data.kei_controller_owner_userid = inst._kei_controller_owner_userid
+    data.kei_pilot_equipment = PilotEquipment.OnSave(inst)
 end
 
 local function OnLoad(inst, data)
@@ -293,6 +269,7 @@ local function OnLoad(inst, data)
         inst._kei_controller_owner_userid_net:set(inst._kei_controller_owner_userid or "")
     end
     RotorSurveyRegistry.RegisterController(inst, inst._kei_controller_owner_userid)
+    inst:DoTaskInTime(0, PilotEquipment.OnLoad, data ~= nil and data.kei_pilot_equipment or nil)
 end
 
 local function OnRemove(inst)
@@ -438,6 +415,8 @@ local function OnEquip(inst, owner)
 end
 
 local function OnUnequip(inst, owner)
+    -- 玩家手动换装时，由这次换装决定手部物品。
+    inst._kei_pilot_equipment = nil
     StopPilotForOwner(inst, owner)
     if owner ~= nil and owner.AnimState ~= nil then
         owner.AnimState:ClearOverrideSymbol("drone_zap_remote_parts")
@@ -471,6 +450,10 @@ local function ToggleBoundDrone(inst, doer)
             if drone.components ~= nil and drone.components.mapdeliverable ~= nil then
                 drone.components.mapdeliverable:Stop()
             end
+            if drone._kei_drone_pilot == doer then
+                StopPilotForOwner(inst, doer)
+            end
+            StopDroneFollow(inst, doer)
             drone.sg:GoToState("landing")
             return true
         end
@@ -572,30 +555,20 @@ local function ToggleDronePilot(inst, doer)
         return false
     end
 
-    if drone._kei_rotor_follow_owner == doer then
-        StopDroneFollow(inst, doer)
-    end
-
     if drone._kei_drone_pilot == doer or doer._kei_rotor_pilot_drone == drone then
-        if drone.StopRotorMovement ~= nil then
-            drone:StopRotorMovement()
-        else
-            drone:PushEventImmediate("locomote")
-        end
-        drone._kei_drone_pilot = nil
-        doer._kei_rotor_pilot_drone = nil
-        if inst._kei_pilot_active_net ~= nil then
-            inst._kei_pilot_active_net:set(false)
-        end
-        if doer.sg ~= nil then
-            doer.sg:GoToState("kei_rotor_drone_pilot_stop", true)
-        end
+        StopPilotForOwner(inst, doer)
         return true
     end
 
     local previous_pilot = drone._kei_drone_pilot
-    if previous_pilot ~= nil and previous_pilot ~= doer and previous_pilot:IsValid() then
+    if (previous_pilot ~= nil and previous_pilot:IsValid())
+        or inst.components["drone/power"]:GetPower() <= 0
+        or not PilotEquipment.Equip(inst, doer) then
         return false
+    end
+
+    if drone._kei_rotor_follow_owner == doer then
+        StopDroneFollow(inst, doer)
     end
 
     drone._kei_drone_pilot = doer
@@ -610,31 +583,9 @@ local function ToggleDronePilot(inst, doer)
 end
 
 local function CastControllerSpell(inst)
-    inst._kei_rotor_skill_casting = true
     if ThePlayer ~= nil and ThePlayer.replica.inventory ~= nil then
         ThePlayer.replica.inventory:CastSpellBookFromInv(inst)
     end
-    inst:DoTaskInTime(0, function()
-        if inst:IsValid() then
-            inst._kei_rotor_skill_casting = nil
-        end
-    end)
-end
-
-local function CastToggleDrone(inst)
-    CastControllerSpell(inst)
-end
-
-local function CastDronePilot(inst)
-    CastControllerSpell(inst)
-end
-
-local function CastDroneFollow(inst)
-    CastControllerSpell(inst)
-end
-
-local function CastRotorBeam(inst)
-    CastControllerSpell(inst)
 end
 
 local function EnsureDroneForBeam(inst, doer)
@@ -724,7 +675,7 @@ local function MakeDroneControlSpell(label, icon, pilot, skill)
             down = { anim = icon.."_pressed" },
             disabled = { anim = icon.."_disable" },
         },
-        execute = pilot and CastDronePilot or function() return true end,
+        execute = CastControllerSpell,
         kei_skill = skill,
         kei_rotor_ring = 1,
         widget_scale = 0.4,
@@ -745,7 +696,6 @@ local function MakeRotorBeamSpell(label, beam_name, ring)
     if ring ~= nil then
         spell.kei_rotor_ring = ring
     end
-    spell.execute = CastRotorBeam
     spell.onselect = function(inst)
         inst.components.spellbook:SetSpellAction(ACTIONS.KEI_ROTOR_BEAM)
         if TheWorld.ismastersim then
@@ -766,7 +716,7 @@ local DRONE_CONTROL_WHEEL_ITEMS = {
                 inst.components.spellbook:SetSpellFn(ToggleBoundDrone)
             end
         end,
-        execute = CastToggleDrone,
+        execute = CastControllerSpell,
         bank = "drone_icons_kei",
         build = "drone_icons_kei",
         anims = {
@@ -834,7 +784,7 @@ local function MakeRotorFollowSpell()
                 inst.components.spellbook:SetSpellFn(ToggleDroneFollow)
             end
         end,
-        execute = CastDroneFollow,
+        execute = CastControllerSpell,
         kei_skill = "follow",
         kei_rotor_ring = 2,
         widget_scale = 0.4,
@@ -849,19 +799,9 @@ DRONE_CONTROL_WHEEL_ITEMS[#DRONE_CONTROL_WHEEL_ITEMS + 1] = MakeRotorBeamSpell("
 DRONE_CONTROL_WHEEL_ITEMS[#DRONE_CONTROL_WHEEL_ITEMS + 1] = MakeRotorBeamSpell("隐匿光束", "friendly", 2)
 
 local function CanOpenDroneControlWheel(inst, user)
-    if inst == nil or user == nil or not user:HasTag("kei") or user:HasTag("playerghost") then
-        return false
-    end
-
-    local inventory = user.components ~= nil and user.components.inventory or nil
-    if inventory == nil and user.replica ~= nil then
-        inventory = user.replica.inventory
-    end
-    if inventory ~= nil and inventory.GetEquippedItem ~= nil then
-        return inventory:GetEquippedItem(EQUIPSLOTS.HANDS) == inst
-    end
-
-    return false
+    return user ~= nil and user.userid ~= nil and user.userid ~= ""
+        and user:HasTag("kei") and not user:HasTag("playerghost") and not user:HasTag("kei_dormant")
+        and RotorSurveyRegistry.FindControllerInOwner(user, user.userid) == inst
 end
 
 local function fn()
@@ -894,7 +834,6 @@ local function fn()
     inst.components.spellbook:SetItems(DRONE_CONTROL_WHEEL_ITEMS)
     inst.components.spellbook:SetCanUseFn(CanOpenDroneControlWheel)
     inst.components.spellbook:SetSpellAction(ACTIONS.KEI_ROTOR_CONTROL)
-    inst.components.spellbook:SetOnCloseFn(OnControlWheelClose)
 
     inst.entity:SetPristine()
 
@@ -940,6 +879,7 @@ local function fn()
     inst.ToggleDroneFollow = ToggleDroneFollow
     inst.StopDroneFollow = StopDroneFollow
     inst.StopPilotForOwner = StopPilotForOwner
+    inst.ReturnPilotEquipment = PilotEquipment.Return
     inst.onPreBuilt = function(item, builder)
         if builder ~= nil and builder:HasTag("kei") then
             SetControllerOwner(item, builder)

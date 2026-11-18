@@ -164,11 +164,10 @@ function KeiRotorPower:Update(dt)
         and (TUNING.KEI_ROTOR_CONTROLLER_DRAIN_RATE or 1)
         or (TUNING.KEI_ROTOR_CONTROLLER_REGEN_RATE or 0.5)
     local reduction = equipped and RotorUpgrades.GetControllerDrainReduction(owner) or 0
-    local skill_drain = equipped and (self.skill_drain_rate or 0) or 0
+    local skill_drain = self.skill_drain_rate or 0
     local follow_drain = self.follow_drain_rate or 0
-    local delta = equipped
-        and -(math.max(0, rate - reduction) + skill_drain + follow_drain)
-        or rate - follow_drain
+    local base_delta = equipped and -math.max(0, rate - reduction) or rate
+    local delta = base_delta - skill_drain - follow_drain
     self:SetPower(self.power + delta * dt)
 
     if self.power <= 0 then
@@ -182,19 +181,9 @@ function KeiRotorPower:Update(dt)
         if owner ~= nil and self.inst.StopDroneFollow ~= nil then
             self.inst:StopDroneFollow(owner)
         end
-        if equipped and owner ~= nil and self.inst.StopPilotForOwner ~= nil then
+        if equipped and owner ~= nil then
             self.inst:StopPilotForOwner(owner)
-        end
-        if equipped and owner ~= nil
-            and owner.components ~= nil
-            and owner.components.inventory ~= nil
-            and owner.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS) == self.inst
-        then
-            local inventory = owner.components.inventory
-            local item = inventory:Unequip(EQUIPSLOTS.HANDS, nil, true)
-            if item == self.inst and item:IsValid() then
-                inventory:GiveItem(item, nil, owner:GetPosition())
-            end
+            self.inst:ReturnPilotEquipment(owner, true)
         end
     end
 end

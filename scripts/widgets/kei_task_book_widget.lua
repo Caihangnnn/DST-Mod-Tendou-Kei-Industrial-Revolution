@@ -914,7 +914,7 @@ local TaskPage = Class(Widget, function(self, owner)
     end
 
     AddKeyBinding("冰火", "flame", 145)
-    AddKeyBinding("无人机控制器", "rotor", 88)
+    AddKeyBinding("无人机轮盘", "rotor", 88)
     AddKeyBinding("冒险手记", "task_book", 31)
 
     local alice_display_mode_button = CreateSmallSettingsButton(49, 145)

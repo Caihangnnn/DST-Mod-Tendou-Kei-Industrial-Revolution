@@ -185,14 +185,15 @@ function Registry.FindController(userid)
     return nil
 end
 
-local function IsController(item)
+local function IsController(item, userid)
     return item ~= nil
         and item.HasTag ~= nil
         and item:HasTag("kei_rotor_survey_controller")
+        and (userid == nil or item._kei_controller_owner_userid_net:value() == userid)
 end
 
 -- 查找玩家主物品栏或手部装备中的控制器。该函数同时兼容服务端组件和客户端 replica。
-function Registry.FindControllerInOwner(owner)
+function Registry.FindControllerInOwner(owner, userid)
     if owner == nil then
         return nil
     end
@@ -207,14 +208,14 @@ function Registry.FindControllerInOwner(owner)
 
     if inventory.GetEquippedItem ~= nil then
         local equipped = inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
-        if IsController(equipped) then
+        if IsController(equipped, userid) then
             return equipped
         end
     end
 
     for slot = 1, inventory:GetNumSlots() do
         local item = inventory:GetItemInSlot(slot)
-        if IsController(item) then
+        if IsController(item, userid) then
             return item
         end
     end

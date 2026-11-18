@@ -177,19 +177,12 @@ local function CastRotorControllerSpell(act)
         return false
     end
 
-    -- 控制器必须已经装备在手部，避免存放在背包或娇小爱丽丝中时误触发轮盘。
-    if controller.components.inventoryitem == nil
-        or controller.components.inventoryitem:GetGrandOwner() ~= act.doer
-        or controller.components.equippable == nil
-        or not controller.components.equippable:IsEquipped()
-    then
-        return false
-    end
-
-    return controller.components.spellbook:CastSpell(act.doer)
+    local book = controller.components.spellbook
+    return book:CanBeUsedBy(act.doer) and book:CastSpell(act.doer)
 end
 
 local rotor_control_action = AddAction("KEI_ROTOR_CONTROL", "控制", CastRotorControllerSpell)
+rotor_control_action.instant = true
 rotor_control_action.mount_valid = true
 rotor_control_action.invalid_hold_action = true
 
@@ -198,6 +191,7 @@ rotor_pilot_action.mount_valid = true
 rotor_pilot_action.invalid_hold_action = true
 
 local rotor_beam_action = AddAction("KEI_ROTOR_BEAM", "光束", CastRotorControllerSpell)
+rotor_beam_action.instant = true
 rotor_beam_action.mount_valid = true
 rotor_beam_action.invalid_hold_action = true
 

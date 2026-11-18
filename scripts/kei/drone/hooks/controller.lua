@@ -1,23 +1,16 @@
--- 旋翼调查仪控制器状态图：按 cookbook 的持续阅读状态管理操控动作。
+-- 无人机驾驶动作、相机和移动输入。
 
 local CONTROLLER_TAG = "kei_rotor_survey_controller"
 local RotorSurveyRegistry = require("kei/drone/registry")
 local RotorUpgrades = require("kei/drone/upgrades")
-local CONTROL_PRE = "kei_rotor_control_pre"
-local CONTROL_LOOP = "kei_rotor_control_loop"
-local CONTROL_STOP = "kei_rotor_control_stop"
 local PILOT_ACTION = "kei_rotor_drone_pilot_action"
 local PILOT_LOOP = "kei_rotor_drone_pilot"
-local PILOT_WHEEL = "kei_rotor_drone_pilot_wheel"
 local PILOT_STOP = "kei_rotor_drone_pilot_stop"
 
 local REMOTE_USE_PRE = "drone_zap_remote_use_pre"
 local REMOTE_USE_LOOP = "drone_zap_remote_use_loop"
 local REMOTE_USE_PST = "drone_zap_remote_use_pst"
 
-local CONTROL_START_TIMEOUT = 4
-local CONTROL_LOOP_TIMEOUT = 60
-local PILOT_WHEEL_TIMEOUT = 60
 local ROTOR_RPC_NAMESPACE = "TendouKei"
 local ROTOR_CAMERA_START_RPC = "StartRotorPilotCamera"
 local ROTOR_CAMERA_STOP_RPC = "StopRotorPilotCamera"
@@ -26,51 +19,8 @@ local function IsController(item)
     return item ~= nil and item:HasTag(CONTROLLER_TAG)
 end
 
-local function IsControllerOwnedBy(controller, player)
-    if not IsController(controller) or player == nil then
-        return false
-    end
-
-    if controller.components ~= nil and controller.components.inventoryitem ~= nil then
-        return controller.components.inventoryitem:GetGrandOwner() == player
-    end
-
-    return controller.replica ~= nil
-        and controller.replica.inventoryitem ~= nil
-        and controller.replica.inventoryitem:IsGrandOwner(player)
-end
-
-local function RememberController(inst, controller)
-    if IsControllerOwnedBy(controller, inst) then
-        inst._kei_rotor_controller = controller
-        return true
-    end
-    return false
-end
-
-local function GetOwnedController(inst)
-    local controller = inst ~= nil and inst._kei_rotor_controller or nil
-    return IsControllerOwnedBy(controller, inst) and controller or nil
-end
-
 local function GetPilotController(inst)
-    local inventory = inst ~= nil and inst.components ~= nil
-        and inst.components.inventory or nil
-    if inventory == nil and inst ~= nil and inst.replica ~= nil then
-        inventory = inst.replica.inventory
-    end
-    if inventory ~= nil and inventory.GetEquippedItem ~= nil then
-        local equipped = inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
-        if IsController(equipped) then
-            return equipped
-        end
-    end
-
-    local controller = GetOwnedController(inst)
-    if controller ~= nil then
-        return controller
-    end
-    return RotorSurveyRegistry.FindControllerInOwner(inst)
+    return RotorSurveyRegistry.FindControllerInOwner(inst, inst.userid)
 end
 
 local function GetPilotDrone(inst)
@@ -123,7 +73,7 @@ end)
 local function IsPilotState(inst)
     local state = inst ~= nil and inst.sg ~= nil and inst.sg.currentstate or nil
     local name = state ~= nil and state.name or nil
-    return name == PILOT_ACTION or name == PILOT_LOOP or name == PILOT_WHEEL
+    return name == PILOT_ACTION or name == PILOT_LOOP
 end
 
 local function IsLocalPlayer(inst)
@@ -479,98 +429,9 @@ local function ForwardPilotLocomote(inst, data)
     return true
 end
 
-local function GetActionItem(action)
-    return action ~= nil and (action.invobject or action.target) or nil
-end
-
-local function IsControlWheelOpen(inst)
-    if inst == nil or inst.HUD == nil or not inst.HUD:IsSpellWheelOpen() then
-        return false
-    end
-
-    local spellbook = inst.HUD:GetCurrentOpenSpellBook()
-    return spellbook ~= nil and spellbook:HasTag(CONTROLLER_TAG)
-end
-
-local function CloseControlWheel(inst)
-    if IsControlWheelOpen(inst) then
-        inst.HUD:CloseSpellWheel()
-    end
-end
-
--- USESPELLBOOK/CLOSESPELLBOOK are vanilla instant actions.  Keep them on the
--- vanilla path so the client can open/close the HUD wheel without predicting a
--- persistent rotor state that the server never enters.
--- The custom rotor spell actions below still use the rotor states to execute a
--- selected skill and synchronize the controller presentation.
-local function GetRotorActionState(inst, action, controller_state)
-    local controller = GetActionItem(action)
-    if controller_state == CONTROL_STOP and IsPilotState(inst) then
-        return PILOT_WHEEL
-    end
-    if IsController(controller) then
-        if controller_state == CONTROL_PRE and IsPilotState(inst) then
-            return PILOT_WHEEL
-        end
-        return controller_state
-    end
-
-    -- CLOSESPELLBOOK 在部分客户端路径中没有携带 invobject；
-    -- 此时使用打开轮盘时记录在状态图实例上的控制器引用。
-    if controller_state == CONTROL_STOP and GetOwnedController(inst) ~= nil then
-        return controller_state
-    end
-
-    return "doshortaction"
-end
-
-AddStategraphActionHandler("wilson", ActionHandler(ACTIONS.KEI_ROTOR_CONTROL, function(inst, action)
-    if IsPilotState(inst) and IsController(GetActionItem(action)) then
-        return PILOT_ACTION
-    end
-    return GetRotorActionState(inst, action, CONTROL_STOP)
-end))
-
-AddStategraphActionHandler("wilson_client", ActionHandler(ACTIONS.KEI_ROTOR_CONTROL, function(inst, action)
-    if IsPilotState(inst) and IsController(GetActionItem(action)) then
-        return PILOT_ACTION
-    end
-    return GetRotorActionState(inst, action, CONTROL_STOP)
-end))
-
-AddStategraphActionHandler("wilson", ActionHandler(ACTIONS.KEI_ROTOR_BEAM, function(inst, action)
-    return GetRotorActionState(inst, action, CONTROL_STOP)
-end))
-
-AddStategraphActionHandler("wilson_client", ActionHandler(ACTIONS.KEI_ROTOR_BEAM, function(inst, action)
-    return GetRotorActionState(inst, action, CONTROL_STOP)
-end))
-
+-- 起降、跟随和光束走原版即时动作流程。驾驶需要角色状态和手持动画。
 AddStategraphActionHandler("wilson", ActionHandler(ACTIONS.KEI_ROTOR_PILOT, PILOT_ACTION))
 AddStategraphActionHandler("wilson_client", ActionHandler(ACTIONS.KEI_ROTOR_PILOT, PILOT_ACTION))
-
--- Vanilla does not send CLOSESPELLBOOK through the remote character-wheel RPC.
--- The controller needs one small server notification because its pose is a
--- server-owned state rather than only a HUD state.
-AddModRPCHandler("TendouKei", "StopRotorControl", function(player)
-    if player == nil
-        or not player:HasTag("kei")
-        or player.components.inventory == nil
-        or player.sg == nil
-    then
-        return
-    end
-
-    if GetOwnedController(player) == nil then
-        return
-    end
-
-    local state = player.sg.currentstate
-    local state_name = state ~= nil and state.name or nil
-    if state_name == CONTROL_PRE or state_name == CONTROL_LOOP then
-        player.sg:GoToState(CONTROL_STOP, true)
-    end
-end)
 
 local function PerformStateAction(inst, is_client)
     if is_client then
@@ -579,212 +440,6 @@ local function PerformStateAction(inst, is_client)
     return inst:PerformBufferedAction()
 end
 
-local function StopControlState(inst, locomoting)
-    if inst == nil or inst.sg == nil then
-        return
-    end
-
-    local state = inst.sg.currentstate
-    local state_name = state ~= nil and state.name or nil
-    if state_name == CONTROL_PRE or state_name == CONTROL_LOOP then
-        CloseControlWheel(inst)
-        inst.sg:GoToState(CONTROL_STOP, locomoting)
-    end
-end
-
-local function AddControlInterruptEvents(events)
-    events = events or {}
-
-    events[#events + 1] = EventHandler("locomote", function(inst)
-        StopControlState(inst, true)
-        return true
-    end)
-
-    events[#events + 1] = EventHandler("equip", function(inst)
-        StopControlState(inst, true)
-    end)
-
-    events[#events + 1] = EventHandler("unequip", function(inst)
-        StopControlState(inst, true)
-    end)
-
-    events[#events + 1] = EventHandler("attacked", function(inst)
-        StopControlState(inst, true)
-    end)
-
-    return events
-end
-
-local function MakeControlStates(is_client)
-    local states = {}
-
-    states[#states + 1] = State{
-        name = CONTROL_PRE,
-        tags = { "doing", "busy" },
-        server_states = is_client and { CONTROL_PRE, CONTROL_LOOP, CONTROL_STOP } or nil,
-
-        onenter = function(inst)
-            local action = inst.bufferedaction
-            local controller = GetActionItem(action)
-            if not RememberController(inst, controller) then
-                inst:ClearBufferedAction()
-                inst.sg:GoToState("idle", true)
-                return
-            end
-
-            if inst.components.locomotor ~= nil then
-                inst.components.locomotor:Stop()
-            end
-
-            inst.AnimState:PlayAnimation(REMOTE_USE_PRE)
-            PerformStateAction(inst, is_client)
-            inst.sg:SetTimeout(CONTROL_START_TIMEOUT)
-        end,
-
-        events = AddControlInterruptEvents({
-            EventHandler("animover", function(inst)
-                if inst.AnimState:AnimDone() then
-                    inst.sg:GoToState(CONTROL_LOOP)
-                end
-            end),
-        }),
-
-        onupdate = function(inst)
-            if GetOwnedController(inst) == nil then
-                StopControlState(inst)
-            elseif is_client and inst.sg:ServerStateMatches() then
-                if inst.entity:FlattenMovementPrediction() then
-                    inst.sg:GoToState(CONTROL_LOOP)
-                end
-            elseif is_client and inst.bufferedaction == nil then
-                inst.AnimState:PlayAnimation(REMOTE_USE_PST)
-                inst.sg:GoToState("idle", true)
-            end
-        end,
-
-        ontimeout = function(inst)
-            inst:ClearBufferedAction()
-            inst.AnimState:PlayAnimation(REMOTE_USE_PST)
-            inst.sg:GoToState("idle", true)
-        end,
-    }
-
-    states[#states + 1] = State{
-        name = CONTROL_LOOP,
-        -- 与 cookbook 的 peruse 状态相同，由状态图持有持续动作，避免 idle 覆盖。
-        tags = { "doing", "busy", "overridelocomote" },
-        server_states = is_client and { CONTROL_PRE, CONTROL_LOOP, CONTROL_STOP } or nil,
-
-        onenter = function(inst)
-            if GetOwnedController(inst) == nil then
-                inst.sg:GoToState("idle", true)
-                return
-            end
-
-            if inst.components.locomotor ~= nil then
-                inst.components.locomotor:Stop()
-            end
-            if is_client then
-                inst.entity:SetIsPredictingMovement(false)
-            end
-            inst.AnimState:PlayAnimation(REMOTE_USE_LOOP, true)
-            inst.sg:SetTimeout(CONTROL_LOOP_TIMEOUT)
-        end,
-
-        events = AddControlInterruptEvents({
-            EventHandler("animqueueover", function(inst)
-                if inst.AnimState:AnimDone() then
-                    inst.AnimState:PlayAnimation(REMOTE_USE_LOOP, true)
-                end
-            end),
-        }),
-
-        onupdate = function(inst)
-            if GetOwnedController(inst) == nil then
-                StopControlState(inst)
-            elseif is_client and not IsControlWheelOpen(inst) then
-                inst.sg:GoToState(CONTROL_STOP)
-            end
-        end,
-
-        ontimeout = function(inst)
-            StopControlState(inst)
-        end,
-
-        onexit = function(inst)
-            if is_client then
-                CloseControlWheel(inst)
-                inst.entity:SetIsPredictingMovement(true)
-            end
-        end,
-    }
-
-    states[#states + 1] = State{
-        name = CONTROL_STOP,
-        -- 退出动画播放完毕前仍由状态图接管姿势，避免过早回到 idle。
-        tags = { "doing", "busy", "overridelocomote" },
-        server_states = is_client and { CONTROL_STOP } or nil,
-
-        onenter = function(inst, locomoting)
-            if inst.components.locomotor ~= nil then
-                inst.components.locomotor:Stop()
-            end
-
-            if not locomoting then
-                PerformStateAction(inst, is_client)
-            end
-
-            CloseControlWheel(inst)
-            inst.AnimState:PlayAnimation(REMOTE_USE_PST)
-            if locomoting and inst.components.playercontroller ~= nil then
-                inst.components.playercontroller:RemotePredictOverrideLocomote()
-            end
-            inst.sg:SetTimeout(2)
-        end,
-
-        timeline = {
-            TimeEvent(8 * FRAMES, function(inst)
-                if inst.sg:HasStateTag("overridelocomote") then
-                    inst.sg:RemoveStateTag("overridelocomote")
-                end
-            end),
-        },
-
-        events = {
-            EventHandler("locomote", function(inst)
-                return inst.sg:HasStateTag("overridelocomote")
-            end),
-            EventHandler("animover", function(inst)
-                if inst.AnimState:AnimDone() then
-                    inst.sg:GoToState("idle")
-                end
-            end),
-        },
-
-        ontimeout = function(inst)
-            inst.sg:GoToState("idle")
-        end,
-
-        onexit = function(inst)
-            if is_client then
-                inst.entity:SetIsPredictingMovement(true)
-            end
-            inst._kei_rotor_controller = nil
-        end,
-    }
-
-    return states
-end
-
-for _, state in ipairs(MakeControlStates(false)) do
-    AddStategraphState("wilson", state)
-end
-
-for _, state in ipairs(MakeControlStates(true)) do
-    AddStategraphState("wilson_client", state)
-end
-
--- 无人机驾驶状态。驾驶状态与控制轮盘状态分开，轮盘关闭后无人机仍由玩家操控。
 local function ConfigurePilot(inst, drone)
     if drone == nil or not drone:IsValid() then
         return false
@@ -818,16 +473,19 @@ local function ClearPilotOwner(inst)
         drone._kei_drone_pilot = nil
     end
 
-    local controller = GetPilotController(inst)
-    if controller ~= nil and controller._kei_pilot_active_net ~= nil then
-        controller._kei_pilot_active_net:set(false)
-    end
     inst._kei_rotor_pilot_drone = nil
     inst._kei_rotor_was_piloting = nil
+    if TheWorld.ismastersim then
+        local controller = inst.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
+        if IsController(controller) then
+            controller._kei_pilot_active_net:set(false)
+            controller:ReturnPilotEquipment(inst)
+        end
+    end
 end
 
 -- 强制动作会直接离开驾驶状态。延迟一帧确认目标状态后再清理，避免
--- PILOT_LOOP、PILOT_WHEEL 等驾驶子状态切换时误清除绑定。
+-- 从驾驶动作进入驾驶循环时误清除绑定。
 local function SchedulePilotCleanup(inst)
     if inst == nil then
         return
@@ -862,20 +520,27 @@ local function MakePilotActionStates(is_client)
     states[#states + 1] = State{
         name = PILOT_ACTION,
         tags = { "doing", "busy" },
-        server_states = is_client and { PILOT_ACTION, PILOT_LOOP, PILOT_WHEEL, PILOT_STOP } or nil,
+        server_states = is_client and { PILOT_ACTION, PILOT_LOOP, PILOT_STOP } or nil,
 
         onenter = function(inst)
-            local controller = GetActionItem(inst.bufferedaction)
-            if not RememberController(inst, controller) then
+            local action = inst.bufferedaction
+            local controller = action ~= nil and (action.invobject or action.target) or nil
+            if not IsController(controller) or not controller.components.spellbook:CanBeUsedBy(inst) then
                 inst:ClearBufferedAction()
                 inst.sg:GoToState("idle", true)
                 return
             end
 
-            inst.AnimState:PlayAnimation(REMOTE_USE_PRE)
+            if inst.replica.inventory:GetEquippedItem(EQUIPSLOTS.HANDS) == controller then
+                inst.AnimState:PlayAnimation(REMOTE_USE_PRE)
+            end
             PerformStateAction(inst, is_client)
             if inst.sg.currentstate.name == PILOT_ACTION then
-                inst.sg:SetTimeout(2)
+                if is_client then
+                    inst.sg:SetTimeout(2)
+                else
+                    inst.sg:GoToState("idle", true)
+                end
             end
         end,
 
@@ -926,7 +591,7 @@ local function MakePilotActionStates(is_client)
     states[#states + 1] = State{
         name = PILOT_LOOP,
         tags = { "overridelocomote", "nodragwalk", "overrideattack", "kei_remote_pilot" },
-        server_states = is_client and { PILOT_LOOP, PILOT_WHEEL, PILOT_STOP } or nil,
+        server_states = is_client and { PILOT_LOOP, PILOT_STOP } or nil,
 
         onenter = function(inst, drone)
             drone = drone or GetPilotDrone(inst)
@@ -956,44 +621,6 @@ local function MakePilotActionStates(is_client)
             if drone == nil or not drone:IsValid() or not active then
                 inst.sg:GoToState(PILOT_STOP, true)
             end
-        end,
-
-        onexit = function(inst)
-            ExitPilotPresentation(inst)
-            SchedulePilotCleanup(inst)
-        end,
-    }
-
-    states[#states + 1] = State{
-        name = PILOT_WHEEL,
-        tags = { "overridelocomote", "nodragwalk", "overrideattack", "kei_remote_pilot" },
-        server_states = is_client and { PILOT_WHEEL, PILOT_LOOP, PILOT_ACTION, PILOT_STOP } or nil,
-
-        onenter = function(inst)
-            local drone = GetPilotDrone(inst)
-            if not ConfigurePilot(inst, drone) then
-                inst.sg:GoToState(PILOT_STOP, true)
-                return
-            end
-            inst.AnimState:PlayAnimation(REMOTE_USE_LOOP, true)
-            PerformStateAction(inst, is_client)
-            inst.sg:SetTimeout(PILOT_WHEEL_TIMEOUT)
-        end,
-
-        onupdate = function(inst)
-            if is_client and not IsControlWheelOpen(inst) then
-                inst.sg:GoToState(PILOT_LOOP)
-            end
-        end,
-
-        events = {
-            EventHandler("locomote", function(inst, data)
-                return ForwardPilotLocomote(inst, data)
-            end),
-        },
-
-        ontimeout = function(inst)
-            inst.sg:GoToState(PILOT_LOOP)
         end,
 
         onexit = function(inst)
