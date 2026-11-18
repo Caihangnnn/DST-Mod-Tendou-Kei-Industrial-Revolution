@@ -1163,7 +1163,8 @@ local function RestoreFarmSoil(x, y, z, radius)
 end
 
 function KeiRotorBeam:_UpdateNature()
-    local radius = TUNING.KEI_ROTOR_BEAM_RADIUS or 8
+    local radius = (TUNING.KEI_ROTOR_BEAM_RADIUS or 8)
+        * (RotorSurveySkills.GetSkillLevel(self.owner, "nature") >= 2 and 1.5 or 1)
     local x, y, z = self.drone.Transform:GetWorldPosition()
 
     RestoreFarmSoil(x, y, z, radius)
@@ -1202,7 +1203,8 @@ function KeiRotorBeam:_UpdateFriendly(dt)
     self.players = found
 
     self.friendly_elapsed = self.friendly_elapsed + (dt or 0)
-    local clear_period = TUNING.KEI_ROTOR_FRIENDLY_CLEAR_PERIOD or 5
+    local clear_period = (TUNING.KEI_ROTOR_FRIENDLY_CLEAR_PERIOD or 5)
+        * (RotorSurveySkills.GetSkillLevel(self.owner, "friendly") >= 2 and 0.5 or 1)
     if self.friendly_elapsed >= clear_period then
         self.friendly_elapsed = 0
         ClearFriendlyTargets(self.drone, found, radius)

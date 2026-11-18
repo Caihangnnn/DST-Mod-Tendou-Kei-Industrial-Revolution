@@ -1705,243 +1705,12 @@ function DataPage:RefreshEntries()
     self:RefreshDetails()
 end
 
+local Research = require("kei/research")
+local TECH_LEVELS = require("kei/research_defs").LEVELS
 local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
-local TECH_CHARACTER_UPGRADES = {
-    {
-        prefab = "kei_protocol_slot_unlock", name = "插槽解锁",
-        atlas = "images/inventoryimages/kei_protocol_slot_states.xml", image = "kei_protocol_slot_openable.tex",
-    },
-    {
-        prefab = "kei_mini_alice_page_unlock", name = "娇小爱丽丝升级",
-        atlas = "images/inventoryimages/kei_alice_slot.xml", image = "kei_alice_slot.tex",
-    },
-    {
-        prefab = "kei_analysis_armor_upgrade", name = "虚拟护甲升级",
-        atlas = "images/inventoryimages/kei_items.xml", image = "kei_analysis_cd.tex",
-    },
-}
-
-local function MakeTechCharacterUpgradeRow(building)
-    local row = {}
-    for index, upgrade in ipairs(TECH_CHARACTER_UPGRADES) do
-        row[index] = {
-            id = upgrade.prefab .. ":" .. building,
-            prefab = upgrade.prefab, name = upgrade.name, atlas = upgrade.atlas, image = upgrade.image,
-            requirements = { building },
-        }
-    end
-    return row
-end
-
-local TECH_LEVELS = {
-    {
-        building = "kei_research_center",
-        left_rows = {
-            {
-                {
-                    prefab = "kei_rotor_upgrade_mobility", anim = "icon_upgrade_mobility",
-                    requirements = { "kei_research_center" },
-                },
-                {
-                    prefab = "kei_rotor_upgrade_battery", anim = "icon_upgrade_battery",
-                    requirements = { "kei_research_center" },
-                },
-            },
-            MakeTechCharacterUpgradeRow("kei_research_center"),
-            {
-                { prefab = "kei_rotor_skill_resurrection", name = "苏生光束", anim = "icon_resurrection" },
-                { prefab = "kei_rotor_skill_heal", name = "治愈光束", anim = "icon_heal" },
-                {
-                    id = "kei_rotor_skill_collect_1", prefab = "kei_rotor_skill_collect",
-                    name = "收集光束 I", rank = "I", anim = "icon_collect",
-                    description = "收集地面物品与巨大作物，并收入娇小爱丽丝。",
-                    requirements = { "kei_research_center" },
-                },
-            },
-        },
-        right_rows = {
-            {
-                {
-                    prefab = "kei_genetic_analysis_station",
-                    atlas = TECH_ICON_ATLAS, image = "kei_genetic_analysis_station.tex",
-                    requirements = { "kei_research_center" },
-                },
-            },
-            {
-                {
-                    prefab = "kei_generator_wood", name = "木料发电机",
-                    atlas = TECH_ICON_ATLAS, image = "kei_generator_wood.tex",
-                    description = "以木料为燃料的发电设备。",
-                    requirements = { "kei_research_center" },
-                },
-                {
-                    prefab = "kei_floorlamp_bristle_blossom_item",
-                    atlas = TECH_ICON_ATLAS, image = "kei_floorlamp_bristle_blossom.tex",
-                    requirements = { "kei_research_center" },
-                },
-                {
-                    prefab = "kei_data_miner", name = "数据挖掘机",
-                    anim = "ui", bank = "kei_data_miner",
-                    description = "用于挖掘数据的设备。",
-                    requirements = { "kei_research_center" },
-                },
-            },
-            {
-                { prefab = "researchlab" },
-                {
-                    prefab = "kei_utilities_electric_item",
-                    atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric.tex",
-                    requirements = { "kei_research_center" },
-                },
-                {
-                    prefab = "kei_utilities_electric_conduct_item",
-                    atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric_conduct.tex",
-                    requirements = { "kei_research_center", "kei_utilities_electric_item" },
-                },
-            },
-        },
-    },
-    {
-        building = "kei_research_center2",
-        left_rows = {
-            {
-                {
-                    id = "kei_rotor_skill_collect_2", prefab = "kei_rotor_skill_collect",
-                    name = "收集光束 II", rank = "II", anim = "icon_collect",
-                    description = "额外解锁范围采集作物，并收入娇小爱丽丝。",
-                    requirements = { "kei_research_center2", "kei_rotor_skill_collect_1" },
-                    split_top_inputs = true,
-                },
-            },
-            MakeTechCharacterUpgradeRow("kei_research_center2"),
-            {
-                {
-                    prefab = "kei_rotor_skill_confinement", name = "禁锢光束",
-                    anim = "icon_confinement", requirements = { "kei_research_center2" },
-                },
-                {
-                    id = "kei_rotor_skill_friendly_1", prefab = "kei_rotor_skill_friendly",
-                    name = "隐匿光束 I", rank = "I",
-                    anim = "icon_friendly", requirements = { "kei_research_center2" },
-                },
-                {
-                    id = "kei_rotor_skill_nature_1", prefab = "kei_rotor_skill_nature",
-                    name = "自然光束 I", rank = "I",
-                    anim = "icon_nature", requirements = { "kei_research_center2" },
-                },
-            },
-        },
-        right_rows = {
-            {
-                { prefab = "researchlab2" },
-                {
-                    prefab = "kei_generator_petrol", name = "石油发电机",
-                    atlas = TECH_ICON_ATLAS, image = "kei_generator_petrol.tex",
-                    description = "以石油为燃料的发电设备。",
-                    requirements = { "kei_research_center2" },
-                },
-                {
-                    prefab = "kei_utilities_electric_conduct_hiwatt_item",
-                    atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric_conduct_hiwatt.tex",
-                    requirements = { "kei_research_center2", "kei_utilities_electric_conduct_item" },
-                    split_top_inputs = true,
-                },
-            },
-            {
-                {
-                    prefab = "kei_electrobank",
-                    atlas = TECH_ICON_ATLAS, image = "kei_electrobank.tex",
-                    requirements = { "kei_research_center2" },
-                },
-                {
-                    prefab = "kei_electrobank_charger_small_item", name = "移动电池充电机",
-                    atlas = TECH_ICON_ATLAS, image = "kei_electrobank_charger_small.tex",
-                    requirements = { "kei_research_center2" },
-                },
-                {
-                    prefab = "kei_electrobank_discharger_large", name = "大型放电器",
-                    atlas = TECH_ICON_ATLAS, image = "kei_electrobank_discharger_large.tex",
-                    description = "移动电池用大型放电设备。",
-                    requirements = { "kei_research_center2" },
-                },
-            },
-            {
-                {
-                    prefab = "kei_space_heater_item",
-                    atlas = TECH_ICON_ATLAS, image = "kei_space_heater.tex",
-                    requirements = { "kei_research_center2" },
-                },
-                {
-                    prefab = "kei_fanice_item",
-                    atlas = TECH_ICON_ATLAS, image = "kei_fanice.tex",
-                    requirements = { "kei_research_center2" },
-                },
-                {
-                    prefab = "kei_sun_lamp_item",
-                    atlas = TECH_ICON_ATLAS, image = "kei_sun_lamp.tex",
-                    requirements = { "kei_research_center2" },
-                },
-            },
-        },
-    },
-    {
-        building = "kei_research_space",
-        left_rows = {
-            {
-                {
-                    id = "kei_rotor_skill_friendly_2", prefab = "kei_rotor_skill_friendly",
-                    name = "隐匿光束 II", rank = "II", anim = "icon_friendly",
-                    description = "隐匿光束的进阶研究。",
-                    requirements = { "kei_research_space", "kei_rotor_skill_friendly_1" },
-                    split_top_inputs = true,
-                },
-                {
-                    id = "kei_rotor_skill_nature_2", prefab = "kei_rotor_skill_nature",
-                    name = "自然光束 II", rank = "II", anim = "icon_nature",
-                    description = "自然光束的进阶研究。",
-                    requirements = { "kei_research_space", "kei_rotor_skill_nature_1" },
-                    split_top_inputs = true,
-                },
-            },
-            MakeTechCharacterUpgradeRow("kei_research_space"),
-        },
-        right_rows = {
-            {
-                { prefab = "researchlab4" },
-                {
-                    prefab = "kei_solar_panel", name = "太阳能发电机",
-                    atlas = TECH_ICON_ATLAS, image = "kei_solar_panel.tex",
-                    description = "利用阳光发电。",
-                    requirements = { "kei_research_space" },
-                },
-                {
-                    prefab = "kei_turbine_reef", name = "潮汐发电机",
-                    atlas = TECH_ICON_ATLAS, image = "kei_turbine_reef.tex",
-                    description = "利用潮汐发电。",
-                    requirements = { "kei_research_space" },
-                },
-            },
-        },
-    },
-    {
-        building = "kei_material_research_centre",
-        left_rows = { MakeTechCharacterUpgradeRow("kei_material_research_centre") },
-        right_rows = {
-            {
-                { prefab = "researchlab3", name = "暗影操控仪" },
-                {
-                    prefab = "kei_generator_nuclear", name = "核能发电机",
-                    atlas = TECH_ICON_ATLAS, image = "kei_generator_nuclear.tex",
-                    description = "利用核能发电的设备。",
-                    requirements = { "kei_material_research_centre" },
-                },
-            },
-        },
-    },
-}
 local TECH_TREE_ATLAS = "images/skilltree.xml"
 local TECH_DETAILS_Y = -210
-local TECH_DETAILS_HEIGHT = 104
+local TECH_DETAILS_HEIGHT = 132
 local TECH_VIEW_WIDTH = 780
 local TECH_VIEW_TOP = 235
 local TECH_VIEW_BOTTOM = TECH_DETAILS_Y + TECH_DETAILS_HEIGHT / 2 + 8
@@ -1987,8 +1756,9 @@ local function GetTechBranchSpan(rows, row_count)
     return span
 end
 
-local TechPage = Class(Widget, function(self)
+local TechPage = Class(Widget, function(self, owner)
     Widget._ctor(self, "KeiTaskBookTechPage")
+    self.owner = owner
 
     local tree = Widget("tech_tree")
     self.tech_nodes = {}
@@ -2049,6 +1819,29 @@ local TechPage = Class(Widget, function(self)
     self.detail_requirements:SetPosition(0, -28)
     self.detail_requirements:Hide()
 
+    self.research_button = details:AddChild(TextButton())
+    self.research_button:SetPosition(260, -38)
+    self.research_button:SetTextSize(20)
+    self.research_button:SetTextColour(UICOLOURS.BROWN_DARK)
+    self.research_button:SetTextFocusColour(UICOLOURS.GOLD)
+    self.research_button:SetOnClick(function() self:SubmitResearch() end)
+    self.pause_button = details:AddChild(TextButton())
+    self.pause_button:SetPosition(155, -38)
+    self.pause_button:SetTextSize(19)
+    self.pause_button:SetText("暂停")
+    self.pause_button:SetTextColour(UICOLOURS.BROWN_DARK)
+    self.pause_button:SetTextFocusColour(UICOLOURS.GOLD)
+    self.pause_button:SetOnClick(function()
+        local id = Research.GetState(self.owner).active
+        if id ~= nil then SendModRPCToServer(MOD_RPC.TendouKei.Research, id, true) end
+    end)
+    self.pause_button:Hide()
+    self.research_status = details:AddChild(Text(CHATFONT, 17, "", UICOLOURS.BROWN_DARK))
+    self.research_status:SetPosition(-100, -40)
+    self.research_status:SetRegionSize(490, 28)
+    self.research_status:SetHAlign(ANCHOR_LEFT)
+    self.inst:ListenForEvent("kei_research_dirty", function() self:RefreshResearch() end, owner)
+    self.inst:DoPeriodicTask(1, function() self:RefreshResearch() end)
     self:SelectTechNode(first_building)
 end)
 
@@ -2133,6 +1926,7 @@ end
 function TechPage:AddTechNode(tree, x, y, prefab, research)
     local node = tree:AddChild(ImageButton(TECH_TREE_ATLAS, "unselected.tex", "unselected_over.tex"))
     node.tech_prefab = prefab
+    node.tech_id = research ~= nil and (research.id or prefab) or prefab
     node.is_research = research ~= nil
     node.tech_name = research ~= nil and research.name or nil
     node.tech_description = research ~= nil and research.description or nil
@@ -2181,7 +1975,13 @@ function TechPage:AddTechNode(tree, x, y, prefab, research)
         rank:SetClickable(false)
     end
 
-    node:SetOnClick(function() self:SelectTechNode(node) end)
+    node:SetOnClick(function()
+        if TheInput:ControllerAttached() and self.selected_node == node then
+            self:SubmitResearch()
+        else
+            self:SelectTechNode(node)
+        end
+    end)
     node:SetOnGainFocus(function()
         if TheInput:ControllerAttached() then
             self:SelectTechNode(node)
@@ -2265,22 +2065,73 @@ function TechPage:SelectTechNode(node)
         or (node.is_research and STRINGS.RECIPE_DESC[key] or STRINGS.CHARACTERS.GENERIC.DESCRIBE[key])
     self.detail_name:SetString(node.tech_name or TaskBook.GetPrefabName(prefab))
     local requirements = {}
-    for _, id in ipairs(node.tech_requirements or {}) do
+    local def = Research.Defs.NODES[node.tech_id]
+    for _, id in ipairs(def ~= nil and def.prerequisites or node.tech_requirements or {}) do
         local prerequisite = self.tech_nodes[id]
         if prerequisite ~= nil then
             table.insert(requirements, prerequisite.tech_name or TaskBook.GetPrefabName(prerequisite.tech_prefab))
         end
     end
+    if def ~= nil and not def.bootstrap and not def.planned then
+        table.insert(requirements, string.format("%d 级实验室 · %d 秒", def.tier, def.duration))
+        if def.scans > 0 then table.insert(requirements, string.format("扫描 %d 种", def.scans)) end
+    end
     local has_requirements = #requirements > 0
-    self.detail_description:SetPosition(0, has_requirements and -2 or -14)
+    self.detail_description:SetPosition(0, 6)
+    self.detail_name:SetPosition(0, 35)
+    self.detail_requirements:SetPosition(0, -15)
     self.detail_description:SetMultilineTruncatedString(description or "", has_requirements and 1 or 2, 650, nil, nil, true, 14)
     if has_requirements then
         self.detail_requirements:SetMultilineTruncatedString(
-            "需全部解锁：" .. table.concat(requirements, "、"), 1, 650, nil, nil, true, 14)
+            "条件：" .. table.concat(requirements, "、"), 1, 650, nil, nil, true, 14)
         self.detail_requirements:Show()
     else
         self.detail_requirements:Hide()
     end
+    self:RefreshResearch()
+end
+
+function TechPage:SubmitResearch()
+    local node = self.selected_node
+    if node == nil or self.research_button == nil or not self.research_button:IsEnabled() then return end
+    local state = Research.GetState(self.owner)
+    SendModRPCToServer(MOD_RPC.TendouKei.Research, node.tech_id,
+        state.active == node.tech_id and state.attached == true)
+end
+
+function TechPage:RefreshResearch()
+    local state = Research.GetState(self.owner)
+    for id, node in pairs(self.tech_nodes) do
+        local complete = Research.IsComplete(self.owner, id, state)
+        node.image:SetTint(complete and 0.6 or 1, complete and 1 or 0.85, complete and 0.6 or 0.65, 1)
+    end
+    local node = self.selected_node
+    if node == nil then return end
+    local def = Research.Defs.NODES[node.tech_id]
+    local active = state.active == node.tech_id
+    local allowed, reason = Research.CanResearch(self.owner, node.tech_id, state)
+    local progress = state.progress ~= nil and state.progress[node.tech_id] or 0
+    if active and not state.attached then self.pause_button:Show() else self.pause_button:Hide() end
+    self.research_button:SetText(active and state.attached and "暂停研究" or ((active or progress > 0) and "继续研究" or "开始研究"))
+    if active or (allowed and state.active == nil) then self.research_button:Enable() else self.research_button:Disable() end
+    local text
+    if state.notice_id == node.tech_id and state.notice ~= nil then
+        text = state.notice
+    elseif active then
+        text = string.format("%s · %d / %d 秒", state.status or "研究中", progress, def.duration)
+    elseif not allowed then
+        text = reason
+        if reason == Research.SCAN_REQUIRED then
+            text = string.format("已扫描 %d / %d 种不同生物", state.scans or 0, def.scans)
+        end
+    elseif state.active ~= nil then
+        text = "请先暂停正在进行的研究"
+    elseif def.upgrade ~= nil then
+        text = string.format("当前 %d / %d 级 · 靠近实验室启动", Research.GetUpgradeLevel(self.owner, def.upgrade), Research.GetCap(def))
+    else
+        text = string.format("已扫描 %d 种 · 靠近实验室启动", state.scans or 0)
+    end
+    self.research_status:SetTruncatedString(text or "", 490, nil, true)
 end
 
 function TechPage:ScrollToDepth(depth)
@@ -2304,7 +2155,7 @@ local TASK_BOOK_TABS = {
     { label = "状态", build_page = function(owner) return TaskPage(owner) end },
     { label = "任务", build_page = function(owner) return TaskListPage(owner) end },
     { label = "数据", build_page = function(owner) return DataPage(owner) end },
-    { label = "科技", build_page = function() return TechPage() end },
+    { label = "科技", build_page = function(owner) return TechPage(owner) end },
 }
 
 local function GetTabLayout(tabs)
@@ -2389,6 +2240,7 @@ function KeiTaskBookWidget:SelectTab(index)
     local def = TASK_BOOK_TABS[index]
     self.panel = def ~= nil and self.root:AddChild(def.build_page(self.owner)) or nil
     self.focus_forward = self.panel
+    if self.on_tab_selected ~= nil then self.on_tab_selected(index) end
 end
 
 return KeiTaskBookWidget

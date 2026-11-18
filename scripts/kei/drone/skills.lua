@@ -87,6 +87,10 @@ function RotorSurveySkills.HasSkill(inst, skill)
 end
 
 function RotorSurveySkills.GetSkillLevel(inst, skill)
+    if (skill == "friendly" or skill == "nature") and RotorSurveySkills.HasSkill(inst, skill)
+        and require("kei/research").IsComplete(inst, "kei_rotor_skill_" .. skill .. "_2") then
+        return 2
+    end
     if skill == "collect" then
         if RotorSurveySkills.HasSkill(inst, "collect_harvest") then
             return 2

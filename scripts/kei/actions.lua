@@ -1935,6 +1935,12 @@ AddComponentAction("USEITEM", "inventoryitem", function(inst, doer, target, acti
     then
         table.insert(actions, ACTIONS.KEI_CHARGER_INSERT)
     end
+    -- Boards and portable cells have no vanilla GIVE action of their own.
+    if ((inst.prefab == "boards" and target.prefab == "kei_generator_wood")
+            or (inst.prefab == "kei_electrobank" and target.prefab == "kei_electrobank_discharger_large"))
+        and (doer.replica.rider == nil or not doer.replica.rider:IsRiding()) then
+        table.insert(actions, ACTIONS.GIVE)
+    end
 
     if not right or not IsKei(doer) then
         return
@@ -1973,6 +1979,9 @@ AddComponentAction("SCENE", "inspectable", function(inst, doer, actions, right)
     -- through the normal scene/inspectable path as well.  Only an empty hand
     -- may harvest; holding either kind of battery must not produce a charger
     -- action that cannot be completed.
+    if right and inst:HasTag("kei_automation_configurable") then
+        table.insert(actions, ACTIONS.KEI_AUTOMATION_CONFIG)
+    end
     if IsCharger(inst)
         and doer ~= nil
         and doer.replica ~= nil

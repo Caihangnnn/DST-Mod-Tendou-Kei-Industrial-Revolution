@@ -694,6 +694,17 @@ function KeiTaskBook:IsCreatureScanned(prefab)
     return TaskBook.HasCreatureMark(self:GetCreatureMarkMask(prefab), "scanned")
 end
 
+function KeiTaskBook:GetScannedSpeciesCount()
+    if self._scanned_species_count == nil then
+        local count = 0
+        for _, mask in pairs(self.creature_marks) do
+            if TaskBook.HasCreatureMark(mask, "scanned") then count = count + 1 end
+        end
+        self._scanned_species_count = count
+    end
+    return self._scanned_species_count
+end
+
 function KeiTaskBook:ApplyCreatureMarks(prefab, flags)
     if type(prefab) ~= "string" or type(flags) ~= "table" then
         return false
@@ -715,6 +726,9 @@ function KeiTaskBook:ApplyCreatureMarks(prefab, flags)
         return false
     end
 
+    if not self:IsCreatureScanned(prefab) and TaskBook.HasCreatureMark(mask, "scanned") then
+        self._scanned_species_count = nil
+    end
     self.creature_marks[prefab] = mask
     if self:IsTargetInTasks(prefab) then
         self:SyncCreatureMarks()
@@ -783,6 +797,7 @@ function KeiTaskBook:OnSave()
 end
 
 function KeiTaskBook:OnLoad(data)
+    self._scanned_species_count = nil
     self.records, self.implanted = {}, {}
     for id, value in pairs(data ~= nil and data.records or {}) do
         local kind = TaskBook.ParseId(id)

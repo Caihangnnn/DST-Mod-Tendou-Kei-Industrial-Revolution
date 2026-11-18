@@ -222,6 +222,23 @@ local function MakeWireItem(prefab, build, image, wire_kind, node_prefab)
 end
 
 local prefabs = {}
+for _, def in ipairs({
+    { "kei_generator_wood", "kei_generator_wood", "on" },
+    { "kei_solar_panel", "kei_solar_panel", "on" },
+    { "kei_generator_nuclear", "kei_generator_nuclear", "off" },
+    { "kei_electrobank_discharger_large", "kei_electrobank_discharger_large", "off" },
+    { "kei_smartbattery", "kei_smartbattery", "on" },
+    { "kei_logic_not", "kei_logic_wires", "LR" },
+    { "kei_sensor_light", "kei_floorlamp_bristle_blossom", "off" },
+    { "kei_sensor_time", "kei_research_space", "on" },
+    { "kei_sensor_temperature", "kei_space_heater", "on" },
+}) do
+    local device, build, animation = unpack(def)
+    local item, placer = MakeDeviceItem(device .. "_item", device, build, build,
+        build .. ".tex", animation, animation, 1)
+    table.insert(prefabs, item)
+    table.insert(prefabs, placer)
+end
 local generator, generator_placer = MakeDeviceItem("kei_dev_generator_item", "kei_dev_generator", "kei_dev_generator", "kei_dev_generator", "kei_dev_generator.tex")
 table.insert(prefabs, generator)
 table.insert(prefabs, generator_placer)

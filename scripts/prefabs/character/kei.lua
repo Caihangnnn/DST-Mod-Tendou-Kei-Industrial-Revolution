@@ -636,6 +636,14 @@ local function common_postinit(inst)
     inst._kei_rotor_upgrade_mobility = net_smallbyte(inst.GUID, "kei.rotor_upgrade_mobility", "kei_rotor_upgrades_dirty")
     inst._kei_rotor_upgrade_battery = net_smallbyte(inst.GUID, "kei.rotor_upgrade_battery", "kei_rotor_upgrades_dirty")
     inst._kei_rotor_upgrade_power_reduction = net_smallbyte(inst.GUID, "kei.rotor_upgrade_power_reduction", "kei_rotor_upgrades_dirty")
+    inst._kei_research_data = net_string(inst.GUID, "kei.research_data", "kei_research_dirty")
+    inst._kei_research_unlocks = net_string(inst.GUID, "kei.research_unlocks", "kei_research_unlocks_dirty")
+    if not TheWorld.ismastersim then
+        inst:ListenForEvent("kei_research_unlocks_dirty", function(player)
+            player:PushEvent("refreshcrafting")
+            player:PushEvent("kei_research_dirty")
+        end)
+    end
     inst._kei_taskbook_records = net_string(inst.GUID, "kei.taskbook_records", "kei_taskbook_dirty")
     inst._kei_taskbook_implanted = net_string(inst.GUID, "kei.taskbook_implanted", "kei_taskbook_dirty")
     inst._kei_taskbook_tasks = net_string(inst.GUID, "kei.taskbook_tasks", "kei_taskbook_dirty")
@@ -1333,6 +1341,7 @@ local function master_postinit(inst)
     inst:AddComponent("drone/skills")
     inst:AddComponent("drone/upgrades")
     inst:AddComponent("kei_taskbook")
+    inst:AddComponent("kei_research")
 
     -- The cycles world state increments exactly when a new day begins. The
     -- component records that value, so reconnects cannot create another batch.

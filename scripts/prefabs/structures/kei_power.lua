@@ -1,6 +1,8 @@
 require("prefabutil")
 
 local Power = require("kei/power_system")
+local Automation = require("kei/automation")
+local ResearchDefs = require("kei/research_defs")
 
 local DEVICE_VISUAL_SCALE = 2
 local BATTERY_HAMMER_ANIM_SPEED = 3
@@ -710,10 +712,14 @@ local function DeviceOnSave(inst, data)
     if (inst.kei_power_battery_capacity or 0) > 0 then
         data.battery_level = inst.kei_power_battery_level or 0
     end
-    Power.SaveConnections(inst, data)
+    if inst.kei_signal_type ~= nil then
+        data.signal_settings, data.signal_output = inst.kei_signal_settings, inst.kei_signal_output
+    end
+    return Power.SaveConnections(inst, data)
 end
 
 local function DeviceOnLoad(inst, data)
+    if inst.kei_signal_type ~= nil then Automation.Load(inst, data) end
     if data ~= nil and data.battery_level ~= nil then
         inst.kei_power_battery_level = math.max(0, math.min(
             inst.kei_power_battery_capacity or 0, data.battery_level))
@@ -722,13 +728,7 @@ local function DeviceOnLoad(inst, data)
         end
         SetBatteryVisual(inst)
     end
-    if data ~= nil and data.powered then
-        inst:DoTaskInTime(0, function(entity)
-            if entity:IsValid() then
-                entity:SetPowerState(true)
-            end
-        end)
-    end
+    -- Power is recomputed from the restored network; never resume stale saved output.
 end
 
 local function RestoreConnections(inst, newents, data)
@@ -1155,6 +1155,13 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         if inst.kei_power_is_fan_ice then
             inst:AddComponent("temperatureoverrider")
         end
+        if ResearchDefs.STATIONS[prefab] ~= nil then
+            inst:AddTag("kei_research_station")
+        end
+        if config.signal_type ~= nil then
+            Automation.InitNetwork(inst, config.signal_type)
+            if config.signal_type ~= "battery" then inst:AddTag("kei_signal_device") end
+        end
         inst.entity:SetPristine()
 
         if not TheWorld.ismastersim then
@@ -1197,6 +1204,31 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
 
         inst:AddComponent("inspectable")
         inst:AddComponent("lootdropper")
+        if ResearchDefs.STATIONS[prefab] ~= nil then
+            inst:AddComponent("kei_researchstation")
+            inst.components.kei_researchstation.definition = ResearchDefs.STATIONS[prefab]
+        end
+        if config.signal_type ~= nil then Automation.Publish(inst) end
+        if config.signal_type == "temperature" then
+            inst:AddComponent("temperature")
+            inst.components.temperature:SetTemperature(TheWorld.state.temperature)
+        end
+        inst.components.inspectable.descriptionfn = function(entity)
+            local text = entity.kei_signal_type ~= nil and Automation.Description(entity) or ""
+            if not entity:HasTag("kei_signal_device") then
+                text = text .. (text ~= "" and "\n" or "") .. Power.DescribeCircuit(entity)
+            end
+            local lab = entity.components.kei_researchstation
+            if lab ~= nil then
+                text = text .. string.format("\n在线研究 %d 人 | 最后完成还需 %d 秒",
+                    lab.count or 0, math.ceil(lab.remaining or 0))
+            end
+            if entity.components.fueled ~= nil then
+                text = text .. string.format("\n剩余燃料：%.0f / %.0f 秒（满负载）",
+                    entity.components.fueled.currentfuel, entity.components.fueled.maxfuel)
+            end
+            return text
+        end
         if config.heater ~= nil then
             inst:AddComponent("heater")
             local heat = type(config.heater) == "table" and config.heater.heat or 115
@@ -1264,11 +1296,45 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
             inst:AddComponent("fueled")
             inst.components.fueled.fueltype = config.fuel_type or FUELTYPE.BURNABLE
             inst.components.fueled.accepting = true
+            inst.components.fueled.maxfuel = config.fuel_capacity
             inst.components.fueled:InitializeFuelLevel(config.initial_fuel
                 or config.fuel_capacity)
             inst.components.fueled:SetDepletedFn(function(entity)
                 Power.RefreshAll(0)
             end)
+        end
+        if config.fuels ~= nil then
+            inst.components.fueled.accepting = false
+            inst:AddComponent("trader")
+            inst.components.trader:SetAbleToAcceptTest(function(entity, item, giver, count)
+                local value = config.fuels[item.prefab]
+                if value == nil then return false, "KEI_INVALID_FUEL" end
+                if item.components.container ~= nil and not item.components.container:IsEmpty() then
+                    return false, "KEI_FUEL_NOT_EMPTY"
+                end
+                if entity.components.fueled.currentfuel + value * (count or 1) > entity.components.fueled.maxfuel + 0.001 then
+                    return false, "KEI_FUEL_FULL"
+                end
+                return true
+            end)
+            inst.components.trader.onaccept = function(entity, giver, item, count)
+                entity.components.fueled:DoDelta(config.fuels[item.prefab] * (count or 1))
+                if config.empty_return ~= nil then
+                    local empty = SpawnPrefab(config.empty_return)
+                    if empty ~= nil then
+                        if (count or 1) > 1 then empty.components.stackable:SetStackSize(count) end
+                        if giver ~= nil and giver.components.inventory ~= nil then
+                            giver.components.inventory:GiveItem(empty)
+                        else empty.Transform:SetPosition(entity.Transform:GetWorldPosition()) end
+                    end
+                end
+                Power.RefreshAll(0)
+            end
+        end
+        if config.solar then
+            inst.GetGenerationAvailability = function()
+                return not TheWorld:HasTag("cave") and TheWorld.state.isday and 1 or 0
+            end
         end
         Power.RegisterDevice(inst)
         inst:DoTaskInTime(0, function(entity)
@@ -1309,9 +1375,10 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         inst.OnLoadPostPass = RestoreConnections
         if inst.kei_power_is_charger then
             inst.OnSave = function(entity, data)
-                DeviceOnSave(entity, data)
+                local refs = DeviceOnSave(entity, data)
                 data.charger_progress = entity.kei_electrobank_charge_progress or 0
                 data.charger_pre_done = entity.kei_electrobank_pre_done == true
+                return refs
             end
             inst.OnLoad = function(entity, data)
                 DeviceOnLoad(entity, data)
@@ -1370,8 +1437,9 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         end
         if inst.kei_power_is_fan_ice then
             inst.OnSave = function(entity, data)
-                DeviceOnSave(entity, data)
+                local refs = DeviceOnSave(entity, data)
                 data.fan_ice_time_left = entity.kei_fan_ice_time_left or 0
+                return refs
             end
             inst.OnLoad = function(entity, data)
                 DeviceOnLoad(entity, data)
@@ -1471,6 +1539,9 @@ local function MakeWire(prefab, is_node, wire_kind, visual_build, default_animat
         inst._kei_wire_length = net_float(inst.GUID, prefab .. "._length", "keiwiregeometrydirty")
         inst._kei_wire_rotation = net_float(inst.GUID, prefab .. "._rotation", "keiwiregeometrydirty")
         inst._kei_wire_kind = net_hash(inst.GUID, prefab .. "._kind", "keiwiregeometrydirty")
+        if default_kind == "signal" then
+            Automation.InitIndicator(inst)
+        end
         inst.entity:SetPristine()
 
         if not TheWorld.ismastersim then
@@ -1545,10 +1616,12 @@ local function MakeWire(prefab, is_node, wire_kind, visual_build, default_animat
         if not is_node then
             inst.persists = false
         else
+            inst:ListenForEvent("onremove", Power.DisconnectAll)
+            if default_kind == "signal" then require("kei/signal_system").RegisterJunction(inst) end
             inst.OnSave = function(entity, data)
                 data.grade = entity.kei_power_grade
                 data.wire_kind = entity.kei_power_wire_kind
-                Power.SaveConnections(entity, data)
+                return Power.SaveConnections(entity, data)
             end
             inst.OnLoadPostPass = RestoreConnections
         end
@@ -1559,6 +1632,39 @@ local function MakeWire(prefab, is_node, wire_kind, visual_build, default_animat
 end
 
 local prefabs = {
+    MakePowerDevice("kei_generator_wood", "kei_generator_wood", "kei_generator_wood",
+        { "kei_power_source" }, {
+            power_generation = 400, idle_animation = "on", work_animation = "working_loop",
+            fuel_capacity = 960, initial_fuel = 0, fuel_rate = 1,
+            fuels = { log = 120, charcoal = 120, boards = 480 },
+        }),
+    MakePowerDevice("kei_solar_panel", "kei_solar_panel", "kei_solar_panel",
+        { "kei_power_source" }, {
+            power_generation = 600, solar = true, idle_animation = "on", work_animation = "working_loop",
+        }),
+    MakePowerDevice("kei_generator_nuclear", "kei_generator_nuclear", "kei_generator_nuclear",
+        { "kei_power_source" }, {
+            power_generation = 2000, idle_animation = "off", work_animation = "working_loop",
+            fuel_capacity = 1920, initial_fuel = 0, fuel_rate = 1,
+            fuels = { alterguardianhatshard = 480 },
+        }),
+    MakePowerDevice("kei_electrobank_discharger_large", "kei_electrobank_discharger_large", "kei_electrobank_discharger_large",
+        { "kei_power_source" }, {
+            power_generation = 400, idle_animation = "off", work_animation = "working_loop",
+            fuel_capacity = 120, initial_fuel = 0, fuel_rate = 1,
+            fuels = { kei_electrobank = 60 }, empty_return = "kei_emptyelectrobank",
+        }),
+    MakePowerDevice("kei_smartbattery", "kei_smartbattery", "kei_smartbattery",
+        {}, { battery_capacity = 2000, battery_initial = 0, signal_type = "battery",
+            idle_animation = "on", work_animation = "working_loop" }),
+    MakePowerDevice("kei_logic_not", "kei_logic_wires", "kei_logic_wires",
+        {}, { signal_type = "not", visual_scale = 2, idle_animation = "LR", work_animation = "LR" }),
+    MakePowerDevice("kei_sensor_light", "kei_floorlamp_bristle_blossom", "kei_floorlamp_bristle_blossom",
+        {}, { signal_type = "light", visual_scale = 0.9, idle_animation = "off" }),
+    MakePowerDevice("kei_sensor_time", "kei_research_space", "kei_research_space",
+        {}, { signal_type = "time", visual_scale = 0.65, idle_animation = "on" }),
+    MakePowerDevice("kei_sensor_temperature", "kei_space_heater", "kei_space_heater",
+        {}, { signal_type = "temperature", visual_scale = 0.9, idle_animation = "on" }),
     MakePowerDevice(
         "kei_dev_generator",
         "kei_dev_generator",
@@ -1618,7 +1724,7 @@ local prefabs = {
             visual_scale = DEVICE_VISUAL_SCALE * 0.8,
             idle_animation = "on",
             work_pre_animation = "working_pre",
-            work_animation = "working_loop",
+            work_animation = "kei_working_loop",
             work_post_animation = "working_pst",
         }
     ),

@@ -291,6 +291,18 @@ end)
 connect_action.rmb = true
 connect_action.priority = 25
 connect_action.invalid_hold_action = true
+STRINGS.ACTIONS.KEI_POWER_CONNECT = {
+    GENERIC = "连接电线",
+    SIGNAL_SOURCE = "选择信号发送端",
+    SIGNAL_TARGET = "接入信号接收端",
+}
+connect_action.strfn = function(act)
+    if act.invobject ~= nil and act.invobject.kei_power_wire_kind == "signal" then
+        local source = act.doer ~= nil and act.doer.kei_power_wire_source
+        return source and source:IsValid() and "SIGNAL_TARGET" or "SIGNAL_SOURCE"
+    end
+    return "GENERIC"
+end
 connect_action.pre_action_cb = function(act)
     if TheWorld ~= nil and not TheWorld.ismastersim and ThePlayer ~= nil then
         -- Mirror the two-click endpoint state locally so preview responds

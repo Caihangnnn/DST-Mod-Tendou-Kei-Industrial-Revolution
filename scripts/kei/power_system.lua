@@ -1,4 +1,4 @@
--- Shared server-side data model for the electricity prototype.
+-- Shared circuit and wire routing model for the industrial power system.
 --
 -- Nodes use their actual world positions. A connection is represented by one
 -- or two orthogonal logical segments. Long logical segments are rendered as
@@ -6,6 +6,15 @@
 -- the same geometric principle as the vanilla electric fence field.
 
 local Power = {}
+local Signal = require("kei/signal_system")
+
+local function Links(inst, kind)
+    return inst[kind == "signal" and "kei_signal_links" or "kei_power_links"] or {}
+end
+
+local function Routes(inst, kind)
+    return inst[kind == "signal" and "kei_signal_routes" or "kei_power_routes"] or {}
+end
 local EPSILON = 0.001
 local POWER_TICK_INTERVAL = 0.2
 -- Connections are limited by the wall-grid distance on either axis.  A
@@ -75,11 +84,10 @@ local function GetNodeAnimation(inst)
     end
 
     local directions = {}
-    for _, target in pairs(inst.kei_power_links or {}) do
+    for _, target in pairs(Links(inst, inst.kei_power_wire_kind)) do
         if IsValid(target) then
             local direction
-            local route = inst.kei_power_routes ~= nil
-                and inst.kei_power_routes[target.GUID] or nil
+            local route = Routes(inst, inst.kei_power_wire_kind)[target.GUID]
             if route ~= nil and route.segments ~= nil
                 and #route.segments > 0
             then
@@ -259,6 +267,9 @@ local function IsCompatibleEndpoint(node, grade, wire_kind)
     if not IsValid(node) or not node:HasTag("kei_power_node") then
         return false
     end
+    if node:HasTag("kei_signal_device") then
+        return wire_kind == "signal"
+    end
     if node:HasTag("kei_power_device") or node.kei_power_node_type == "device" then
         return true
     end
@@ -426,7 +437,7 @@ end
 
 local function CountLinks(endpoint)
     local count = 0
-    for _, target in pairs(endpoint ~= nil and endpoint.kei_power_links or {}) do
+    for _, target in pairs(endpoint ~= nil and Links(endpoint, "signal") or {}) do
         if IsValid(target) then
             count = count + 1
         end
@@ -447,8 +458,8 @@ local function ShouldAddSignalEndpointPiece(route, endpoint)
     -- single-connection node.  This also makes previews match the final
     -- route geometry.
     if other ~= nil
-        and (endpoint.kei_power_links == nil
-            or endpoint.kei_power_links[other.GUID] == nil)
+        and (endpoint.kei_signal_links == nil
+            or endpoint.kei_signal_links[other.GUID] == nil)
     then
         count = count + 1
     end
@@ -457,7 +468,7 @@ end
 
 local function BuildGridVisualSegments(route, grade, wire_kind)
     local pieces = {}
-    if route == nil or route.segments == nil then
+    if route == nil or route.segments == nil or #route.segments == 0 then
         return pieces
     end
 
@@ -606,6 +617,7 @@ local function RebuildRouteVisuals(route)
         return false
     end
     RemoveRoutePieces(route)
+    route.signal_colour = nil
     route.pieces = {}
     for _, segment in ipairs(Power.GetVisualSegments(
         route,
@@ -636,7 +648,7 @@ local function RebuildRouteVisuals(route)
 end
 
 local function RefreshSignalRoutes(endpoint, except_route)
-    for _, route in pairs(endpoint ~= nil and endpoint.kei_power_routes or {}) do
+    for _, route in pairs(endpoint ~= nil and endpoint.kei_signal_routes or {}) do
         if route ~= except_route and route.wire_kind == "signal" then
             RebuildRouteVisuals(route)
         end
@@ -647,14 +659,6 @@ local function SetDevicePowered(inst, powered)
     if IsValid(inst) and inst.SetPowerState ~= nil then
         inst:SetPowerState(powered == true)
     end
-end
-
-local function RefreshDevicePower(inst)
-    if not IsValid(inst) then
-        return
-    end
-    local powered = next(inst.kei_power_links or {}) ~= nil
-    SetDevicePowered(inst.kei_power_device, powered)
 end
 
 local function GetConnectedComponent(start)
@@ -686,7 +690,7 @@ local function GetFuelAvailability(generator, dt)
     if fueled.currentfuel <= EPSILON then
         return 0
     end
-    if dt == nil or dt <= 0 or generator.kei_power_fuel_rate <= EPSILON then
+    if dt == nil or dt <= 0 or (generator.kei_power_fuel_rate or 0) <= EPSILON then
         return 1
     end
     return math.min(1, fueled.currentfuel /
@@ -729,103 +733,106 @@ local function SetBatteryLevel(inst, amount)
     UpdateBatteryVisual(inst)
 end
 
-local function RefreshCircuit(component, dt)
-    local generators = {}
-    local consumers = {}
-    local batteries = {}
-    local generation = 0
-    local demand = 0
+Power.WIRE_CAPACITY = {
+    kei_utilities_electric = 1000,
+    kei_utilities_electric_conduct = 4000,
+    kei_utilities_electric_conduct_hiwatt = 20000,
+}
 
-    for _, endpoint in ipairs(component) do
-        local device = endpoint:HasTag("kei_power_device") and endpoint or nil
-        if device ~= nil then
-            local generated = tonumber(device.kei_power_generation) or 0
-            local consumed = tonumber(device.kei_power_consumption) or 0
-            local signal = device.kei_power_work_signal ~= false
-            local connected = next(device.kei_power_links or {}) ~= nil
-            if generated > EPSILON and signal and connected then
-                local availability = GetFuelAvailability(device, dt)
-                if availability > EPSILON then
-                    table.insert(generators, device)
-                    generation = generation + generated * availability
+local function GetCircuits()
+    if Power._circuits ~= nil then return Power._circuits end
+    local visited, circuits = {}, {}
+    for _, device in pairs(Power._devices) do
+        if IsValid(device) and not visited[device] then
+            local circuit = { devices = {}, wire_capacity = math.huge }
+            for _, node in ipairs(GetConnectedComponent(device)) do
+                visited[node] = true
+                if node:HasTag("kei_power_device") then table.insert(circuit.devices, node) end
+                for _, route in pairs(node.kei_power_routes or {}) do
+                    circuit.wire_capacity = math.min(circuit.wire_capacity, Power.WIRE_CAPACITY[route.grade] or math.huge)
                 end
             end
-            if consumed > EPSILON and signal and connected then
+            table.sort(circuit.devices, function(a, b) return a.GUID < b.GUID end)
+            table.insert(circuits, circuit)
+        end
+    end
+    Power._circuits = circuits
+    return circuits
+end
+
+function Power.DescribeCircuit(inst)
+    local circuit = inst.kei_power_circuit
+    if circuit == nil or next(inst.kei_power_links or {}) == nil then return "未连接电线" end
+    local status = circuit.overload and "线路过载" or (circuit.working and "供电正常" or "供电不足")
+    return string.format("%s | 可发 %.0f W / 负载 %.0f W | 储电 %.0f / %.0f J",
+        status, circuit.generation, circuit.demand, circuit.energy, circuit.capacity)
+end
+
+local function RefreshCircuit(circuit, dt)
+    local generators, consumers, batteries = {}, {}, {}
+    local generation, demand, energy, capacity = 0, 0, 0, 0
+    local wire_capacity = circuit.wire_capacity
+    local step = dt > 0 and dt or POWER_TICK_INTERVAL
+    for _, device in ipairs(circuit.devices) do
+        if next(device.kei_power_links or {}) ~= nil then
+            local enabled = device.kei_power_work_signal ~= false
+            local generated = math.max(0, device.kei_power_generation or 0)
+            local consumed = math.max(0, device.kei_power_consumption or 0)
+            if enabled and generated > 0 then
+                local availability = GetFuelAvailability(device, step)
+                if device.GetGenerationAvailability ~= nil then
+                    availability = availability * math.max(0, math.min(1, device:GetGenerationAvailability()))
+                end
+                local output = generated * availability
+                if output > EPSILON then
+                    table.insert(generators, { inst = device, output = output })
+                    generation = generation + output
+                end
+            end
+            if enabled and consumed > 0 then
                 table.insert(consumers, device)
                 demand = demand + consumed
             end
-            if (tonumber(device.kei_power_battery_capacity) or 0) > EPSILON
-                and connected
-            then
+            if (device.kei_power_battery_capacity or 0) > 0 then
                 table.insert(batteries, device)
+                energy = energy + (device.kei_power_battery_level or 0)
+                capacity = capacity + device.kei_power_battery_capacity
             end
         end
     end
-
-    local energy_before = 0
-    local capacity = 0
+    local overload = demand > wire_capacity + EPSILON
+    local working = not overload and generation + energy / step + EPSILON >= demand
+    local load = working and demand or 0
+    local discharge = math.max(0, load - generation)
+    -- Even during a brownout, generation can refill batteries for the next tick.
+    local charge = math.min(math.max(0, generation - load),
+        math.max(0, capacity - energy) / step, math.max(0, wire_capacity - load))
+    local used_generation = math.min(generation, load + charge)
+    local delta = (charge - discharge) * dt
+    local remaining = delta
     for _, battery in ipairs(batteries) do
-        energy_before = energy_before + (battery.kei_power_battery_level or 0)
-        capacity = capacity + battery.kei_power_battery_capacity
+        local level = battery.kei_power_battery_level or 0
+        local change = remaining > 0 and math.min(remaining, battery.kei_power_battery_capacity - level)
+            or -math.min(-remaining, level)
+        if dt > 0 then SetBatteryLevel(battery, level + change) end
+        remaining = remaining - change
     end
-
-    local energy_delta = 0
-    local consumers_working = demand <= EPSILON
-    if demand > EPSILON then
-        local battery_power = math.max(0, energy_before / math.max(dt, POWER_TICK_INTERVAL))
-        consumers_working = generation + battery_power > demand + EPSILON
-        if consumers_working and generation < demand then
-            energy_delta = -(demand - generation) * (dt or 0)
-        end
-    end
-
-    -- Excess generator output is stored after the circuit load is satisfied.
-    if consumers_working and generation > demand and capacity > energy_before then
-        energy_delta = math.min(
-            (generation - demand) * (dt or 0),
-            capacity - energy_before)
-    end
-
-    if math.abs(energy_delta) > EPSILON and #batteries > 0 then
-        local remaining = energy_delta
-        for _, battery in ipairs(batteries) do
-            local level = battery.kei_power_battery_level or 0
-            local change
-            if remaining > 0 then
-                change = math.min(remaining,
-                    battery.kei_power_battery_capacity - level)
-            else
-                change = -math.min(-remaining, level)
-            end
-            SetBatteryLevel(battery, level + change)
-            remaining = remaining - change
-            if math.abs(remaining) <= EPSILON then
-                break
-            end
-        end
-    end
-
-    -- Build the final state first.  The old implementation cleared every
-    -- device to `false` and then immediately set generators/consumers back to
-    -- `true`.  For a charger this created a real pause/resume pair on every
-    -- power tick; the pause dirty event could arrive after the resume event
-    -- and leave the client animation frozen even though the circuit was
-    -- powered.  Apply each device's final state exactly once per refresh.
-    local powered_devices = {}
+    local powered = {}
     for _, generator in ipairs(generators) do
-        powered_devices[generator.GUID] = true
-        ConsumeGeneratorFuel(generator, dt)
+        -- Fuel is spent only on energy actually supplied or stored.
+        local fraction = generation > 0 and used_generation / generation or 0
+        powered[generator.inst.GUID] = fraction > EPSILON
+        ConsumeGeneratorFuel(generator.inst, dt * fraction
+            * generator.output / generator.inst.kei_power_generation)
     end
-    for _, consumer in ipairs(consumers) do
-        powered_devices[consumer.GUID] = consumers_working
-    end
-    for _, battery in ipairs(batteries) do
-        powered_devices[battery.GUID] = math.abs(energy_delta) > EPSILON
-    end
-    for _, endpoint in ipairs(component) do
-        if endpoint:HasTag("kei_power_device") then
-            SetDevicePowered(endpoint, powered_devices[endpoint.GUID] == true)
-        end
+    for _, consumer in ipairs(consumers) do powered[consumer.GUID] = working end
+    for _, battery in ipairs(batteries) do powered[battery.GUID] = math.abs(delta) > EPSILON end
+    circuit.generation, circuit.demand = generation, demand
+    circuit.overload, circuit.working = overload, working
+    circuit.capacity, circuit.energy = capacity, math.max(0, math.min(capacity, energy + delta))
+    for _, device in ipairs(circuit.devices) do
+        device.kei_power_circuit = circuit
+        SetDevicePowered(device, powered[device.GUID] == true)
     end
 end
 
@@ -835,7 +842,11 @@ function Power.RegisterDevice(inst)
     if not IsValid(inst) or TheWorld == nil or not TheWorld.ismastersim then
         return
     end
+    if Power._world ~= TheWorld then
+        Power._world, Power._devices, Power._refresh_task = TheWorld, {}, nil
+    end
     Power._devices[inst.GUID] = inst
+    Power._circuits = nil
     if Power._refresh_task == nil and TheWorld ~= nil then
         Power._refresh_task = TheWorld:DoPeriodicTask(POWER_TICK_INTERVAL,
             function()
@@ -843,22 +854,35 @@ function Power.RegisterDevice(inst)
             end)
     end
     inst:ListenForEvent("onremove", function(entity)
-        Power.DisconnectAll(entity)
         Power._devices[entity.GUID] = nil
+        Power.DisconnectAll(entity)
+        if next(Power._devices) == nil and Power._refresh_task ~= nil then
+            Power._refresh_task:Cancel()
+            Power._refresh_task = nil
+        end
     end)
 end
 
 function Power.RefreshAll(dt)
-    local visited = {}
+    if Power._refreshing then return end
+    Power._refreshing = true
+    dt = math.max(0, dt or 0)
+    Signal.Refresh(Power._devices)
     for _, device in pairs(Power._devices) do
-        if IsValid(device) and not visited[device.GUID] then
-            local component = GetConnectedComponent(device)
-            for _, endpoint in ipairs(component) do
-                visited[endpoint.GUID] = true
-            end
-            RefreshCircuit(component, dt or 0)
+        if IsValid(device) and device.components.kei_researchstation ~= nil then
+            device.components.kei_researchstation:Prepare()
         end
     end
+    for _, circuit in ipairs(GetCircuits()) do
+        RefreshCircuit(circuit, dt)
+    end
+    -- Research advances using the exact interval already paid for by its station.
+    for _, device in pairs(Power._devices) do
+        if IsValid(device) and device.components.kei_researchstation ~= nil then
+            device.components.kei_researchstation:Advance(dt)
+        end
+    end
+    Power._refreshing = nil
 end
 
 RemoveRoutePieces = function(route)
@@ -873,154 +897,125 @@ RemoveRoutePieces = function(route)
     route.pieces = nil
 end
 
-function Power.DisconnectNodes(source, target)
-    if not IsValid(source) or not IsValid(target) then
-        return false
-    end
-
-    local route = source.kei_power_routes ~= nil and source.kei_power_routes[target.GUID] or nil
-    if route ~= nil then
-        RemoveRoutePieces(route)
-    end
-    if source.kei_power_routes ~= nil then source.kei_power_routes[target.GUID] = nil end
-    if target.kei_power_routes ~= nil then target.kei_power_routes[source.GUID] = nil end
-    if source.kei_power_links ~= nil then source.kei_power_links[target.GUID] = nil end
-    if target.kei_power_links ~= nil then target.kei_power_links[source.GUID] = nil end
-    -- A signal node may become single-ended after a disconnect.  Rebuild its
-    -- remaining signal routes so the one-way endpoint piece is restored.
+function Power.DisconnectNodes(source, target, kind)
+    if not IsValid(source) or not IsValid(target) then return false end
+    kind = kind or "power"
+    local route = Routes(source, kind)[target.GUID]
+    if route == nil then return false end
+    RemoveRoutePieces(route)
+    Routes(source, kind)[target.GUID] = nil
+    Routes(target, kind)[source.GUID] = nil
+    Links(source, kind)[target.GUID] = nil
+    Links(target, kind)[source.GUID] = nil
+    if kind == "power" then Power._circuits = nil end
     RefreshSignalRoutes(source, route)
     RefreshSignalRoutes(target, route)
     UpdateNodeAnimation(source)
     UpdateNodeAnimation(target)
-    RefreshDevicePower(source)
-    RefreshDevicePower(target)
     Power.RefreshAll(0)
-    return route ~= nil
+    return true
 end
 
 function Power.DisconnectRoute(route)
-    if route == nil
-        or not IsValid(route.source)
-        or not IsValid(route.target_endpoint)
-    then
-        return false
-    end
-    return Power.DisconnectNodes(route.source, route.target_endpoint)
+    return route ~= nil and Power.DisconnectNodes(route.source, route.target_endpoint, route.wire_kind)
 end
 
 function Power.DisconnectAll(inst)
-    if not IsValid(inst) then
-        return
+    if inst == nil then return end
+    for _, kind in ipairs({ "power", "signal" }) do
+        local routes = {}
+        for _, route in pairs(Routes(inst, kind)) do table.insert(routes, route) end
+        for _, route in ipairs(routes) do
+            -- onremove may run after IsValid becomes false: clear both endpoints.
+            RemoveRoutePieces(route)
+            local other = route.source == inst and route.target_endpoint or route.source
+            if IsValid(other) then
+                Routes(other, kind)[inst.GUID] = nil
+                Links(other, kind)[inst.GUID] = nil
+                UpdateNodeAnimation(other)
+                RefreshSignalRoutes(other)
+            end
+        end
     end
-    local targets = {}
-    for _, target in pairs(inst.kei_power_links or {}) do
-        table.insert(targets, target)
-    end
-    for _, target in ipairs(targets) do
-        Power.DisconnectNodes(inst, target)
-    end
-    inst.kei_power_links = {}
-    inst.kei_power_routes = {}
+    inst.kei_power_links, inst.kei_power_routes = {}, {}
+    inst.kei_signal_links, inst.kei_signal_routes = {}, {}
+    Power._circuits = nil
+    Power.RefreshAll(0)
 end
 
 function Power.ConnectNodes(source, target, grade, wire_kind)
-    if not Power.CanConnectNodes(source, target, grade, wire_kind) then
+    local kind = wire_kind or source.kei_power_wire_kind or "power"
+    if not Power.CanConnectNodes(source, target, grade, kind)
+        or Links(source, kind)[target.GUID] ~= nil
+        or (kind == "signal" and not Signal.CanConnect(source, target))
+    then
         return false
     end
-    if source.kei_power_links ~= nil and source.kei_power_links[target.GUID] ~= nil then
-        return false
-    end
-
     local route = Power.BuildPath(source, target)
     if route == nil then
-        local source_point = GetPoint(source)
-        local target_point = GetPoint(target)
-        if source_point == nil or target_point == nil
-            or DistanceSquared(source_point, target_point) > EPSILON * EPSILON
-        then
-            return false
-        end
-        -- A device placed on top of a node is a logical connection even
-        -- though it needs no visible wire segment.
-        route = {
-            start = source_point,
-            target = target_point,
-            source = source,
-            target_endpoint = target,
-            segments = {},
-        }
+        local from, to = GetPoint(source), GetPoint(target)
+        if from == nil or to == nil or DistanceSquared(from, to) > EPSILON * EPSILON then return false end
+        route = { start = from, target = to, segments = {} }
     end
-
-    route.pieces = {}
-    local kind = wire_kind or source.kei_power_wire_kind or "power"
-    local build = kind == "signal"
-        and "kei_logic_wires"
+    local build = kind == "signal" and "kei_logic_wires"
         or (grade or source.kei_power_grade or "kei_utilities_electric")
-    route.source = source
-    route.target_endpoint = target
-    route.grade = build
-    route.wire_kind = kind
+    route.source, route.target_endpoint = source, target
+    route.grade, route.wire_kind, route.pieces = build, kind, {}
     for _, segment in ipairs(Power.GetVisualSegments(route, build, kind)) do
         local piece = SpawnWirePiece(segment, build, route, kind)
-        if piece == nil then
-            RemoveRoutePieces(route)
-            return false
-        end
+        if piece == nil then RemoveRoutePieces(route); return false end
         table.insert(route.pieces, piece)
     end
     local corner = SpawnWireCorner(route, build, kind)
-    if route.corner ~= nil and corner == nil then
-        RemoveRoutePieces(route)
-        return false
-    end
+    if route.corner ~= nil and corner == nil then RemoveRoutePieces(route); return false end
     if corner ~= nil then table.insert(route.pieces, corner) end
-
-    source.kei_power_links = source.kei_power_links or {}
-    target.kei_power_links = target.kei_power_links or {}
-    source.kei_power_routes = source.kei_power_routes or {}
-    target.kei_power_routes = target.kei_power_routes or {}
-    source.kei_power_links[target.GUID] = target
-    target.kei_power_links[source.GUID] = source
-    source.kei_power_routes[target.GUID] = route
-    target.kei_power_routes[source.GUID] = route
-    -- Existing signal routes need to be rebuilt after this connection is
-    -- added: a node that has become multi-directional must lose its old
-    -- endpoint one-way piece as well.
+    local linkkey = kind == "signal" and "kei_signal_links" or "kei_power_links"
+    local routekey = kind == "signal" and "kei_signal_routes" or "kei_power_routes"
+    source[linkkey], target[linkkey] = source[linkkey] or {}, target[linkkey] or {}
+    source[routekey], target[routekey] = source[routekey] or {}, target[routekey] or {}
+    source[linkkey][target.GUID], target[linkkey][source.GUID] = target, source
+    source[routekey][target.GUID], target[routekey][source.GUID] = route, route
+    if kind == "power" then Power._circuits = nil end
     RefreshSignalRoutes(source, route)
     RefreshSignalRoutes(target, route)
-
     UpdateNodeAnimation(source)
     UpdateNodeAnimation(target)
-
     Power.RefreshAll(0)
     return true
 end
 
 function Power.SaveConnections(inst, data)
-    if not IsValid(inst) or data == nil then
-        return
+    local connections, refs = {}, {}
+    for _, kind in ipairs({ "power", "signal" }) do
+        for guid, target in pairs(Links(inst, kind)) do
+            if IsValid(target) then
+                local route = Routes(inst, kind)[guid]
+                table.insert(connections, {
+                    target = guid, grade = route.grade, wire_kind = kind,
+                    outgoing = route.source == inst,
+                })
+                table.insert(refs, guid)
+            end
+        end
     end
-    local connections = {}
-    for guid, target in pairs(inst.kei_power_links or {}) do
-        local route = inst.kei_power_routes ~= nil and inst.kei_power_routes[guid] or nil
-        table.insert(connections, {
-            target = guid,
-            grade = route ~= nil and route.grade or inst.kei_power_grade,
-            wire_kind = route ~= nil and route.wire_kind or inst.kei_power_wire_kind,
-        })
+    if #connections > 0 then
+        data.kei_power_connections = connections
+        return refs
     end
-    if #connections > 0 then data.kei_power_connections = connections end
 end
 
 function Power.LoadConnections(inst, newents, data)
-    if not IsValid(inst) or data == nil or data.kei_power_connections == nil then
-        return
-    end
-    for _, connection in ipairs(data.kei_power_connections) do
-        local saved = newents ~= nil and newents[connection.target] or nil
-        local target = saved ~= nil and saved.entity or nil
-        if target ~= nil and inst.GUID < target.GUID then
-            Power.ConnectNodes(inst, target, connection.grade, connection.wire_kind)
+    for _, connection in ipairs(data ~= nil and data.kei_power_connections or {}) do
+        local saved = newents and newents[connection.target]
+        local target = saved and saved.entity
+        local kind = connection.wire_kind or "power"
+        -- Either endpoint may be the only resolvable reference in a legacy save.
+        if IsValid(target) and Links(inst, kind)[target.GUID] == nil then
+            local source, dest = inst, target
+            if connection.outgoing == false or (connection.outgoing == nil and inst.GUID > target.GUID) then
+                source, dest = target, inst
+            end
+            Power.ConnectNodes(source, dest, connection.grade, kind)
         end
     end
 end

@@ -51,7 +51,9 @@ local KeiTaskBookScreen = Class(Screen, function(self, owner)
     root:SetPosition(0, -25)
     self.book = root:AddChild(KeiTaskBookWidget(owner, GetSavedTab(owner)))
     self.default_focus = self.book
-    SetAutopaused(true)
+    -- Keep the live research clock running on the technology page.
+    self.book.on_tab_selected = function(index) SetAutopaused(index ~= 4) end
+    SetAutopaused(self.book.selected_tab ~= 4)
     if not has_saved_tab then LoadSavedTab(self) end
 end)
 

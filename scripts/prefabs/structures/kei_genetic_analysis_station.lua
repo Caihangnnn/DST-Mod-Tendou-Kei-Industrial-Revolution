@@ -129,18 +129,7 @@ local function fn()
     end
 
     inst.OnSave = function(entity, data)
-        data.powered = entity._kei_powered:value()
-        Power.SaveConnections(entity, data)
-    end
-
-    inst.OnLoad = function(entity, data)
-        if data ~= nil and data.powered then
-            entity:DoTaskInTime(0, function(ent)
-                if ent:IsValid() then
-                    ent:SetPowerState(true)
-                end
-            end)
-        end
+        return Power.SaveConnections(entity, data)
     end
 
     inst.OnLoadPostPass = function(entity, newents, data)
