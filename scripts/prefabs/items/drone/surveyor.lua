@@ -20,11 +20,9 @@ local prefabs =
     "kei_rotor_surveyor_revealableicon",
 }
 
--- Keep the decision cadence aligned with vanilla pet brains. Movement remains
--- frame-based only while the flying drone actually has ground to make up.
-local FOLLOW_DECISION_PERIOD = .25
-local FOLLOW_MOVE_PERIOD = FRAMES
-local FOLLOW_DISTANCE = 3
+local FOLLOW_DISTANCE = 2
+local FOLLOW_BRAKE_TIME = .2
+local FOLLOW_STOP_INSET = .01
 local PILOT_INPUT_TIMEOUT = 0.75
 
 local function GetDroneSide(inst, previous)
@@ -473,135 +471,55 @@ local function RecallForOwner(inst, owner)
     return true
 end
 
-local function StopFollowMovement(inst)
-    if inst._kei_rotor_follow_move_task ~= nil then
-        inst._kei_rotor_follow_move_task:Cancel()
-        inst._kei_rotor_follow_move_task = nil
-    end
-
-    inst:StopRotorMovement()
-end
-
-local function GetFollowOwner(inst)
-    local follower = inst.components.follower
-    return follower ~= nil and follower:GetLeader() or nil
-end
-
-local function UpdateFollowMotion(inst)
-    local owner = GetFollowOwner(inst)
-    if owner == nil or not owner:IsValid() or owner:HasTag("playerghost") then
-        StopFollowMovement(inst)
-        return
-    end
-
-    if inst._kei_drone_pilot ~= nil then
-        StopFollowMovement(inst)
-        return
-    end
-
-    local x, y, z = inst.Transform:GetWorldPosition()
-    local ox, _, oz = owner.Transform:GetWorldPosition()
-    local dx, dz = ox - x, oz - z
-    local distance = math.sqrt(dx * dx + dz * dz)
-
-    if distance <= FOLLOW_DISTANCE then
-        StopFollowMovement(inst)
-        return
-    end
-
-    local speed = RotorUpgrades.GetDroneSpeed(owner)
-    local step = math.min(distance - FOLLOW_DISTANCE, speed * FOLLOW_MOVE_PERIOD)
-    local next_x = x + dx / distance * step
-    local next_z = z + dz / distance * step
-
-    -- Flying drones intentionally move in world space: unlike ground pets,
-    -- they do not need locomotor pathfinding or obstacle avoidance.
-    DroneAnimation.SetFacingRotation(inst, math.atan2(-dz, dx) / DEGREES)
-    inst.Transform:SetPosition(next_x, y, next_z)
-    if inst.Physics ~= nil then
-        local _, vy, _ = inst.Physics:GetMotorVel()
-        inst.Physics:SetMotorVel(0, vy, 0)
-    end
-end
-
-local function StartFollowMovement(inst)
-    if inst._kei_rotor_follow_move_task == nil then
-        inst._kei_rotor_follow_move_task = inst:DoPeriodicTask(FOLLOW_MOVE_PERIOD, UpdateFollowMotion)
-    end
-    UpdateFollowMotion(inst)
-end
-
-local function UpdateFollow(inst)
-    local owner = GetFollowOwner(inst)
-    if owner == nil or not owner:IsValid() or owner:HasTag("playerghost") then
+local function UpdateFollowHeading(inst, x, z)
+    local owner = inst._kei_rotor_follow_owner
+    if inst.components.follower:GetLeader() ~= owner or not owner:IsValid() or owner:HasTag("playerghost") then
         local controller = inst._kei_drone_controller
-        if controller ~= nil
-            and controller:IsValid()
-            and controller.StopDroneFollow ~= nil
-        then
+        if controller ~= nil and controller:IsValid() and controller.StopDroneFollow ~= nil then
             controller:StopDroneFollow(owner)
-        elseif inst.StopFollowing ~= nil then
+        else
             inst:StopFollowing()
         end
         return
     end
-
-    if inst._kei_drone_pilot ~= nil then
-        StopFollowMovement(inst)
+    if inst._kei_drone_pilot ~= nil or inst.components.mapdeliverable:IsDelivering() then
         return
     end
 
-    local x, y, z = inst.Transform:GetWorldPosition()
     local ox, _, oz = owner.Transform:GetWorldPosition()
     local dx, dz = ox - x, oz - z
-    local distance = math.sqrt(dx * dx + dz * dz)
-    if distance <= FOLLOW_DISTANCE then
-        StopFollowMovement(inst)
-        return
+    local distance_sq = dx * dx + dz * dz
+    if distance_sq <= FOLLOW_DISTANCE * FOLLOW_DISTANCE then
+        return 0
     end
 
-    StartFollowMovement(inst)
+    DroneAnimation.SetFacingRotation(inst, math.atan2(-dz, dx) / DEGREES)
+    -- 减速目标略在停靠圈内，保证无人机能越过边界并真正停住。
+    local remaining = math.sqrt(distance_sq) - FOLLOW_DISTANCE + FOLLOW_STOP_INSET
+    return math.min(RotorUpgrades.GetDroneSpeed(owner), remaining / FOLLOW_BRAKE_TIME)
 end
 
 local function StartFollowing(inst, owner)
-    if TheWorld == nil or not TheWorld.ismastersim or inst == nil or owner == nil then
-        return false
-    end
-
-    if inst._kei_drone_pilot ~= nil then
+    if not TheWorld.ismastersim or owner == nil or not owner:IsValid()
+        or owner:HasTag("playerghost") or inst._kei_drone_pilot ~= nil then
         return false
     end
 
     inst._kei_rotor_follow_owner = owner
-    if inst.components.follower ~= nil then
-        inst.components.follower:SetLeader(owner)
-    end
-    if inst._kei_rotor_follow_task == nil then
-        inst._kei_rotor_follow_task = inst:DoPeriodicTask(FOLLOW_DECISION_PERIOD, UpdateFollow)
-    end
-    UpdateFollow(inst)
+    inst.components.follower:SetLeader(owner)
     return true
 end
 
 local function StopFollowing(inst)
-    if inst == nil then
+    if inst._kei_rotor_follow_owner == nil then
         return
     end
 
-    local x, y, z = inst.Transform:GetWorldPosition()
-
-    if inst._kei_rotor_follow_task ~= nil then
-        inst._kei_rotor_follow_task:Cancel()
-        inst._kei_rotor_follow_task = nil
-    end
-    StopFollowMovement(inst)
     inst._kei_rotor_follow_owner = nil
-    if inst.components.follower ~= nil then
-        inst.components.follower:SetLeader(nil)
+    inst.components.follower:SetLeader(nil)
+    if inst._kei_drone_pilot == nil and not inst.components.mapdeliverable:IsDelivering() then
+        inst:StopRotorMovement()
     end
-    inst.entity:SetParent(nil)
-    inst.Transform:SetPosition(x, y, z)
-
 end
 
 local function OnPilotLocomote(inst, data)
@@ -764,6 +682,7 @@ local function fn()
     inst.SetSkillBeam = SetSkillBeam
     inst.GetSkillBeam = GetSkillBeam
     inst.RecallForOwner = RecallForOwner
+    inst.UpdateFollowHeading = UpdateFollowHeading
     inst.StartFollowing = StartFollowing
     inst.StopFollowing = StopFollowing
     inst.StopRotorMovement = StopRotorMovement

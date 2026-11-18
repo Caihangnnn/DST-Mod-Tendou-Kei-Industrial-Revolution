@@ -53,7 +53,14 @@ local function UpdateHoverMotion(inst, dt)
     end
 
     local vy = (target_height - y) * 15
-    local vx, _, vz = inst.Physics:GetMotorVel()
+    local follow_speed = inst._kei_rotor_follow_owner ~= nil and inst:UpdateFollowHeading(x, z) or nil
+    local vx, old_vy, vz = inst.Physics:GetMotorVel()
+    if follow_speed ~= nil then
+        if vx == follow_speed and vz == 0 and old_vy == vy then
+            return
+        end
+        vx, vz = follow_speed, 0
+    end
     inst.Physics:SetMotorVel(vx, vy, vz)
 end
 
@@ -98,12 +105,10 @@ local function UpdateGround(inst)
     ForceVisible(inst)
 end
 
-local function UpdateProjectionStart(inst, dt)
-    UpdateHoverMotion(inst, dt)
-    ForceVisible(inst)
-end
-
-local function UpdateProjectionEnd(inst)
+local function UpdateProjectionEnd(inst, dt)
+    if inst._kei_rotor_follow_owner ~= nil then
+        UpdateHoverMotion(inst, dt)
+    end
     ForceVisible(inst)
 end
 
@@ -199,7 +204,7 @@ local states =
         name = "projection",
         tags = { "busy", "airborne", "projection" },
 
-        onupdate = UpdateProjectionStart,
+        onupdate = UpdateHover,
 
         onenter = function(inst)
             ForceVisible(inst)
