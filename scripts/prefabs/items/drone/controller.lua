@@ -563,6 +563,7 @@ local function ToggleDronePilot(inst, doer)
         StopDroneFollow(inst, doer)
     end
 
+    drone:SetSurveyTarget(nil)
     drone._kei_drone_pilot = doer
     doer._kei_rotor_pilot_drone = drone
     if inst._kei_pilot_active_net ~= nil then

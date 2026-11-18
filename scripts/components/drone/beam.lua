@@ -66,11 +66,10 @@ local function IsInRange(origin, target, radius)
         return false
     end
 
-    local x, y, z = origin.Transform:GetWorldPosition()
-    local tx, ty, tz = target.Transform:GetWorldPosition()
     local target_radius = target.GetPhysicsRadius ~= nil and target:GetPhysicsRadius(0) or 0
     local distance = radius + math.max(0, target_radius)
-    return math2d.DistSq(x, z, tx, tz) <= distance * distance
+    local distance_sq = origin:GetDistanceSqToInst(target)
+    return distance_sq <= distance * distance, distance_sq
 end
 
 local function RemovePlayerModifiers(source, target)
@@ -411,8 +410,28 @@ local function GiveLifeProtocolCD(owner, protocol)
     return false
 end
 
+local function ChooseSurveyTarget(candidates, current, skills, taskbook)
+    local best
+    for _, candidate in ipairs(candidates) do
+        local target = candidate.target
+        -- Another instance of the same species or protocol may have finished this tick.
+        if (candidate.protocol and skills:CanSurvey(candidate.protocol))
+            or (candidate.creature and not taskbook:IsCreatureScanned(target.prefab)) then
+            if target == current then
+                return current
+            end
+            if best == nil or candidate.distance_sq < best.distance_sq
+                or (candidate.distance_sq == best.distance_sq and target.GUID < best.target.GUID) then
+                best = candidate
+            end
+        end
+    end
+    return best ~= nil and best.target or nil
+end
+
 function KeiRotorBeam:_UpdateSurvey(dt)
     local radius = TUNING.KEI_ROTOR_BEAM_RADIUS or 8
+    local drone = self.drone
     local skills = self.owner ~= nil
         and self.owner.components ~= nil
         and self.owner.components["drone/skills"]
@@ -427,17 +446,37 @@ function KeiRotorBeam:_UpdateSurvey(dt)
     if skills == nil and taskbook == nil then
         self.survey_targets = found
         self.creature_survey_targets = found_creatures
+        drone:SetSurveyTarget(nil)
         return
     end
 
     local survey_duration = TUNING.KEI_ROTOR_SURVEY_DURATION or 3
-    for _, target in ipairs(FindEntitiesInRange(self.drone, radius, nil, SURVEY_CANT_TAGS)) do
-        if IsInRange(self.drone, target, radius) then
+    local track_radius = TUNING.KEI_ROTOR_SURVEY_TRACK_RADIUS or 8
+    local track_radius_sq = track_radius * track_radius
+    local can_track = drone:CanTrackSurveyTarget()
+    local candidates = can_track and {} or nil
+    local search_radius = can_track and math.max(radius, track_radius) or radius
+    for _, target in ipairs(FindEntitiesInRange(drone, search_radius, nil, SURVEY_CANT_TAGS)) do
+        local in_beam, distance_sq = IsInRange(drone, target, radius)
+        local in_track_range = can_track and distance_sq ~= nil and distance_sq <= track_radius_sq
+        if in_beam or in_track_range then
             local announced_protocol = false
             local definition = skills ~= nil and RotorSurveyTargets.Find(target, self.owner) or nil
-            if definition ~= nil
-                and skills:CanSurvey(definition.protocol)
-            then
+            local protocol = definition ~= nil and skills:CanSurvey(definition.protocol) and definition.protocol
+            local creature = taskbook ~= nil and target ~= self.owner and not target:HasTag("player")
+                and type(target.prefab) == "string"
+                and (TaskBook.IsTaskTargetPrefab(target.prefab) or taskbook:IsTargetInTasks(target.prefab))
+                and not taskbook:IsCreatureScanned(target.prefab)
+            if in_track_range and (protocol or creature) then
+                candidates[#candidates + 1] = {
+                    target = target,
+                    distance_sq = distance_sq,
+                    protocol = protocol,
+                    creature = creature,
+                }
+            end
+
+            if in_beam and protocol then
                 local progress = self.survey_targets[target]
                 if progress == nil or progress.id ~= definition.id then
                     progress = {
@@ -467,13 +506,7 @@ function KeiRotorBeam:_UpdateSurvey(dt)
                 end
             end
 
-            if taskbook ~= nil
-                and target ~= self.owner
-                and not target:HasTag("player")
-                and type(target.prefab) == "string"
-                and (TaskBook.IsTaskTargetPrefab(target.prefab) or taskbook:IsTargetInTasks(target.prefab))
-                and not taskbook:IsCreatureScanned(target.prefab)
-            then
+            if in_beam and creature then
                 local progress = self.creature_survey_targets[target]
                 if progress == nil or progress.prefab ~= target.prefab then
                     progress = {
@@ -511,6 +544,8 @@ function KeiRotorBeam:_UpdateSurvey(dt)
             self.creature_survey_targets[target] = nil
         end
     end
+    local target = can_track and ChooseSurveyTarget(candidates, drone._kei_survey_target, skills, taskbook) or nil
+    drone:SetSurveyTarget(target)
 end
 
 local function ClearFriendlyTargets(drone, players, radius)

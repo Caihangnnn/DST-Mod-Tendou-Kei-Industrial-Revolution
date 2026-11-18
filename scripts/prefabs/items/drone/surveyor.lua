@@ -249,7 +249,44 @@ local function OnSkillBeamDirty(inst)
     end
 end
 
+local function SetSurveyTarget(inst, target)
+    if inst._kei_survey_target == target then
+        return
+    end
+    inst._kei_survey_target = target
+    if target == nil and inst._kei_rotor_follow_owner == nil and inst._kei_drone_pilot == nil
+        and not inst.components.mapdeliverable:IsDelivering() then
+        inst:StopRotorMovement()
+    end
+end
+
+local function UpdateSurveyReturn(inst, distance_sq)
+    local return_distance = TUNING.KEI_ROTOR_SURVEY_RETURN_DISTANCE or 10
+    if inst._kei_survey_returning then
+        if distance_sq <= FOLLOW_DISTANCE * FOLLOW_DISTANCE then
+            inst._kei_survey_returning = nil
+        end
+    elseif distance_sq > return_distance * return_distance then
+        inst._kei_survey_returning = true
+        SetSurveyTarget(inst, nil)
+    end
+    return inst._kei_survey_returning
+end
+
+local function CanTrackSurveyTarget(inst)
+    if inst._kei_drone_pilot ~= nil or inst.components.mapdeliverable:IsDelivering() then
+        return false
+    end
+    local owner = inst._kei_rotor_follow_owner
+    return owner == nil or (owner:IsValid() and not owner:HasTag("playerghost")
+        and not UpdateSurveyReturn(inst, inst:GetDistanceSqToInst(owner)))
+end
+
 local function SetSkillBeam(inst, beam_name)
+    if beam_name ~= "survey" then
+        inst._kei_survey_returning = nil
+        SetSurveyTarget(inst, nil)
+    end
     beam_name = beam_name or ""
     inst.skill_beam_name:set(beam_name)
     if not TheNet:IsDedicated() then
@@ -280,6 +317,7 @@ local function CalcDeliveryTime(inst, dest, doer)
 end
 
 local function OnStartDelivery(inst, dest, doer)
+    SetSurveyTarget(inst, nil)
     local _
     inst._x, _, inst._z = inst.Transform:GetWorldPosition()
     if dest.x ~= inst._x or dest.z ~= inst._z then
@@ -471,24 +509,7 @@ local function RecallForOwner(inst, owner)
     return true
 end
 
-local function UpdateFollowHeading(inst, x, z)
-    local owner = inst._kei_rotor_follow_owner
-    if inst.components.follower:GetLeader() ~= owner or not owner:IsValid() or owner:HasTag("playerghost") then
-        local controller = inst._kei_drone_controller
-        if controller ~= nil and controller:IsValid() and controller.StopDroneFollow ~= nil then
-            controller:StopDroneFollow(owner)
-        else
-            inst:StopFollowing()
-        end
-        return
-    end
-    if inst._kei_drone_pilot ~= nil or inst.components.mapdeliverable:IsDelivering() then
-        return
-    end
-
-    local ox, _, oz = owner.Transform:GetWorldPosition()
-    local dx, dz = ox - x, oz - z
-    local distance_sq = dx * dx + dz * dz
+local function Approach(inst, owner, dx, dz, distance_sq)
     if distance_sq <= FOLLOW_DISTANCE * FOLLOW_DISTANCE then
         return 0
     end
@@ -497,6 +518,47 @@ local function UpdateFollowHeading(inst, x, z)
     -- 减速目标略在停靠圈内，保证无人机能越过边界并真正停住。
     local remaining = math.sqrt(distance_sq) - FOLLOW_DISTANCE + FOLLOW_STOP_INSET
     return math.min(RotorUpgrades.GetDroneSpeed(owner), remaining / FOLLOW_BRAKE_TIME)
+end
+
+local function UpdateAutoHeading(inst, x, z)
+    if inst._kei_drone_pilot ~= nil or inst.components.mapdeliverable:IsDelivering() then
+        return
+    end
+
+    local owner = inst._kei_rotor_follow_owner
+    local dx, dz, distance_sq
+    if owner ~= nil then
+        if inst.components.follower:GetLeader() ~= owner or not owner:IsValid() or owner:HasTag("playerghost") then
+            local controller = inst._kei_drone_controller
+            if controller ~= nil and controller:IsValid() and controller.StopDroneFollow ~= nil then
+                controller:StopDroneFollow(owner)
+            else
+                inst:StopFollowing()
+            end
+            return
+        end
+        local ox, _, oz = owner.Transform:GetWorldPosition()
+        dx, dz = ox - x, oz - z
+        distance_sq = dx * dx + dz * dz
+        if inst._kei_rotor_beam_controller ~= nil and inst:GetSkillBeam() == "survey" then
+            UpdateSurveyReturn(inst, distance_sq)
+        end
+    end
+
+    local target = inst._kei_survey_target
+    if target ~= nil then
+        if target:IsValid() and not target:IsInLimbo() then
+            local tx, _, tz = target.Transform:GetWorldPosition()
+            local target_dx, target_dz = tx - x, tz - z
+            local target_sq = target_dx * target_dx + target_dz * target_dz
+            local radius = TUNING.KEI_ROTOR_SURVEY_TRACK_RADIUS or 8
+            if target_sq <= radius * radius then
+                return Approach(inst, owner or inst._kei_drone_owner, target_dx, target_dz, target_sq)
+            end
+        end
+        SetSurveyTarget(inst, nil)
+    end
+    return owner ~= nil and Approach(inst, owner, dx, dz, distance_sq) or 0
 end
 
 local function StartFollowing(inst, owner)
@@ -516,6 +578,7 @@ local function StopFollowing(inst)
     end
 
     inst._kei_rotor_follow_owner = nil
+    inst._kei_survey_returning = nil
     inst.components.follower:SetLeader(nil)
     if inst._kei_drone_pilot == nil and not inst.components.mapdeliverable:IsDelivering() then
         inst:StopRotorMovement()
@@ -681,8 +744,10 @@ local function fn()
     inst.OnDroneScoutSkinChanged = OnSurveyorSkinChanged
     inst.SetSkillBeam = SetSkillBeam
     inst.GetSkillBeam = GetSkillBeam
+    inst.CanTrackSurveyTarget = CanTrackSurveyTarget
+    inst.SetSurveyTarget = SetSurveyTarget
     inst.RecallForOwner = RecallForOwner
-    inst.UpdateFollowHeading = UpdateFollowHeading
+    inst.UpdateAutoHeading = UpdateAutoHeading
     inst.StartFollowing = StartFollowing
     inst.StopFollowing = StopFollowing
     inst.StopRotorMovement = StopRotorMovement
