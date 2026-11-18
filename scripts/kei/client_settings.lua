@@ -8,6 +8,7 @@ local DEFAULTS = {
     bindings = {
         flame = KEY_Z,
         rotor = KEY_R,
+        rotor_pilot = KEY_G,
         task_book = KEY_X,
     },
     right_click_priority = { "guard", "leap", "dash" },
@@ -58,6 +59,7 @@ local function CopyDefaults()
         bindings = {
             flame = DEFAULTS.bindings.flame,
             rotor = DEFAULTS.bindings.rotor,
+            rotor_pilot = DEFAULTS.bindings.rotor_pilot,
             task_book = DEFAULTS.bindings.task_book,
         },
         right_click_priority = { "guard", "leap", "dash" },
@@ -138,18 +140,22 @@ function ClientSettings:Save()
     end
 end
 
+local function AssignBinding(bindings, action, key)
+    for other, other_key in pairs(bindings) do
+        if other ~= action and other_key == key then
+            bindings[other] = bindings[action]
+            break
+        end
+    end
+    bindings[action] = key
+end
+
 function ClientSettings:SetBinding(action, key)
     if DEFAULTS.bindings[action] == nil or not IsValidKey(key) then
         return false
     end
 
-    local old_key = self:GetBinding(action)
-    for other, other_key in pairs(self.data.bindings) do
-        if other ~= action and other_key == key then
-            self.data.bindings[other] = old_key
-        end
-    end
-    self.data.bindings[action] = key
+    AssignBinding(self.data.bindings, action, key)
     self:Save()
     self:NotifyChanged()
     return true
@@ -265,8 +271,21 @@ function ClientSettings:Unsubscribe(id)
     self.listeners[id] = nil
 end
 
+local held_keys = {}
+
 local function HandleKey(key, is_down)
-    if ClientSettings.capture_action ~= nil and is_down then
+    if not is_down then
+        local handler = held_keys[key]
+        held_keys[key] = nil
+        if handler and handler.up ~= nil then handler.up() end
+        return
+    elseif held_keys[key] ~= nil then
+        return
+    end
+
+    -- 松开时只通知收到本次按下的动作，即使期间改了键。
+    held_keys[key] = false
+    if ClientSettings.capture_action ~= nil then
         local action = ClientSettings.capture_action
         local callback = ClientSettings.capture_callback
         ClientSettings.capture_action = nil
@@ -280,10 +299,9 @@ local function HandleKey(key, is_down)
 
     for action, handler in pairs(ClientSettings.handlers) do
         if ClientSettings:GetBinding(action) == key then
-            local fn = is_down and handler.down or handler.up
-            if fn ~= nil then
-                fn()
-            end
+            held_keys[key] = handler
+            if handler.down ~= nil then handler.down() end
+            return
         end
     end
 end
@@ -303,8 +321,8 @@ local function Load()
 
         local data = CopyDefaults()
         for action in pairs(data.bindings) do
-            if saved.bindings ~= nil and IsValidKey(saved.bindings[action]) then
-                data.bindings[action] = saved.bindings[action]
+            if type(saved.bindings) == "table" and IsValidKey(saved.bindings[action]) then
+                AssignBinding(data.bindings, action, saved.bindings[action])
             end
         end
         local seen = {}
