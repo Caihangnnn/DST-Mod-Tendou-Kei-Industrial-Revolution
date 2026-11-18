@@ -2,7 +2,6 @@
 
 local CONTROLLER_TAG = "kei_rotor_survey_controller"
 local RotorSurveyRegistry = require("kei/drone/registry")
-local RotorUpgrades = require("kei/drone/upgrades")
 local PILOT_ACTION = "kei_rotor_drone_pilot_action"
 local PILOT_LOOP = "kei_rotor_drone_pilot"
 local PILOT_STOP = "kei_rotor_drone_pilot_stop"
@@ -20,6 +19,8 @@ local function IsController(item)
 end
 
 local function GetPilotController(inst)
+    local controller = inst._kei_rotor_pilot_controller
+    if controller ~= nil and controller:IsValid() then return controller end
     return RotorSurveyRegistry.FindControllerInOwner(inst, inst.userid)
 end
 
@@ -108,14 +109,12 @@ local function StartPilotCamera(inst, drone)
             and inst.userid ~= nil
             and drone ~= nil
             and drone:IsValid()
-            and drone.Network ~= nil
             and not inst._kei_rotor_camera_rpc_active
         then
             inst._kei_rotor_camera_rpc_active = true
             SendModRPCToClient(
                 GetClientModRPC(ROTOR_RPC_NAMESPACE, ROTOR_CAMERA_START_RPC),
-                inst.userid,
-                drone.Network:GetNetworkID()
+                inst.userid
             )
         end
         return
@@ -198,10 +197,6 @@ local function CancelRotorCameraTasks(player)
     if player == nil then
         return
     end
-    if player._kei_rotor_camera_start_task ~= nil then
-        player._kei_rotor_camera_start_task:Cancel()
-        player._kei_rotor_camera_start_task = nil
-    end
     if player._kei_rotor_camera_resolve_task ~= nil then
         player._kei_rotor_camera_resolve_task:Cancel()
         player._kei_rotor_camera_resolve_task = nil
@@ -219,6 +214,10 @@ local function RestoreRotorCameraClient()
     local player = ThePlayer
     CancelRotorCameraTasks(player)
     if player ~= nil then
+        local drone = player._kei_rotor_camera_drone
+        if drone ~= nil then
+            drone:RemoveEventCallback("onremove", RestoreRotorCameraClient)
+        end
         player._kei_rotor_camera_drone = nil
     end
 
@@ -227,28 +226,6 @@ local function RestoreRotorCameraClient()
     end
 
     TheCamera:SetTarget(TheFocalPoint or player)
-end
-
-local function FindRotorDroneByNetworkID(networkid)
-    if ThePlayer == nil or networkid == nil then
-        return nil
-    end
-
-    local x, y, z = ThePlayer.Transform:GetWorldPosition()
-    -- 调查仪的飞行范围可配置到远大于默认实体搜索半径，搜索范围必须覆盖
-    -- 无人机的最大飞行半径，否则无人机仍存在时客户端也会误判为已丢失。
-    local radius = RotorUpgrades.GetControlRange(ThePlayer) + 32
-    local ents = TheSim:FindEntities(x, y, z, radius)
-    for _, ent in ipairs(ents) do
-        if ent ~= nil
-            and ent:IsValid()
-            and ent:HasTag("kei_rotor_surveyor")
-            and ent.Network ~= nil
-            and ent.Network:GetNetworkID() == networkid
-        then
-            return ent
-        end
-    end
 end
 
 local function GetRotorInputDirection()
@@ -374,50 +351,49 @@ local function StartRotorInputControl(player, drone)
     end)
 end
 
-local function StartRotorCameraClient(networkid)
+local function StartRotorCameraClient()
     local player = ThePlayer
-    if player == nil or TheCamera == nil or networkid == nil then
+    if player == nil or TheCamera == nil then
         return
     end
 
     CancelRotorCameraTasks(player)
-    player._kei_rotor_camera_generation = (player._kei_rotor_camera_generation or 0) + 1
-    local generation = player._kei_rotor_camera_generation
-    local attempts = 0
-
     local function ResolveDrone()
-        if not IsLocalPlayer(player) or generation ~= player._kei_rotor_camera_generation then
+        if not IsLocalPlayer(player) then
             CancelRotorCameraTasks(player)
-            return
-        end
-
-        local drone = FindRotorDroneByNetworkID(networkid)
-        if drone ~= nil then
-            player._kei_rotor_camera_drone = drone
-            ApplyPilotCameraTarget(drone)
-            StartRotorInputControl(player, drone)
-            if player._kei_rotor_camera_resolve_task ~= nil then
-                player._kei_rotor_camera_resolve_task:Cancel()
-                player._kei_rotor_camera_resolve_task = nil
-            end
-            drone:ListenForEvent("onremove", RestoreRotorCameraClient)
             return true
         end
 
-        attempts = attempts + 1
-        if attempts >= 90 then
-            CancelRotorCameraTasks(player)
+        -- 首次部署时，驾驶确认可能先于控制器和无人机的网络同步。
+        local controller = GetPilotController(player)
+        local drone = controller ~= nil and controller._kei_pilot_active_net:value()
+            and controller._kei_linked_drone_net:value() or nil
+        if drone == nil or not drone:IsValid() then return false end
+
+        if player._kei_rotor_camera_resolve_task ~= nil then
+            player._kei_rotor_camera_resolve_task:Cancel()
+            player._kei_rotor_camera_resolve_task = nil
         end
-        return false
+        if not TheWorld.ismastersim and player.sg ~= nil and not player._kei_rotor_was_piloting
+            and (player.sg.currentstate.name == PILOT_ACTION or player.sg:HasStateTag("idle")) then
+            player._kei_rotor_pilot_controller = controller
+            player.sg:GoToState(PILOT_LOOP, drone)
+        end
+
+        local previous = player._kei_rotor_camera_drone
+        if previous ~= nil then
+            previous:RemoveEventCallback("onremove", RestoreRotorCameraClient)
+        end
+        player._kei_rotor_camera_drone = drone
+        ApplyPilotCameraTarget(drone)
+        StartRotorInputControl(player, drone)
+        drone:ListenForEvent("onremove", RestoreRotorCameraClient)
+        return true
     end
 
-    player._kei_rotor_camera_start_task = player:DoTaskInTime(0.5, function()
-        player._kei_rotor_camera_start_task = nil
-        local resolved = ResolveDrone()
-        if not resolved and player._kei_rotor_camera_resolve_task == nil then
-            player._kei_rotor_camera_resolve_task = player:DoPeriodicTask(FRAMES, ResolveDrone)
-        end
-    end)
+    if not ResolveDrone() then
+        player._kei_rotor_camera_resolve_task = player:DoPeriodicTask(.1, ResolveDrone)
+    end
 end
 
 AddClientModRPCHandler(ROTOR_RPC_NAMESPACE, ROTOR_CAMERA_START_RPC, StartRotorCameraClient)
@@ -474,6 +450,7 @@ local function ClearPilotOwner(inst)
     end
 
     inst._kei_rotor_pilot_drone = nil
+    inst._kei_rotor_pilot_controller = nil
     inst._kei_rotor_was_piloting = nil
     if TheWorld.ismastersim then
         local controller = inst.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
@@ -531,6 +508,8 @@ local function MakePilotActionStates(is_client)
                 return
             end
 
+            -- 物品从口袋移至手部时，两处槽位可能尚未同时同步。
+            inst._kei_rotor_pilot_controller = controller
             if inst.replica.inventory:GetEquippedItem(EQUIPSLOTS.HANDS) == controller then
                 inst.AnimState:PlayAnimation(REMOTE_USE_PRE)
             end
@@ -551,8 +530,9 @@ local function MakePilotActionStates(is_client)
                 and controller._kei_pilot_active_net:value()
 
             if active then
-                if inst.sg:HasStateTag("busy") and is_client then
-                    inst.sg:GoToState(PILOT_LOOP)
+                local drone = controller._kei_linked_drone_net:value()
+                if is_client and drone ~= nil and drone:IsValid() then
+                    inst.sg:GoToState(PILOT_LOOP, drone)
                 end
             elseif is_client and inst.bufferedaction == nil then
                 if inst._kei_rotor_was_piloting then

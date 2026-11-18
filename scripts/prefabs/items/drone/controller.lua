@@ -88,7 +88,7 @@ end
 
 local function SetBoundDrone(inst, drone, owner)
     local previous_drone = inst.linked_drone
-    if previous_drone ~= nil and previous_drone ~= drone then
+    if previous_drone ~= nil and previous_drone ~= drone and previous_drone:IsValid() then
         if inst.components ~= nil and inst.components["drone/beam"] ~= nil then
             inst.components["drone/beam"]:Stop()
         end
@@ -107,7 +107,7 @@ local function SetBoundDrone(inst, drone, owner)
         end
     end
 
-        inst.linked_drone = drone
+    inst.linked_drone = drone
     if inst._kei_linked_drone_net ~= nil then
         inst._kei_linked_drone_net:set(drone)
     end
@@ -427,56 +427,47 @@ local function OnUnequip(inst, owner)
     inst.components.inventoryitem:ChangeImageName("kei_drone_zap_remote_close")
 end
 
+local function PrepareDroneForFlight(inst, doer, drone, resume_state)
+    if drone == nil then
+        drone = SpawnPrefab("kei_rotor_surveyor")
+        if drone == nil then return nil end
+        local x, _, z = doer.Transform:GetWorldPosition()
+        drone.Physics:Teleport(x, 0.01, z)
+        SetBoundDrone(inst, drone, doer)
+    end
+
+    if drone:IsGroundStandby() or IsDroneInState(drone, "dormant") or IsDroneInState(drone, "land_pst") then
+        drone.sg:GoToState("takeoff")
+    elseif IsDroneInState(drone, "landing") then
+        drone.sg:GoToState(resume_state)
+    end
+    return drone
+end
+
 local function ToggleBoundDrone(inst, doer)
     if not TheWorld.ismastersim or inst == nil or doer == nil then
         return false
     end
 
     local drone = FindBoundDrone(inst, doer)
-    if drone ~= nil then
-        local state = drone.sg ~= nil and drone.sg.currentstate or nil
-        local state_name = state ~= nil and state.name or nil
-        if state_name == "dormant" then
-            drone.sg:GoToState("takeoff")
-            return true
-        elseif state_name == "flight"
-            or state_name == "projection"
-            or state_name == "projection_loop"
-            or state_name == "projection_pst"
-        then
-            if inst.components ~= nil and inst.components["drone/beam"] ~= nil then
-                inst.components["drone/beam"]:Stop()
-            end
-            if drone.components ~= nil and drone.components.mapdeliverable ~= nil then
-                drone.components.mapdeliverable:Stop()
-            end
-            if drone._kei_drone_pilot == doer then
-                StopPilotForOwner(inst, doer)
-            end
-            StopDroneFollow(inst, doer)
-            drone.sg:GoToState("landing")
-            return true
-        end
+    if drone == nil or IsDroneInState(drone, "dormant") then
+        return PrepareDroneForFlight(inst, doer, drone, "flight") ~= nil
+    elseif not IsDroneAirborne(drone) then
         return false
     end
 
-    local x, _, z = doer.Transform:GetWorldPosition()
-    drone = SpawnPrefab("kei_rotor_surveyor")
-    if drone == nil then
-        return false
+    if inst.components["drone/beam"] ~= nil then
+        inst.components["drone/beam"]:Stop()
     end
-
-    drone.Physics:Teleport(x, 0.01, z)
-    SetBoundDrone(inst, drone, doer)
-    drone.sg:GoToState("takeoff")
+    if drone.components.mapdeliverable ~= nil then
+        drone.components.mapdeliverable:Stop()
+    end
+    if drone._kei_drone_pilot == doer then
+        StopPilotForOwner(inst, doer)
+    end
+    StopDroneFollow(inst, doer)
+    drone.sg:GoToState("landing")
     return true
-end
-
-local function EnsureBoundDrone(inst, doer)
-    -- Non takeoff/landing skills may only operate on the already deployed
-    -- drone. In particular, dormant drones must not be respawned or woken by
-    -- follow, pilot, or beam actions.
-    return FindBoundDrone(inst, doer)
 end
 
 StopDroneFollow = function(inst, owner)
@@ -517,7 +508,7 @@ local function ToggleDroneFollow(inst, doer)
         return false
     end
 
-    local drone = EnsureBoundDrone(inst, doer)
+    local drone = FindBoundDrone(inst, doer)
     if drone == nil or not IsDroneAirborne(drone) then
         return false
     end
@@ -543,7 +534,7 @@ local function ToggleDroneFollow(inst, doer)
 end
 
 local function ToggleDronePilot(inst, doer)
-    if not TheWorld.ismastersim or inst == nil or doer == nil then
+    if not TheWorld.ismastersim or inst == nil or doer == nil or doer.sg == nil then
         return false
     end
     if not RequireRotorSkill(doer, "pilot") then
@@ -551,22 +542,23 @@ local function ToggleDronePilot(inst, doer)
     end
 
     local drone = FindBoundDrone(inst, doer)
-    if drone == nil or not IsDroneAirborne(drone) then
-        return false
-    end
-
-    if drone._kei_drone_pilot == doer or doer._kei_rotor_pilot_drone == drone then
+    if drone ~= nil and (drone._kei_drone_pilot == doer or doer._kei_rotor_pilot_drone == drone) then
         StopPilotForOwner(inst, doer)
         return true
     end
 
-    local previous_pilot = drone._kei_drone_pilot
+    local previous_pilot = drone ~= nil and drone._kei_drone_pilot or nil
     if (previous_pilot ~= nil and previous_pilot:IsValid())
         or inst.components["drone/power"]:GetPower() <= 0
         or not PilotEquipment.Equip(inst, doer) then
         return false
     end
 
+    drone = PrepareDroneForFlight(inst, doer, drone, "flight")
+    if drone == nil then
+        PilotEquipment.Return(inst, doer)
+        return false
+    end
     if drone._kei_rotor_follow_owner == doer then
         StopDroneFollow(inst, doer)
     end
@@ -576,9 +568,7 @@ local function ToggleDronePilot(inst, doer)
     if inst._kei_pilot_active_net ~= nil then
         inst._kei_pilot_active_net:set(true)
     end
-    if doer.sg ~= nil then
-        doer.sg:GoToState("kei_rotor_drone_pilot", drone)
-    end
+    doer.sg:GoToState("kei_rotor_drone_pilot", drone)
     return true
 end
 
@@ -586,34 +576,6 @@ local function CastControllerSpell(inst)
     if ThePlayer ~= nil and ThePlayer.replica.inventory ~= nil then
         ThePlayer.replica.inventory:CastSpellBookFromInv(inst)
     end
-end
-
-local function EnsureDroneForBeam(inst, doer)
-    local drone = FindBoundDrone(inst, doer)
-    if drone == nil then
-        local x, _, z = doer.Transform:GetWorldPosition()
-        drone = SpawnPrefab("kei_rotor_surveyor")
-        if drone == nil then
-            return nil
-        end
-        drone.Physics:Teleport(x, 0.01, z)
-        SetBoundDrone(inst, drone, doer)
-        drone.sg:GoToState("takeoff")
-        return drone
-    end
-
-    if drone.sg ~= nil then
-        local state_name = drone.sg.currentstate ~= nil and drone.sg.currentstate.name or nil
-        if state_name == "dormant" or (drone.IsGroundStandby ~= nil and drone:IsGroundStandby()) then
-            drone.sg:GoToState("takeoff")
-        elseif state_name == "land_pst" then
-            drone.sg:GoToState("takeoff")
-        elseif state_name == "landing" then
-            drone.sg:GoToState("projection")
-        end
-    end
-
-    return drone
 end
 
 local function ActivateRotorBeam(inst, doer, beam_name)
@@ -624,7 +586,7 @@ local function ActivateRotorBeam(inst, doer, beam_name)
         return false
     end
 
-    local drone = EnsureDroneForBeam(inst, doer)
+    local drone = PrepareDroneForFlight(inst, doer, FindBoundDrone(inst, doer), "projection")
     if drone == nil or drone.SetSkillBeam == nil then
         return false
     end
