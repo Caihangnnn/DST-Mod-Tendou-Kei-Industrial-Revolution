@@ -163,3 +163,44 @@ ACTIONS.MAPSCOUT_MAP.fn = function(act)
 
     return false
 end
+
+if not TheNet:IsDedicated() then
+    local atlas = "images/map_icons/kei_drone.xml"
+    local image = "kei_drone.png"
+    local red, green, blue = 64 / 255, 165 / 255, 1
+
+    local function SetSurveyorMarker(marker)
+        local width, height = marker:GetSize()
+        local size = math.min(width, height)
+        marker:SetTexture(atlas, image)
+        marker:SetSize(size, size)
+    end
+
+    AddClassPostConstruct("screens/mapscreen", function(screen)
+        local process = screen.ProcessLMBDecorations
+        local was_kei_scout = false
+        screen.ProcessLMBDecorations = function(self, lmb, fresh)
+            local kei_scout = (lmb.action == ACTIONS.MAPSCOUT_MAP or lmb.action == ACTIONS.MAPSCOUT_MAP_TOOFAR)
+                and lmb.target ~= nil and (lmb.target.prefab == "kei_rotor_surveyor_globalicon"
+                    or lmb.target.prefab == "kei_rotor_surveyor")
+            -- 原版只在动作改变时重建控件，同一个探索动作也可能换到另一架无人机。
+            if not fresh and kei_scout ~= was_kei_scout then
+                self:RemoveLMBDecorations()
+                fresh = true
+            end
+            was_kei_scout = kei_scout
+            process(self, lmb, fresh)
+            if kei_scout then
+                local endpoint, line, cursor, overflow = unpack(self.decorationdata.lmbents)
+                if fresh then
+                    SetSurveyorMarker(endpoint)
+                    SetSurveyorMarker(cursor)
+                    line:SetTint(red * .9, green * .9, blue * .9, .5)
+                    overflow:SetTint(red * .7, green * .7, blue * .7, .5)
+                end
+                -- 原版每次绘制都会按是否超出航程更新中心线的透明度。
+                line.centerbar:SetTint(red, green, blue, line.centerbar.tint[4])
+            end
+        end
+    end)
+end

@@ -722,8 +722,7 @@ local function fn()
     inst.components.mapdeliverable:SetOnStopDeliveryFn(OnStopDelivery)
 
     inst:AddComponent("globaltrackingicon")
-    -- 使用自定义图标登记名；图标贴图仍由 icondata 复用 WX-78 资源。
-    -- 无人机只有被控制器召唤后才有所有者，此处不创建无主图标。
+    -- 控制器绑定所有者后才开始追踪，下方的 icondata 对应图集里的 kei_drone.png。
 
     inst:AddComponent("maprevealer")
     inst.components.maprevealer:SetPrivateOwner(inst)

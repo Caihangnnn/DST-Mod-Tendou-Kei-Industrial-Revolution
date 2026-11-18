@@ -1,1 +1,7 @@
-<Atlas><Texture filename="kei_drone.tex" /><Elements><Element name="kei_drone_128.tex" u1="0.00390625" u2="0.99609375" v1="0.00390625" v2="0.99609375" /></Elements></Atlas>
+<Atlas>
+    <Texture filename="kei_drone.tex" />
+    <Elements>
+        <Element name="kei_drone.png" u1="0.00390625" u2="0.99609375" v1="0.00390625" v2="0.99609375" />
+        <Element name="kei_drone_128.tex" u1="0.00390625" u2="0.99609375" v1="0.00390625" v2="0.99609375" />
+    </Elements>
+</Atlas>
