@@ -88,108 +88,18 @@ local function IsLocalPlayer(inst)
         or (inst.userid ~= nil and ThePlayer.userid ~= nil and inst.userid == ThePlayer.userid)
 end
 
-local function ApplyPilotCameraTarget(drone, camera)
-    camera = camera or TheCamera
-    if drone == nil or not drone:IsValid() or camera == nil then
-        return false
-    end
-
-    -- 参考 ob 的相机实现直接替换 target。SetTarget 只在目标发生变化时调用，
-    -- 这样不会反复重置镜头的平滑位置，同时手动同步 targetpos 以立即锁定无人机。
-    if camera.target ~= drone then
-        camera:SetTarget(drone)
-    end
-
-    return true
-end
-
 local function StartPilotCamera(inst, drone)
-    if TheWorld.ismastersim then
-        if inst ~= nil
-            and inst.userid ~= nil
-            and drone ~= nil
-            and drone:IsValid()
-            and not inst._kei_rotor_camera_rpc_active
-        then
-            inst._kei_rotor_camera_rpc_active = true
-            SendModRPCToClient(
-                GetClientModRPC(ROTOR_RPC_NAMESPACE, ROTOR_CAMERA_START_RPC),
-                inst.userid
-            )
-        end
-        return
-    end
-
-    if false then
-        if not IsLocalPlayer(inst) or drone == nil or not drone:IsValid() then
-        return
-        end
-
-    if TheNet ~= nil and TheNet:IsDedicated() then
-        return
-    end
-
-    inst._kei_rotor_camera_drone = drone
-    if inst._kei_rotor_camera_task ~= nil then
-        inst._kei_rotor_camera_task:Cancel()
-        inst._kei_rotor_camera_task = nil
-    end
-
-    ApplyPilotCameraTarget(drone)
-
-    -- 驾驶状态的客户端状态图可能被同步、地图界面或其他相机逻辑刷新。
-    -- 持续维护目标，保证镜头真正跟随无人机，而不是只改变一次高度后仍跟随 Kei。
-    inst._kei_rotor_camera_task = inst:DoPeriodicTask(PILOT_CAMERA_REFRESH, function(owner)
-        local target = owner._kei_rotor_camera_drone
-        if target == nil or not target:IsValid() or not IsLocalPlayer(owner) then
-            if owner._kei_rotor_camera_task ~= nil then
-                owner._kei_rotor_camera_task:Cancel()
-                owner._kei_rotor_camera_task = nil
-            end
-            return
-        end
-        ApplyPilotCameraTarget(target)
-        end)
+    if TheWorld.ismastersim and inst ~= nil and inst.userid ~= nil
+        and drone ~= nil and drone:IsValid() and not inst._kei_rotor_camera_rpc_active then
+        inst._kei_rotor_camera_rpc_active = true
+        SendModRPCToClient(GetClientModRPC(ROTOR_RPC_NAMESPACE, ROTOR_CAMERA_START_RPC), inst.userid)
     end
 end
 
 local function StopPilotCamera(inst)
-    if TheWorld.ismastersim then
-        if inst ~= nil and inst.userid ~= nil and inst._kei_rotor_camera_rpc_active then
-            SendModRPCToClient(
-                GetClientModRPC(ROTOR_RPC_NAMESPACE, ROTOR_CAMERA_STOP_RPC),
-                inst.userid
-            )
-            inst._kei_rotor_camera_rpc_active = nil
-        end
-        return
-    end
-
-    if false then
-        if inst ~= nil and inst._kei_rotor_camera_task ~= nil then
-        inst._kei_rotor_camera_task:Cancel()
-        inst._kei_rotor_camera_task = nil
-        end
-    if inst ~= nil then
-        inst._kei_rotor_camera_drone = nil
-    end
-
-    if not IsLocalPlayer(inst) or (TheNet ~= nil and TheNet:IsDedicated()) or TheCamera == nil then
-        return
-    end
-
-    local player = ThePlayer or inst
-    TheCamera:SetTarget(player)
-    TheCamera.targetoffset.x = 0
-    TheCamera.targetoffset.y = 1.5
-    TheCamera.targetoffset.z = 0
-    local x, y, z = player.Transform:GetWorldPosition()
-    if x ~= nil and y ~= nil and z ~= nil then
-        TheCamera.targetpos.x = x + TheCamera.targetoffset.x
-        TheCamera.targetpos.y = y + TheCamera.targetoffset.y
-        TheCamera.targetpos.z = z + TheCamera.targetoffset.z
-    end
-        RestorePilotCameraView(TheCamera)
+    if TheWorld.ismastersim and inst ~= nil and inst.userid ~= nil and inst._kei_rotor_camera_rpc_active then
+        SendModRPCToClient(GetClientModRPC(ROTOR_RPC_NAMESPACE, ROTOR_CAMERA_STOP_RPC), inst.userid)
+        inst._kei_rotor_camera_rpc_active = nil
     end
 end
 
@@ -210,22 +120,62 @@ local function CancelRotorCameraTasks(player)
     end
 end
 
-local function RestoreRotorCameraClient()
-    local player = ThePlayer
+local pilot_camera_anchor
+
+local function RestoreRotorCameraClient(source)
+    local anchor = pilot_camera_anchor
+    local player = anchor ~= nil and anchor.owner or ThePlayer
+    pilot_camera_anchor = nil
     CancelRotorCameraTasks(player)
     if player ~= nil then
-        local drone = player._kei_rotor_camera_drone
-        if drone ~= nil then
-            drone:RemoveEventCallback("onremove", RestoreRotorCameraClient)
-        end
         player._kei_rotor_camera_drone = nil
     end
 
-    if TheCamera == nil then
-        return
+    if TheCamera ~= nil then
+        TheCamera:SetTarget(TheFocalPoint or ThePlayer)
     end
+    if anchor ~= nil and source ~= anchor then
+        anchor:RemoveEventCallback("onremove", RestoreRotorCameraClient)
+        anchor:Remove()
+    end
+end
 
-    TheCamera:SetTarget(TheFocalPoint or player)
+local function UpdatePilotCameraAnchor(anchor)
+    local x, _, z = anchor.drone.Transform:GetWorldPosition()
+    if x ~= anchor.last_x or z ~= anchor.last_z then
+        anchor.Transform:SetPosition(x, 0, z)
+        anchor.last_x, anchor.last_z = x, z
+    end
+end
+
+local function SetPilotCameraTarget(player, drone)
+    local anchor = pilot_camera_anchor
+    if anchor == nil then
+        anchor = CreateEntity()
+        anchor.entity:AddTransform()
+        anchor.entity:SetCanSleep(false)
+        anchor:AddTag("CLASSIFIED")
+        anchor:AddTag("FX")
+        anchor.persists = false
+        anchor.owner = player
+        anchor:ListenForEvent("onremove", RestoreRotorCameraClient)
+        anchor:ListenForEvent("onremove", RestoreRotorCameraClient, player)
+        -- Wall updates run before FollowCamera reads its target each render frame.
+        anchor:AddComponent("updatelooper")
+        anchor.components.updatelooper:AddOnWallUpdateFn(UpdatePilotCameraAnchor)
+        pilot_camera_anchor = anchor
+    end
+    if anchor.drone ~= drone then
+        if anchor.drone ~= nil then
+            anchor:RemoveEventCallback("onremove", RestoreRotorCameraClient, anchor.drone)
+        end
+        anchor.drone = drone
+        anchor:ListenForEvent("onremove", RestoreRotorCameraClient, drone)
+    end
+    UpdatePilotCameraAnchor(anchor)
+    if TheCamera.target ~= anchor then
+        TheCamera:SetTarget(anchor)
+    end
 end
 
 local function GetRotorInputDirection()
@@ -357,6 +307,9 @@ local function StartRotorCameraClient()
         return
     end
 
+    if pilot_camera_anchor ~= nil and pilot_camera_anchor.owner ~= player then
+        RestoreRotorCameraClient()
+    end
     CancelRotorCameraTasks(player)
     local function ResolveDrone()
         if not IsLocalPlayer(player) then
@@ -380,14 +333,9 @@ local function StartRotorCameraClient()
             player.sg:GoToState(PILOT_LOOP, drone)
         end
 
-        local previous = player._kei_rotor_camera_drone
-        if previous ~= nil then
-            previous:RemoveEventCallback("onremove", RestoreRotorCameraClient)
-        end
         player._kei_rotor_camera_drone = drone
-        ApplyPilotCameraTarget(drone)
+        SetPilotCameraTarget(player, drone)
         StartRotorInputControl(player, drone)
-        drone:ListenForEvent("onremove", RestoreRotorCameraClient)
         return true
     end
 
@@ -646,35 +594,4 @@ end
 
 for _, state in ipairs(MakePilotActionStates(true)) do
     AddStategraphState("wilson_client", state)
-end
-
-local function GetActivePilotDrone()
-    return nil
-end
-
--- 直接接管 FollowCamera.Update，避免驾驶状态同步或其他客户端逻辑把相机目标
--- 恢复为 Kei。驾驶期间使用固定距离与 90 度俯视角，目标始终为绑定无人机。
-if false then
-    local _Update = self.Update
-    self.Update = function(camera, dt, dontupdatepos)
-        local drone = GetActivePilotDrone()
-        if drone ~= nil then
-            SetPilotCameraView(camera)
-            ApplyPilotCameraTarget(drone, camera)
-        elseif camera._kei_rotor_camera_view ~= nil and ThePlayer ~= nil then
-            camera:SetTarget(ThePlayer)
-            camera.targetoffset.x = 0
-            camera.targetoffset.y = 1.5
-            camera.targetoffset.z = 0
-            RestorePilotCameraView(camera)
-        end
-
-        _Update(camera, dt, dontupdatepos)
-
-        -- 某些相机模式会在 Update 内部重新设置 target，Update 结束后再校正一次。
-        if drone ~= nil and drone:IsValid() then
-            SetPilotCameraView(camera)
-            ApplyPilotCameraTarget(drone, camera)
-        end
-    end
 end
