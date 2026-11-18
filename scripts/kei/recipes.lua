@@ -3,7 +3,6 @@ local KEI_PROTOCOL_FILTER = "KEI_PROTOCOL"
 local KEI_POWER_FILTER = "KEI_POWER"
 local CombatProtocolDefs = require("kei/protocols/combat")
 local GrowthRecipes = require("kei/growth_recipes")
-local RotorUpgrades = require("kei/drone/upgrades")
 local ROTOR_ICON = "kei_drone_zap_remote_close.tex"
 local ROTOR_ATLAS = "images/inventoryimages/kei_items.xml"
 
@@ -371,70 +370,10 @@ AddRecipe2(
         atlas = ROTOR_ATLAS,
         image = ROTOR_ICON,
         product = "kei_rotor_survey_controller",
+        nameoverride = "kei_rotor_survey_controller",
     }),
     rotor_filters
 )
-
--- 无人机技能解锁：每项技能独立消耗 1000 点当前经验，制作后永久解锁。
-local rotor_skill_recipes = {
-    { name = "kei_rotor_skill_resurrection", label = "无人机技能  苏生光束" },
-    { name = "kei_rotor_skill_heal", label = "无人机技能  治愈光束" },
-    { name = "kei_rotor_skill_strengthen", label = "无人机技能  强化光束" },
-    { name = "kei_rotor_skill_confinement", label = "无人机技能  禁锢光束" },
-    { name = "kei_rotor_skill_dead", label = "无人机技能  死亡光束" },
-    { name = "kei_rotor_skill_teleport", label = "无人机技能  传送光束" },
-    { name = "kei_rotor_skill_collect", label = "无人机技能  收集光束" },
-    { name = "kei_rotor_skill_fishing", label = "无人机技能  捕捞光束" },
-    { name = "kei_rotor_skill_nature", label = "无人机技能  自然光束" },
-    { name = "kei_rotor_skill_friendly", label = "无人机技能  友善光束" },
-}
-
-for _, data in ipairs(rotor_skill_recipes) do
-    AddRecipe2(
-        data.name,
-        { fixed_experience_ingredient(1000) },
-        TECH.NONE,
-        kei_config({
-            atlas = ROTOR_ATLAS,
-            image = ROTOR_ICON,
-            product = data.name,
-            nounlock = true,
-            canbuild = GrowthRecipes.CanBuildRotorSkill,
-            getlimitedrecipecount = GrowthRecipes.GetRotorSkillRecipeCount,
-        }),
-        rotor_filters
-    )
-end
-
-local rotor_upgrade_recipes = {
-    { name = "kei_rotor_upgrade_signal", label = "Signal Enhancement", experience = 500 },
-    { name = "kei_rotor_upgrade_mobility", label = "Power Enhancement", experience = 300 },
-    { name = "kei_rotor_upgrade_battery", label = "Battery Expansion", experience = 150 },
-    { name = "kei_rotor_upgrade_power_reduction", label = "Power Saving" },
-}
-
-for _, data in ipairs(rotor_upgrade_recipes) do
-    local upgrade = RotorUpgrades.GetUpgradeForRecipe(data.name)
-    AddRecipe2(
-        data.name,
-        { fixed_experience_ingredient(
-            RotorUpgrades.GetExperienceCost(upgrade)
-                or data.experience
-                or TUNING.KEI_ROTOR_UPGRADE_EXPERIENCE_COST
-                or 1000
-        ) },
-        TECH.NONE,
-        kei_config({
-            atlas = ROTOR_ATLAS,
-            image = ROTOR_ICON,
-            product = data.name,
-            nounlock = true,
-            canbuild = GrowthRecipes.CanBuildRotorUpgrade,
-            getlimitedrecipecount = GrowthRecipes.GetRotorUpgradeRecipeCount,
-        }),
-        rotor_filters
-    )
-end
 
 -- 协议预设盒：保存一组协议 CD，并可与当前已解锁协议槽一键交换。
 AddRecipe2(

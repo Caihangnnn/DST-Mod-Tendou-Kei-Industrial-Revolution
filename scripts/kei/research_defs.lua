@@ -116,11 +116,13 @@ local TECH_LEVELS = {
                 {
                     id = "kei_rotor_skill_friendly_1", prefab = "kei_rotor_skill_friendly",
                     name = "隐匿光束 I", rank = "I",
+                    description = "抑制敌人主动攻击，并定时清除光束范围内玩家的仇恨。",
                     anim = "icon_friendly", requirements = { "kei_research_center2" },
                 },
                 {
                     id = "kei_rotor_skill_nature_1", prefab = "kei_rotor_skill_nature",
                     name = "自然光束 I", rank = "I",
+                    description = "为范围内的农田补水并补满三种养分。",
                     anim = "icon_nature", requirements = { "kei_research_center2" },
                 },
             },
@@ -185,14 +187,14 @@ local TECH_LEVELS = {
                 {
                     id = "kei_rotor_skill_friendly_2", prefab = "kei_rotor_skill_friendly",
                     name = "隐匿光束 II", rank = "II", anim = "icon_friendly",
-                    description = "隐匿光束的进阶研究。",
+                    description = "光束内待机的玩家无法被选中或锁定，移动、攻击或交互时立即现形。",
                     requirements = { "kei_research_space", "kei_rotor_skill_friendly_1" },
                     split_top_inputs = true,
                 },
                 {
                     id = "kei_rotor_skill_nature_2", prefab = "kei_rotor_skill_nature",
                     name = "自然光束 II", rank = "II", anim = "icon_nature",
-                    description = "自然光束的进阶研究。",
+                    description = "作用半径增加 50%，并缩短范围内农作物当前阶段的剩余生长时间。",
                     requirements = { "kei_research_space", "kei_rotor_skill_nature_1" },
                     split_top_inputs = true,
                 },
@@ -234,7 +236,7 @@ local TECH_LEVELS = {
     },
 }
 
-local Defs = { LEVELS = TECH_LEVELS, NODES = {}, RECIPES = {}, RADIUS = 8 }
+local Defs = { LEVELS = TECH_LEVELS, NODES = {}, SKILL_NODES = {}, RECIPES = {}, RADIUS = 8 }
 Defs.STATIONS = {
     kei_research_center = { tier = 1, power = 400 },
     kei_research_center2 = { tier = 2, power = 800 },
@@ -285,6 +287,7 @@ local function Register(node, tier)
     node.planned = PLANNED[node.id] == true
     node.bootstrap = Defs.BOOTSTRAP[node.id] == true
     node.skill = SKILLS[node.id]
+    if node.skill ~= nil then Defs.SKILL_NODES[node.skill] = node end
     node.prerequisites = {}
     for _, id in ipairs(node.requirements or {}) do
         if Defs.STATIONS[id] == nil then table.insert(node.prerequisites, id) end
@@ -301,13 +304,8 @@ local function Register(node, tier)
     elseif prefab == "kei_rotor_upgrade_battery" then
         node.upgrade, node.cap = "battery", 10
     end
-    if prefab == "kei_rotor_skill_friendly" and node.rank == "II" then
-        node.description = "隐匿光束清除仇恨的间隔减半。"
-    elseif prefab == "kei_rotor_skill_nature" and node.rank == "II" then
-        node.description = "自然光束的作用半径增加 50%。"
-    end
-    if not node.planned and not node.bootstrap then
-        if node.skill ~= nil or node.upgrade ~= nil or prefab:find("^kei_rotor_skill_") then
+    if not node.planned and not node.bootstrap and not prefab:find("^kei_rotor_") then
+        if node.upgrade ~= nil then
             Defs.RECIPES[prefab] = { research_only = true }
         elseif not prefab:find("^researchlab") then
             local recipe = prefab

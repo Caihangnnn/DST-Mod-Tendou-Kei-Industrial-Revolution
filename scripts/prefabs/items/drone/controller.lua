@@ -1,6 +1,7 @@
 -- 旋翼调查仪控制器：手部装备，右键打开无人机控制轮盘。
 local RotorSurveyRegistry = require("kei/drone/registry")
 local RotorSurveySkills = require("kei/drone/skills")
+local ResearchDefs = require("kei/research_defs")
 
 local DRONE_CONTROL_WHEEL_RADIUS = 100
 local ROTOR_ICON_ATLAS = "images/inventoryimages/kei_items.xml"
@@ -17,7 +18,11 @@ local function RequireRotorSkill(doer, skill)
         and doer.components ~= nil
         and doer.components.talker ~= nil
     then
-        doer.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_ROTOR_SKILL_LOCKED)
+        local node = ResearchDefs.SKILL_NODES[skill]
+        local strings = STRINGS.CHARACTERS.KEI
+        doer.components.talker:Say(node ~= nil
+            and string.format(strings.ANNOUNCE_KEI_ROTOR_SKILL_LOCKED, node.name)
+            or strings.ANNOUNCE_KEI_ROTOR_SKILL_PENDING)
     end
     return false
 end
@@ -841,7 +846,7 @@ DRONE_CONTROL_WHEEL_ITEMS[#DRONE_CONTROL_WHEEL_ITEMS + 1] = MakeRotorBeamSpell("
 DRONE_CONTROL_WHEEL_ITEMS[#DRONE_CONTROL_WHEEL_ITEMS + 1] = MakeRotorBeamSpell("收集光束", "collect", 2)
 DRONE_CONTROL_WHEEL_ITEMS[#DRONE_CONTROL_WHEEL_ITEMS + 1] = MakeRotorBeamSpell("捕捞光束", "fishing", 2)
 DRONE_CONTROL_WHEEL_ITEMS[#DRONE_CONTROL_WHEEL_ITEMS + 1] = MakeRotorBeamSpell("自然光束", "nature", 2)
-DRONE_CONTROL_WHEEL_ITEMS[#DRONE_CONTROL_WHEEL_ITEMS + 1] = MakeRotorBeamSpell("友善光束", "friendly", 2)
+DRONE_CONTROL_WHEEL_ITEMS[#DRONE_CONTROL_WHEEL_ITEMS + 1] = MakeRotorBeamSpell("隐匿光束", "friendly", 2)
 
 local function CanOpenDroneControlWheel(inst, user)
     if inst == nil or user == nil or not user:HasTag("kei") or user:HasTag("playerghost") then

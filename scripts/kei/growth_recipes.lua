@@ -3,8 +3,6 @@
 local ProtocolSlotUnlocks = require("kei/protocol_slot_unlocks")
 local ProtocolContainers = require("kei/protocol_containers")
 local MiniAlice = require("kei/mini_alice")
-local RotorSurveySkills = require("kei/drone/skills")
-local RotorUpgrades = require("kei/drone/upgrades")
 local AnalysisArmorUpgrade = require("kei/analysis_armor_upgrade")
 local CombatProtocolDefs = require("kei/protocols/combat")
 
@@ -34,8 +32,6 @@ local GrowthRecipes = {
     MINI_ALICE_PAGE_RECIPE = "kei_mini_alice_page_unlock",
     ANALYSIS_ARMOR_UPGRADE_RECIPE = AnalysisArmorUpgrade.RECIPE,
     PROTOCOL_CD_RECYCLE_RECIPE = "kei_protocol_cd_recycle",
-    ROTOR_SKILL_EXPERIENCE_COST = 1000,
-    ROTOR_UPGRADE_EXPERIENCE_COST = 1000,
 }
 
 function GrowthRecipes.IsExperienceIngredient(ingredient)
@@ -59,17 +55,7 @@ function GrowthRecipes.GetExperienceCost(recname, experience, builder)
     local cost_per_slot = TUNING.KEI_EXPERIENCE_COST_PER_SLOT or 1000
     local slot_count
 
-    if RotorSurveySkills.IsSkillRecipe(recname) then
-        return TUNING.KEI_ROTOR_SKILL_EXPERIENCE_COST
-            or GrowthRecipes.ROTOR_SKILL_EXPERIENCE_COST,
-            false
-    elseif RotorUpgrades.IsUpgradeRecipe(recname) then
-        local upgrade = RotorUpgrades.GetUpgradeForRecipe(recname)
-        return RotorUpgrades.GetExperienceCost(upgrade)
-            or TUNING.KEI_ROTOR_UPGRADE_EXPERIENCE_COST
-            or GrowthRecipes.ROTOR_UPGRADE_EXPERIENCE_COST,
-            false
-    elseif AnalysisArmorUpgrade.IsRecipe(recname) then
+    if AnalysisArmorUpgrade.IsRecipe(recname) then
         return AnalysisArmorUpgrade.GetExperienceCost(builder), false
     elseif recname == GrowthRecipes.SLOT_UNLOCK_RECIPE then
         slot_count = GetUnlockedSlots(builder)
@@ -227,52 +213,6 @@ function GrowthRecipes.CanBuildSlotUnlock(recipe, builder)
     return true
 end
 
-function GrowthRecipes.CanBuildRotorSkill(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return false
-    end
-
-    local recname = type(recipe) == "string"
-        and recipe
-        or recipe ~= nil and recipe.name
-        or nil
-    local skill = RotorSurveySkills.GetSkillForRecipe(recname)
-    if skill == nil then
-        return false, "KEI_ROTOR_SKILL_INVALID"
-    end
-    local skill_level = RotorSurveySkills.GetSkillLevel(builder, skill)
-    local max_level = skill == "collect" and 2 or 1
-    if skill_level >= max_level then
-        return false, "KEI_ROTOR_SKILL_ALREADY_UNLOCKED"
-    end
-    if not GrowthRecipes.HasEnoughExperience(builder, recname) then
-        return false, "KEI_EXPERIENCE_NOT_ENOUGH"
-    end
-    return true
-end
-
-function GrowthRecipes.CanBuildRotorUpgrade(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return false
-    end
-
-    local recname = type(recipe) == "string"
-        and recipe
-        or recipe ~= nil and recipe.name
-        or nil
-    local upgrade = RotorUpgrades.GetUpgradeForRecipe(recname)
-    if upgrade == nil then
-        return false, "KEI_ROTOR_UPGRADE_INVALID"
-    end
-    if RotorUpgrades.GetLevel(builder, upgrade) >= RotorUpgrades.GetMaxLevel(upgrade) then
-        return false, "KEI_ROTOR_UPGRADE_MAX"
-    end
-    if not GrowthRecipes.HasEnoughExperience(builder, recname) then
-        return false, "KEI_EXPERIENCE_NOT_ENOUGH"
-    end
-    return true
-end
-
 function GrowthRecipes.CanBuildAnalysisArmorUpgrade(recipe, builder)
     if not IsKeiBuilder(builder) then
         return false
@@ -288,46 +228,6 @@ function GrowthRecipes.CanBuildAnalysisArmorUpgrade(recipe, builder)
         return false, "KEI_EXPERIENCE_NOT_ENOUGH"
     end
     return true
-end
-
-function GrowthRecipes.GetRotorUpgradeRecipeCount(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return 0
-    end
-
-    local recname = type(recipe) == "string"
-        and recipe
-        or recipe ~= nil and recipe.name
-        or nil
-    local upgrade = RotorUpgrades.GetUpgradeForRecipe(recname)
-    if upgrade == nil then
-        return 0
-    end
-
-    -- This callback is the recipe's remaining lifetime count. Each build
-    -- raises the upgrade by exactly one level, so return the remaining levels
-    -- instead of a boolean availability flag.
-    return math.max(
-        0,
-        RotorUpgrades.GetMaxLevel(upgrade) - RotorUpgrades.GetLevel(builder, upgrade)
-    )
-end
-
-function GrowthRecipes.GetRotorSkillRecipeCount(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return 0
-    end
-
-    local recname = type(recipe) == "string"
-        and recipe
-        or recipe ~= nil and recipe.name
-        or nil
-    local skill = RotorSurveySkills.GetSkillForRecipe(recname)
-    if skill == nil then
-        return 0
-    end
-    local max_level = skill == "collect" and 2 or 1
-    return math.max(0, max_level - RotorSurveySkills.GetSkillLevel(builder, skill))
 end
 
 function GrowthRecipes.GetAnalysisArmorUpgradeRecipeCount(recipe, builder)
@@ -501,8 +401,6 @@ function GrowthRecipes.IsGrowthRecipe(recname)
         or recname == GrowthRecipes.MINI_ALICE_PAGE_RECIPE
         or recname == GrowthRecipes.PROTOCOL_CD_RECYCLE_RECIPE
         or AnalysisArmorUpgrade.IsRecipe(recname)
-        or RotorSurveySkills.IsSkillRecipe(recname)
-        or RotorUpgrades.IsUpgradeRecipe(recname)
 end
 
 local function PrepareDirectBuild(builder, recname, pt, rotation, skin)
@@ -514,22 +412,6 @@ local function PrepareDirectBuild(builder, recname, pt, rotation, skin)
         or PREFAB_SKINS_SHOULD_NOT_SELECT[skin]
     then
         return nil, nil, "INVALID"
-    end
-
-    local is_rotor_recipe = RotorSurveySkills.IsSkillRecipe(recname)
-        or RotorUpgrades.IsUpgradeRecipe(recname)
-    if is_rotor_recipe and recipe.canbuild ~= nil then
-        local canbuild, canbuild_reason = recipe.canbuild(
-            recipe,
-            inst,
-            pt,
-            rotation,
-            builder.current_prototyper,
-            skin
-        )
-        if not canbuild then
-            return nil, nil, canbuild_reason
-        end
     end
 
     if not (builder:IsBuildBuffered(recname) or builder:HasIngredients(recipe)) then
@@ -560,58 +442,6 @@ function GrowthRecipes.DoBuild(builder, recname, pt, rotation, skin)
 
     local experience = inst.components ~= nil and inst.components.kei_experience or nil
     local slots = inst.components ~= nil and inst.components.kei_protocolslots or nil
-    local skill = RotorSurveySkills.GetSkillForRecipe(recname)
-    if skill ~= nil then
-        local skills = inst.components ~= nil and inst.components["drone/skills"] or nil
-        if skills == nil then
-            return false, "KEI_ROTOR_SKILL_INVALID"
-        end
-        local skill_to_unlock = skill
-        if skill == "collect" and skills:HasSkill("collect") then
-            skill_to_unlock = "collect_harvest"
-        end
-        if skills:HasSkill(skill_to_unlock) then
-            return false, "KEI_ROTOR_SKILL_ALREADY_UNLOCKED"
-        end
-
-        local spent, spend_reason = ConsumeConfiguredExperience(inst, recname)
-        if not spent then
-            return false, spend_reason
-        end
-
-        local unlocked, unlock_reason = skills:UnlockSkill(skill_to_unlock)
-        if not unlocked then
-            return false, unlock_reason
-        end
-        if inst.components.talker ~= nil then
-            inst.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_ROTOR_SKILL_UNLOCKED)
-        end
-        return true
-    end
-    local upgrade = RotorUpgrades.GetUpgradeForRecipe(recname)
-    if upgrade ~= nil then
-        local upgrades = inst.components ~= nil and inst.components["drone/upgrades"] or nil
-        if upgrades == nil then
-            return false, "KEI_ROTOR_UPGRADE_INVALID"
-        end
-        if not upgrades:CanUpgrade(upgrade) then
-            return false, "KEI_ROTOR_UPGRADE_MAX"
-        end
-
-        local spent, spend_reason = ConsumeConfiguredExperience(inst, recname)
-        if not spent then
-            return false, spend_reason
-        end
-
-        local upgraded, upgrade_reason = upgrades:Upgrade(upgrade)
-        if not upgraded then
-            return false, upgrade_reason
-        end
-        if inst.components.talker ~= nil then
-            inst.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_ROTOR_UPGRADE)
-        end
-        return true
-    end
     if AnalysisArmorUpgrade.IsRecipe(recname) then
         if slots == nil then
             return false, "KEI_ANALYSIS_ARMOR_UPGRADE_MAX"

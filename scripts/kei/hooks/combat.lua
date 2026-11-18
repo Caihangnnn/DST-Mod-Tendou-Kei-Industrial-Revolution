@@ -53,7 +53,14 @@ end)
 
 -- Player attack prediction runs through combat_replica on clients, so apply
 -- the same read-only cooldown gate there as well.
-AddClassPostConstruct("components/combat_replica", InstallKeiVirtualStaffAttackHooks)
+AddClassPostConstruct("components/combat_replica", function(combat)
+    InstallKeiVirtualStaffAttackHooks(combat)
+    local is_valid_target = combat.IsValidTarget
+    function combat:IsValidTarget(target)
+        if target ~= nil and target:HasTag("kei_rotor_concealed") then return false end
+        return is_valid_target(self, target)
+    end
+end)
 
 local KEI_CONTROL_IMMUNE_EVENTS = {
     suspended = true,

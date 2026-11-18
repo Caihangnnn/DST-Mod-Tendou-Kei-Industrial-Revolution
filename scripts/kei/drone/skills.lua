@@ -15,7 +15,7 @@ local RotorSurveySkills = {
         -- pending_3 used this bit in older saves. Keep it as an alias so an
         -- old unlock also unlocks the replacement skill.
         collect = 1024,
-        -- The second collect recipe is a separate persistent flag because
+        -- The second collect rank is a separate persistent flag because
         -- all 16 bits of the legacy skill mask are already assigned.
         collect_harvest = nil,
         friendly = 2048,
@@ -38,22 +38,6 @@ local DEFAULT_SKILLS = {
 }
 
 RotorSurveySkills.DEFAULT_SKILLS = DEFAULT_SKILLS
-
-local SKILL_BY_RECIPE = {
-    kei_rotor_skill_resurrection = "resurrection",
-    kei_rotor_skill_heal = "heal",
-    kei_rotor_skill_strengthen = "strengthen",
-    kei_rotor_skill_confinement = "confinement",
-    kei_rotor_skill_dead = "dead",
-    kei_rotor_skill_teleport = "teleport",
-    kei_rotor_skill_collect = "collect",
-    kei_rotor_skill_friendly = "friendly",
-    kei_rotor_skill_fishing = "fishing",
-    kei_rotor_skill_nature = "nature",
-    kei_rotor_skill_pending_1 = "pending_1",
-    kei_rotor_skill_pending_2 = "pending_2",
-    kei_rotor_skill_pending_3 = "pending_3",
-}
 
 local function GetNetMask(inst)
     return inst ~= nil
@@ -98,14 +82,6 @@ function RotorSurveySkills.GetSkillLevel(inst, skill)
         return RotorSurveySkills.HasSkill(inst, "collect") and 1 or 0
     end
     return RotorSurveySkills.HasSkill(inst, skill) and 1 or 0
-end
-
-function RotorSurveySkills.IsSkillRecipe(recname)
-    return SKILL_BY_RECIPE[recname] ~= nil
-end
-
-function RotorSurveySkills.GetSkillForRecipe(recname)
-    return SKILL_BY_RECIPE[recname]
 end
 
 return RotorSurveySkills

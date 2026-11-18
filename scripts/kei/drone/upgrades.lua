@@ -9,22 +9,15 @@ local RotorUpgrades = {
     },
     DEFINITIONS = {
         signal = {
-            recipe = "kei_rotor_upgrade_signal",
             max_level = 3,
-            experience = 500,
         },
         mobility = {
-            recipe = "kei_rotor_upgrade_mobility",
             max_level = 5,
-            experience = 300,
         },
         battery = {
-            recipe = "kei_rotor_upgrade_battery",
             max_level = 10,
-            experience = 150,
         },
         power_reduction = {
-            recipe = "kei_rotor_upgrade_power_reduction",
             max_level = 1,
         },
     },
@@ -37,21 +30,8 @@ local MAX_CONTROL_RANGE = tonumber(TUNING.KEI_ROTOR_SIGNAL_RANGE_MAX) or 1500
 local BASE_DRONE_SPEED = tonumber(TUNING.KEI_ROTOR_SURVEYOR_SPEED) or 3
 local MOBILITY_SPEED_MULT = tonumber(TUNING.KEI_ROTOR_MOBILITY_SPEED_MULT_PER_LEVEL) or 1
 
-local UPGRADE_BY_RECIPE = {}
-for upgrade, definition in pairs(RotorUpgrades.DEFINITIONS) do
-    UPGRADE_BY_RECIPE[definition.recipe] = upgrade
-end
-
 local function GetDefinition(upgrade)
     return RotorUpgrades.DEFINITIONS[upgrade]
-end
-
-function RotorUpgrades.GetUpgradeForRecipe(recname)
-    return UPGRADE_BY_RECIPE[recname]
-end
-
-function RotorUpgrades.IsUpgradeRecipe(recname)
-    return RotorUpgrades.GetUpgradeForRecipe(recname) ~= nil
 end
 
 function RotorUpgrades.GetLevel(inst, upgrade)
@@ -71,11 +51,6 @@ end
 function RotorUpgrades.GetMaxLevel(upgrade)
     local definition = GetDefinition(upgrade)
     return definition ~= nil and definition.max_level or 0
-end
-
-function RotorUpgrades.GetExperienceCost(upgrade)
-    local definition = GetDefinition(upgrade)
-    return definition ~= nil and definition.experience or nil
 end
 
 function RotorUpgrades.GetControlRange(owner)

@@ -925,7 +925,7 @@ local function MakePilotActionStates(is_client)
 
     states[#states + 1] = State{
         name = PILOT_LOOP,
-        tags = { "overridelocomote", "nodragwalk", "overrideattack" },
+        tags = { "overridelocomote", "nodragwalk", "overrideattack", "kei_remote_pilot" },
         server_states = is_client and { PILOT_LOOP, PILOT_WHEEL, PILOT_STOP } or nil,
 
         onenter = function(inst, drone)
@@ -966,7 +966,7 @@ local function MakePilotActionStates(is_client)
 
     states[#states + 1] = State{
         name = PILOT_WHEEL,
-        tags = { "overridelocomote", "nodragwalk", "overrideattack" },
+        tags = { "overridelocomote", "nodragwalk", "overrideattack", "kei_remote_pilot" },
         server_states = is_client and { PILOT_WHEEL, PILOT_LOOP, PILOT_ACTION, PILOT_STOP } or nil,
 
         onenter = function(inst)

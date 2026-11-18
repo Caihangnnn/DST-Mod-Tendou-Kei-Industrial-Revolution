@@ -10,10 +10,9 @@ local DEFAULT_MASK_BITS = {
 }
 
 local function EnsureDefaultMask(mask)
-    mask = math.max(
-        RotorSurveySkills.DEFAULT_MASK,
-        math.min(65535, math.floor(mask or RotorSurveySkills.DEFAULT_MASK))
-    )
+    -- Old saves may predate some default controls. Merge their bits without
+    -- replacing already-earned low bits such as healing or resurrection.
+    mask = math.clamp(math.floor(mask or 0), 0, 65535)
     for _, bit in ipairs(DEFAULT_MASK_BITS) do
         if bit ~= nil and (mask % (bit * 2)) < bit then
             mask = mask + bit

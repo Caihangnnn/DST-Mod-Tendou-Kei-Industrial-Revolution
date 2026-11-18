@@ -2,6 +2,7 @@
 local SlowSources = require("kei/slow_sources")
 local MiniAlice = require("kei/mini_alice")
 local RotorSurveySkills = require("kei/drone/skills")
+local Concealment = require("kei/drone/concealment")
 local LifeProtocolDefs = require("kei/protocols/life")
 local RotorSurveyTargets = require("kei/drone/targets")
 local Mutations = require("kei/crops/mutations")
@@ -44,6 +45,8 @@ local FISHING_CANT_TAGS = {
 local SURVEY_CANT_TAGS = { "INLIMBO", "FX" }
 local NATURE_CROP_MUST_TAGS = { "farm_plant" }
 local FRIENDLY_PLAYER_MUST_TAGS = { "player" }
+-- Concealed players carry NOCLICK. Keep sampling them until they leave the beam.
+local FRIENDLY_CANT_TAGS = { "INLIMBO", "FX", "DECOR", "playerghost", "notarget" }
 
 local STRENGTHEN_DAMAGE_KEY = "kei_rotor_strengthen"
 local CONFINEMENT_SPEED_KEY = "kei_rotor_confinement"
@@ -1163,11 +1166,12 @@ local function RestoreFarmSoil(x, y, z, radius)
 end
 
 function KeiRotorBeam:_UpdateNature()
-    local radius = (TUNING.KEI_ROTOR_BEAM_RADIUS or 8)
-        * (RotorSurveySkills.GetSkillLevel(self.owner, "nature") >= 2 and 1.5 or 1)
+    local advanced = RotorSurveySkills.GetSkillLevel(self.owner, "nature") >= 2
+    local radius = (TUNING.KEI_ROTOR_BEAM_RADIUS or 8) * (advanced and 1.5 or 1)
     local x, y, z = self.drone.Transform:GetWorldPosition()
 
     RestoreFarmSoil(x, y, z, radius)
+    if not advanced then return end
 
     for _, crop in ipairs(FindEntitiesInRange(self.drone, radius, NATURE_CROP_MUST_TAGS, nil)) do
         if IsInRange(self.drone, crop, radius) then
@@ -1178,16 +1182,19 @@ end
 
 function KeiRotorBeam:_UpdateFriendly(dt)
     local radius = TUNING.KEI_ROTOR_BEAM_RADIUS or 8
+    local advanced = RotorSurveySkills.GetSkillLevel(self.owner, "friendly") >= 2
     local found = {}
 
-    for _, target in ipairs(FindEntitiesInRange(self.drone, radius, FRIENDLY_PLAYER_MUST_TAGS, PLAYER_CANT_TAGS)) do
+    for _, target in ipairs(FindEntitiesInRange(self.drone, radius, FRIENDLY_PLAYER_MUST_TAGS, FRIENDLY_CANT_TAGS)) do
         if IsInRange(self.drone, target, radius)
+            and (not target:HasTag("NOCLICK") or target:HasTag("kei_rotor_concealed"))
             and target.components ~= nil
             and target.components.health ~= nil
             and not target.components.health:IsDead()
         then
             found[target] = true
             InstallFriendlySource(self.inst, target)
+            Concealment.SetSource(target, self.inst, advanced)
         end
     end
 
@@ -1204,7 +1211,7 @@ function KeiRotorBeam:_UpdateFriendly(dt)
 
     self.friendly_elapsed = self.friendly_elapsed + (dt or 0)
     local clear_period = (TUNING.KEI_ROTOR_FRIENDLY_CLEAR_PERIOD or 5)
-        * (RotorSurveySkills.GetSkillLevel(self.owner, "friendly") >= 2 and 0.5 or 1)
+        * (advanced and 0.5 or 1)
     if self.friendly_elapsed >= clear_period then
         self.friendly_elapsed = 0
         ClearFriendlyTargets(self.drone, found, radius)
@@ -1225,6 +1232,7 @@ local function IsDeadBeamTarget(target)
 end
 
 function KeiRotorBeam:_ClearPlayer(target)
+    Concealment.SetSource(target, self.inst, false)
     RemovePlayerModifiers(self.inst, target)
     RemoveShieldSource(self.inst, target)
     RemoveFriendlySource(self.inst, target)
@@ -1523,7 +1531,7 @@ function KeiRotorBeam:_UpdateResurrection(dt)
 end
 
 function KeiRotorBeam:_OnUpdate(dt)
-    if self.drone == nil or not IsValid(self.drone) then
+    if not IsValid(self.drone) or not IsValid(self.owner) then
         self:Stop()
         return
     end
@@ -1567,10 +1575,10 @@ function KeiRotorBeam:_OnUpdate(dt)
 end
 
 function KeiRotorBeam:Start(beam_name, drone, owner)
-    self:Stop()
-    if beam_name == nil or drone == nil or not IsValid(drone) then
+    if not IsValid(drone) or not IsValid(owner) or not RotorSurveySkills.HasSkill(owner, beam_name) then
         return false
     end
+    self:Stop()
 
     self.beam_name = beam_name
     self.drone = drone
