@@ -17,6 +17,7 @@ function StatusBadgeHelpers.PlayPulse(self, colour, warning_colour, speed)
     self.warning:GetAnimState():PlayAnimation("pulse")
 
     local duration = self.warning:GetAnimState():GetCurrentAnimationLength() / speed
+    self.vitalsscene:Flash(colour, duration)
     self.kei_status_pulse_task = self.inst:DoTaskInTime(duration, function()
         self.kei_status_pulse_task = nil
         self.warning:GetAnimState():SetDeltaTimeMultiplier(1)

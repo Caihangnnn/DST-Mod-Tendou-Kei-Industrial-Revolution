@@ -34,6 +34,8 @@ local KEI_TASK_BOOK_SKINS = {
     kei_skin_rulutieh = true,
     kei_skin_ema = true,
     kei_skin_whalemaid = true,
+    kei_skin_izumi_konata = true,
+    kei_skin_suzumiya_haruhi = true,
 }
 
 AddModRPCHandler("TendouKei", "SetKeiTaskBookSkin", function(player, skin_name)

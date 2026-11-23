@@ -4,12 +4,15 @@ local easing = require("easing")
 local RotorSurveyRegistry = require("kei/drone/registry")
 local RotorUpgrades = require("kei/drone/upgrades")
 local DroneAnimation = require("kei/drone/animation")
+local CreateBeamMotes = require("kei/drone/collect_motes")
+local GROUND_PATTERN_BANK = "kei_halo_350"
 
 local assets =
 {
     Asset("ANIM", "anim/kei_drone.zip"),
     Asset("ANIM", "anim/wx78_map_marker.zip"),
-    Asset("ANIM", "anim/kei_halo_350.zip"),
+    Asset("ANIM", "anim/" .. GROUND_PATTERN_BANK .. ".zip"),
+    Asset("ANIM", "anim/kei_projector_beams.zip"),
     Asset("ATLAS", "images/map_icons/kei_drone.xml"),
     Asset("IMAGE", "images/map_icons/kei_drone.tex"),
 }
@@ -18,6 +21,7 @@ local prefabs =
 {
     "kei_rotor_surveyor_globalicon",
     "kei_rotor_surveyor_revealableicon",
+    "kei_survey_target_fx",
 }
 
 local FOLLOW_DISTANCE = 2
@@ -58,19 +62,42 @@ local function RefreshProjectionState(inst)
 
     local state_name = inst.sg.currentstate.name
     if HasProjectionRequest(inst) then
-        if state_name == "flight" or state_name == "projection_pst" or state_name == "landing" then
+        if state_name == "flight" or state_name == "projection_pst" then
             inst.sg:GoToState("projection")
-        elseif state_name == "dormant" or state_name == "land_pst" then
+        elseif state_name == "dormant" or state_name == "land_pst" or state_name == "landing" then
             inst.sg:GoToState("takeoff")
         end
-    elseif state_name == "projection_loop" then
-        inst.sg:GoToState("projection_pst")
+    end
+end
+
+local FISHING_ANIMATION = "kei_halo_fishing"
+-- 网面的动画按视角分成 96 段，每段都有相同的回弹周期。
+local FISHING_VIEW_COUNT = 96
+
+local function UpdateFishingNetView(effect, x, z)
+    local eye = TheCamera ~= nil and TheCamera.camera_pos or nil
+    if eye == nil then
+        return
+    end
+    -- 六个绳结固定在世界坐标，换视角时从同一时刻继续播放网面的起伏。
+    local heading = math.atan2(eye.z - z, eye.x - x)
+    local view = math.floor(heading * FISHING_VIEW_COUNT / (2 * PI) + .5) % FISHING_VIEW_COUNT
+    if effect.fishing_view ~= view then
+        local anim = effect.decal.AnimState
+        local time = anim:GetCurrentAnimationTime()
+        local clip = view == 0 and FISHING_ANIMATION or string.format("%s_v%02d", FISHING_ANIMATION, view)
+        anim:PlayAnimation(clip, true)
+        anim:SetTime(time)
+        effect.fishing_view = view
     end
 end
 
 local function GroundEffectPostUpdate(inst)
     local x, _, z = inst.Transform:GetWorldPosition()
     inst.decal.Transform:SetPosition(x, 0, z)
+    if inst.animation == FISHING_ANIMATION then
+        UpdateFishingNetView(inst, x, z)
+    end
 end
 
 local function GroundEffectOnRemove(inst)
@@ -96,72 +123,80 @@ local function CreateGroundEffect(decal)
     return inst
 end
 
-local function CreateDroneGroundDecal(side)
-    local inst = CreateEntity()
+-- 图案是地面贴花，光束是机腹洒下的光。两者按同一技能配对。
+local PROJECTIONS =
+{
+    resurrection = { animation = "kei_halo_resurrection", colour = RGB(250, 206, 148) },
+    heal = { animation = "kei_halo_heal", colour = RGB(109, 230, 203) },
+    strengthen = { animation = "kei_halo_strengthen", colour = RGB(242, 143, 229) },
+    confinement = { animation = "kei_halo_confinement", colour = RGB(98, 50, 251) },
+    dead = { animation = "kei_halo_dead", colour = RGB(9, 28, 45), accent = RGB(61, 96, 156) },
+    survey = { animation = "kei_halo_survey", colour = RGB(107, 220, 222) },
+    teleport = { animation = "kei_halo_transmit", colour = RGB(235, 235, 235), accent = RGB(15, 15, 15) },
+    collect = { animation = "kei_halo_collect", colour = RGB(255, 213, 121), rising = true },
+    fishing = { animation = FISHING_ANIMATION, colour = RGB(103, 190, 203), rising = true },
+    nature = { animation = "kei_halo_nature", colour = RGB(132, 234, 185) },
+    friendly = { animation = "kei_halo_friendly", colour = RGB(232, 189, 224) },
+}
 
-    inst:AddTag("FX")
-    inst:AddTag("NOCLICK")
-    inst.entity:SetCanSleep(TheWorld.ismastersim)
-    inst.persists = false
+-- 原稿的半径是 200 个动画像素。原版放置范围每 150 个动画像素对应一个世界单位。
+local PROJECTION_ART_RADIUS = 200 / 150
 
-    inst.entity:AddTransform()
-    inst.entity:AddAnimState()
-    inst.AnimState:SetBank("kei_drone")
-    inst.AnimState:SetBuild("kei_drone")
-    PlayDroneAnimation(inst, "scan_decal", true, side, true)
-    inst.AnimState:SetLightOverride(0.15)
-    inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
-    inst.AnimState:SetLayer(LAYER_BACKGROUND)
-    inst.AnimState:SetSortOrder(3)
-    inst.AnimState:SetScale(4, 4)
+local function CreateGroundDecal(sort_order)
+    local decal = CreateEntity()
+    decal.entity:SetCanSleep(TheWorld.ismastersim)
+    decal.entity:AddTransform()
+    decal.entity:AddAnimState()
+    decal:AddTag("FX")
+    decal:AddTag("NOCLICK")
+    decal.persists = false
 
-    return inst
+    -- 独立的贴地实体只跟随机身的位置。OnGround 使用世界朝向。
+    decal.AnimState:SetBank(GROUND_PATTERN_BANK)
+    decal.AnimState:SetBuild(GROUND_PATTERN_BANK)
+    decal.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
+    decal.AnimState:SetLayer(LAYER_BACKGROUND)
+    decal.AnimState:SetSortOrder(sort_order)
+    decal.AnimState:SetLightOverride(1)
+    decal.AnimState:SetMultColour(1, 1, 1, .94)
+    return decal
 end
 
-local function HasDroneGroundDecalRequest(inst)
-    return (inst.scanning ~= nil and inst.scanning:value())
-        or (inst.skill_beam_name ~= nil and inst.skill_beam_name:value() == "survey")
-end
-
-local function RefreshDroneGroundDecal(inst)
-    if HasDroneGroundDecalRequest(inst) then
-        if inst._kei_scan_ground_effect == nil then
-            inst._kei_scan_ground_effect = CreateGroundEffect(
-                CreateDroneGroundDecal(GetDroneSide(inst))
-            )
-            inst._kei_scan_ground_effect.entity:SetParent(inst.entity)
+local function SurveyMarkerPostUpdate(inst)
+    local target = inst.entity:GetParent()
+    if target ~= inst.marker_target then
+        inst.marker_target = target
+        if target ~= nil then
+            -- The contact artwork has a radius of one world unit at scale 1.
+            local radius = math.max(.8, target:GetPhysicsRadius(0) + .55)
+            inst.decal.AnimState:SetScale(radius, radius)
+            inst.decal:Show()
+        else
+            inst.decal:Hide()
         end
-    elseif inst._kei_scan_ground_effect ~= nil then
-        inst._kei_scan_ground_effect:Remove()
-        inst._kei_scan_ground_effect = nil
+    end
+    if target ~= nil then
+        GroundEffectPostUpdate(inst)
     end
 end
 
-local function OnScanningDirty(inst)
-    RefreshDroneGroundDecal(inst)
-end
-
-local function CreateHaloPart(animation, onground, side)
+local function SurveyTargetFX()
     local inst = CreateEntity()
-
+    inst.entity:AddTransform()
+    inst.entity:AddNetwork()
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
     inst.persists = false
+    inst.entity:SetPristine()
 
-    inst.entity:AddTransform()
-    inst.entity:AddAnimState()
-    inst._kei_drone_animation = not onground
-    inst.AnimState:SetBank("kei_halo_350")
-    inst.AnimState:SetBuild("kei_halo_350")
-    inst.AnimState:PlayAnimation(animation, true)
-    inst.AnimState:SetLightOverride(0.15)
-
-    inst.AnimState:SetMultColour(1, 1, 1, 0.5)
-    inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
-    inst.AnimState:SetLayer(LAYER_BACKGROUND)
-    inst.AnimState:SetSortOrder(3)
-    inst.Transform:SetScale(2.5, 2.5, 2.5)
-
+    if not TheNet:IsDedicated() then
+        inst.decal = CreateGroundDecal(4)
+        inst.decal.AnimState:PlayAnimation("kei_survey_contact", true)
+        inst.decal:Hide()
+        inst:AddComponent("updatelooper")
+        inst.components.updatelooper:AddPostUpdateFn(SurveyMarkerPostUpdate)
+        inst.OnRemoveEntity = GroundEffectOnRemove
+    end
     return inst
 end
 
@@ -174,78 +209,55 @@ local function RemoveSkillBeam(inst)
     end
 end
 
-local function StartStrengthenGroundFlicker(inst)
-    local elapsed = 0
-    local period = 0.8
-
-    inst._kei_ground_flicker_task = inst:DoPeriodicTask(FRAMES, function(fx)
-        if fx.decal == nil or not fx.decal:IsValid() then
-            return
-        end
-
-        elapsed = (elapsed + FRAMES) % period
-        local alpha = 0.15 + 0.55 * (0.5 + 0.5 * math.sin(elapsed / period * 2 * PI))
-        fx.decal.AnimState:SetMultColour(1, 1, 1, alpha)
-    end)
-
-    local old_on_remove = inst.OnRemoveEntity
-    inst.OnRemoveEntity = function(fx)
-        if fx._kei_ground_flicker_task ~= nil then
-            fx._kei_ground_flicker_task:Cancel()
-            fx._kei_ground_flicker_task = nil
-        end
-        old_on_remove(fx)
-    end
-end
-
-local function CreateSkillBeam(inst, beam_name)
-    if beam_name == "survey" then
-        return nil
-    end
-
-    if beam_name == "collect" then
-        return CreateGroundEffect(CreateHaloPart("kei_halo_collect", true))
-    end
-
-    if beam_name == "resurrection"
-        or beam_name == "heal"
-        or beam_name == "strengthen"
-        or beam_name == "confinement"
-        or beam_name == "dead"
-        or beam_name == "teleport"
-        or beam_name == "collect"
-        or beam_name == "fishing"
-        or beam_name == "nature"
-        or beam_name == "friendly"
-    then
-        local ground_animation
-        if beam_name == "teleport" then
-            ground_animation = "kei_halo_transmit"
-        elseif beam_name == "friendly" then
-            ground_animation = "kei_halo_friendly"
-        else
-            ground_animation = "kei_halo_" .. beam_name
-        end
-        local beam = CreateGroundEffect(CreateHaloPart(ground_animation, true))
-        if beam_name == "strengthen" then
-            StartStrengthenGroundFlicker(beam)
-        end
-        return beam
-    end
-end
-
-local function OnSkillBeamDirty(inst)
-    RemoveSkillBeam(inst)
-    RefreshDroneGroundDecal(inst)
-
-    local beam_name = inst.skill_beam_name:value()
-    if beam_name == nil or beam_name == "" then
+local function RefreshProjectionArt(inst)
+    local projection = PROJECTIONS[inst.projected_mode:value()]
+    if projection == nil then
+        RemoveSkillBeam(inst)
         return
     end
 
-    inst.skill_beam = CreateSkillBeam(inst, beam_name)
-    if inst.skill_beam ~= nil then
-        inst.skill_beam.entity:SetParent(inst.entity)
+    local effect = inst.skill_beam
+    if effect == nil or not effect:IsValid() then
+        local decal = CreateGroundDecal(3)
+        local scale = TUNING.KEI_ROTOR_BEAM_RADIUS / PROJECTION_ART_RADIUS
+        decal.AnimState:SetScale(scale, scale)
+        effect = CreateGroundEffect(decal)
+        inst:AddChild(effect)
+        GroundEffectPostUpdate(effect)
+        inst.skill_beam = effect
+    end
+    local animation = projection.animation
+    if effect.animation ~= animation then
+        effect.animation = animation
+        effect.fishing_view = nil
+        effect.decal.AnimState:PlayAnimation(animation, true)
+        if effect.motes ~= nil then
+            effect.motes:Remove()
+        end
+        effect.motes = CreateBeamMotes(effect.decal, inst, projection)
+    end
+end
+
+local function SyncProjector(inst)
+    local mode = inst.skill_beam_name:value()
+    if PROJECTIONS[mode] == nil then
+        mode = inst.scanning:value() and "survey" or ""
+    end
+    local projection = PROJECTIONS[mode]
+    if projection ~= nil and inst._projector_mode ~= mode then
+        inst.AnimState:OverrideSymbol("beam", "kei_projector_beams", "shaft_" .. mode)
+        inst.AnimState:SetSymbolMultColour("beam", unpack(projection.colour))
+        inst._projector_mode = mode
+    end
+
+    -- 技能选择可以发生在地面。只把已经完成升空、展开的图案同步给客户端。
+    local state = inst.sg ~= nil and inst.sg.currentstate or nil
+    local visible = state ~= nil and state.name == "projection_loop" and mode or ""
+    if inst.projected_mode:value() ~= visible then
+        inst.projected_mode:set(visible)
+        if not TheNet:IsDedicated() then
+            RefreshProjectionArt(inst)
+        end
     end
 end
 
@@ -289,10 +301,8 @@ local function SetSkillBeam(inst, beam_name)
     end
     beam_name = beam_name or ""
     inst.skill_beam_name:set(beam_name)
-    if not TheNet:IsDedicated() then
-        OnSkillBeamDirty(inst)
-    end
     RefreshProjectionState(inst)
+    SyncProjector(inst)
 end
 
 local function GetSkillBeam(inst)
@@ -302,10 +312,8 @@ end
 
 local function SetScanning(inst, scanning)
     inst.scanning:set(scanning)
-    if not TheNet:IsDedicated() then
-        OnScanningDirty(inst)
-    end
     RefreshProjectionState(inst)
+    SyncProjector(inst)
 end
 
 local function CalcDeliveryTime(inst, dest, doer)
@@ -439,16 +447,6 @@ local function OnEntitySleep(inst)
     inst.SoundEmitter:KillSound("idle")
 end
 
-local function OnBuildDirty(inst)
-    if inst._kei_scan_ground_effect ~= nil
-        and inst._kei_scan_ground_effect.decal ~= nil
-        and inst._kei_scan_ground_effect.decal:IsValid()
-        and inst._kei_scan_ground_effect.decal.AnimState ~= nil
-    then
-        inst._kei_scan_ground_effect.decal.AnimState:SetBuild("kei_drone")
-    end
-end
-
 local function OnDroneRemoved(inst)
     local follow_controller = inst._kei_drone_controller
     if follow_controller ~= nil
@@ -469,10 +467,6 @@ local function OnDroneRemoved(inst)
         beam_controller.components["drone/beam"]:Stop()
     end
     RemoveSkillBeam(inst)
-    if inst._kei_scan_ground_effect ~= nil then
-        inst._kei_scan_ground_effect:Remove()
-        inst._kei_scan_ground_effect = nil
-    end
     local pilot = inst._kei_drone_pilot
     if pilot ~= nil and pilot:IsValid() and pilot.sg ~= nil then
         pilot._kei_rotor_pilot_drone = nil
@@ -669,7 +663,6 @@ end
 
 local function OnSurveyorSkinChanged(inst, skin_build)
     inst.build:set(skin_build or 0)
-    OnBuildDirty(inst)
 end
 
 local function fn()
@@ -689,6 +682,7 @@ local function fn()
 
     inst.AnimState:SetBank("kei_drone")
     inst.AnimState:SetBuild("kei_drone")
+    inst.AnimState:SetSymbolLightOverride("beam", 0.78)
     PlayDroneAnimation(inst, "idle_ground", true, GetDroneSide(inst))
 
     inst:AddTag("flying")
@@ -699,6 +693,7 @@ local function fn()
     inst.scanning = net_bool(inst.GUID, "kei_rotor_surveyor.scanning", "scanningdirty")
     inst.build = net_hash(inst.GUID, "kei_rotor_surveyor.build", "builddirty")
     inst.skill_beam_name = net_string(inst.GUID, "kei_rotor_surveyor.skill_beam", "skillbeamdirty")
+    inst.projected_mode = net_string(inst.GUID, "kei_rotor_surveyor.projected_mode", "projectedmodedirty")
     inst._kei_drone_owner_userid_net = net_string(inst.GUID, "kei_rotor_surveyor.owner_userid")
     inst.is_ground_standby = net_bool(inst.GUID, "kei_rotor_surveyor.is_ground_standby")
     inst:AddComponent("spawnfader")
@@ -708,9 +703,8 @@ local function fn()
     inst.entity:SetPristine()
 
     if not TheWorld.ismastersim then
-        inst:ListenForEvent("scanningdirty", OnScanningDirty)
-        inst:ListenForEvent("builddirty", OnBuildDirty)
-        inst:ListenForEvent("skillbeamdirty", OnSkillBeamDirty)
+        inst:ListenForEvent("projectedmodedirty", RefreshProjectionArt)
+        inst:DoTaskInTime(0, RefreshProjectionArt)
         return inst
     end
 
@@ -734,6 +728,7 @@ local function fn()
 
     inst:SetStateGraph("SGkei_rotor_surveyor")
 
+    inst:ListenForEvent("newstate", SyncProjector)
     inst:ListenForEvent("onremove", OnDroneRemoved)
     inst:ListenForEvent("locomote", OnPilotLocomote)
     inst:DoPeriodicTask(FRAMES, OnPilotMoveWatchdog)
@@ -774,4 +769,5 @@ local globalicon, revealableicon = MakeGlobalTrackingIcons("kei_rotor_surveyor",
     end,
 })
 
-return Prefab("kei_rotor_surveyor", fn, assets, prefabs), globalicon, revealableicon
+return Prefab("kei_rotor_surveyor", fn, assets, prefabs), globalicon, revealableicon,
+    Prefab("kei_survey_target_fx", SurveyTargetFX, { Asset("ANIM", "anim/" .. GROUND_PATTERN_BANK .. ".zip") })

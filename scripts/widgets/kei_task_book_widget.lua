@@ -2,9 +2,8 @@ local ImageButton = require "widgets/imagebutton"
 local Image = require "widgets/image"
 local Widget = require "widgets/widget"
 local Text = require "widgets/text"
-local TextButton = require "widgets/textbutton"
 local UIAnim = require "widgets/uianim"
-local Spinner = require "widgets/spinner"
+local Skin = require "widgets/kei_task_book_skin"
 local TrueScrollArea = require "widgets/truescrollarea"
 local TEMPLATES = require "widgets/redux/templates"
 local PlayerAvatarPortrait = require "widgets/redux/playeravatarportrait"
@@ -14,10 +13,7 @@ local MiniAlice = require "kei/mini_alice"
 local ProtocolContainers = require "kei/protocol_containers"
 local MusicAPI = _G.TENDOU_KEI_MUSIC
 
-local ATLAS = "images/quagmire_recipebook.xml"
-local GRID_WIDTH = 390
-local GRID_HEIGHT = 390
-local PROTOCOL_DETAIL_TEXT_COLOUR = { .95, .95, .95, 1 }
+local ATLAS = Skin.atlas
 
 local KEI_SKIN_OPTIONS = {
     { skin = "kei_none", name = "新生" },
@@ -25,6 +21,8 @@ local KEI_SKIN_OPTIONS = {
     { skin = "kei_skin_rulutieh", name = "露露缇耶" },
     { skin = "kei_skin_ema", name = "艾玛" },
     { skin = "kei_skin_whalemaid", name = "DS娘" },
+    { skin = "kei_skin_izumi_konata", name = "泉此方" },
+    { skin = "kei_skin_suzumiya_haruhi", name = "凉宫春日" },
 }
 local KEI_SKIN_INDEX = {
     kei_none = 1,
@@ -32,6 +30,8 @@ local KEI_SKIN_INDEX = {
     kei_skin_rulutieh = 3,
     kei_skin_ema = 4,
     kei_skin_whalemaid = 5,
+    kei_skin_izumi_konata = 6,
+    kei_skin_suzumiya_haruhi = 7,
 }
 local KEI_PORTRAIT_FACINGS = {
     FACING_DOWN,
@@ -39,30 +39,17 @@ local KEI_PORTRAIT_FACINGS = {
     FACING_UP,
 }
 
-local function CreateCompactMusicButton(parent, label, width, height)
-    local button = parent:AddChild(ImageButton(
-        ATLAS,
-        "cookbook_known.tex",
-        "cookbook_known.tex",
-        "cookbook_known.tex",
-        "cookbook_known.tex"
-    ))
-    button:ForceImageSize(width or 28, height or 24)
-    button:SetText(label)
-    button:SetFont(HEADERFONT)
-    button:SetTextSize(16)
-    button:SetTextColour(UICOLOURS.BROWN_DARK)
-    button:SetTextFocusColour(UICOLOURS.GOLD)
-    button.scale_on_focus = false
-    button.move_on_click = false
-    return button
-end
-
 local MUSIC_RULE_LABELS = {
     sequence = "顺序播放",
     random = "随机播放",
     loop = "循环播放",
 }
+
+local function SetKeycapText(button, label)
+    button:SetText(label)
+    local width = button.text:GetRegionSize()
+    button.text:SetScale(math.min(1, 46 / math.max(1, width)))
+end
 
 local function GetOwnerSkinName(owner)
     if owner == nil or owner.userid == nil or TheNet == nil then
@@ -74,44 +61,10 @@ local function GetOwnerSkinName(owner)
     return type(skin_name) == "string" and skin_name ~= "" and skin_name or "kei_none"
 end
 
-local function CreatePortraitArrow(parent, x, y, is_left, scale)
-    local button = parent:AddChild(ImageButton(
-        "images/ui.xml",
-        is_left and "crafting_inventory_arrow_l_idle.tex" or "crafting_inventory_arrow_r_idle.tex",
-        is_left and "crafting_inventory_arrow_l_hl.tex" or "crafting_inventory_arrow_r_hl.tex",
-        is_left and "arrow_left_disabled.tex" or "arrow_right_disabled.tex",
-        is_left and "crafting_inventory_arrow_l_hl.tex" or "crafting_inventory_arrow_r_hl.tex"
-    ))
-    button.scale_on_focus = false
-    button:SetScale(scale or 1)
+local function CreatePortraitArrow(parent, x, y, is_left, size)
+    local button = Skin.Button(parent, is_left and "arrow_left" or "arrow_right", size, size)
     button:SetPosition(x, y)
     return button
-end
-
-local function CreateAtlasBackground(parent, atlas, texture, width, height)
-    local background = parent:AddChild(Image(atlas, texture))
-    background:ScaleToSize(width, height)
-    background:MoveToBack()
-    return background
-end
-
-local function StyleTaskBookScrollbar(scroller, track_height)
-    scroller.up_button:SetTextures(ATLAS, "quagmire_recipe_scroll_arrow_hover.tex")
-    scroller.up_button:SetScale(.5)
-    scroller.down_button:SetTextures(ATLAS, "quagmire_recipe_scroll_arrow_hover.tex")
-    scroller.down_button:SetScale(-.5)
-    scroller.scroll_bar_line:SetTexture(ATLAS, "quagmire_recipe_scroll_bar.tex")
-    if track_height ~= nil then
-        local track_width = scroller.scroll_bar_line:GetSize()
-        local click_width = scroller.scroll_bar.image:GetScaledSize()
-        scroller.scroll_bar_line:ScaleToSize(track_width * .8, track_height)
-        scroller.scroll_bar.image:ScaleToSize(click_width, track_height)
-    else
-        scroller.scroll_bar_line:SetScale(.8)
-    end
-    scroller.position_marker:SetTextures(ATLAS, "quagmire_recipe_scroll_handle.tex")
-    scroller.position_marker.image:SetTexture(ATLAS, "quagmire_recipe_scroll_handle.tex")
-    scroller.position_marker:SetScale(.6)
 end
 
 -- AnimState cannot enumerate an animation bank. Try the common idle variants
@@ -245,30 +198,87 @@ local function GetProtocolSignature(protocols)
     return table.concat(signature, ",")
 end
 
-local function AddDetailPanel(parent)
-    local decor = parent:AddChild(Image(ATLAS, "quagmire_recipe_menu_block.tex"))
-    decor:ScaleToSize(360, 500)
-    local left_corner = parent:AddChild(Image(ATLAS, "quagmire_recipe_corner_decoration.tex"))
-    left_corner:ScaleToSize(100, 100)
-    left_corner:SetPosition(-120, -190)
-    local right_corner = parent:AddChild(Image(ATLAS, "quagmire_recipe_corner_decoration.tex"))
-    right_corner:ScaleToSize(-100, 100)
-    right_corner:SetPosition(120, -190)
+local function AddGridPanels(page)
+    Skin.Panel(page, 454, 496, -194, -7)
+    page.gridroot = page:AddChild(Widget("grid_root"))
+    page.gridroot:SetPosition(-189, -40)
+    page.details_root = page:AddChild(Widget("details_root"))
+    page.details_root:SetPosition(231, 0)
+    Skin.Panel(page.details_root, 384, 496, 0, -7)
 end
 
-local TASK_RARITY_COLOURS = {
-    [1] = { 1, 1, 1, 1 },
-    [2] = { .38, .65, 1, 1 },
-    [3] = UICOLOURS.GOLD,
-}
+local function AddCounter(page, label, x)
+    local title = page:AddChild(Skin.Label(NEWFONT, 17, label, Skin.muted))
+    title:SetPosition(x, 215)
+    Skin.Divider(page, 64, x, 201)
+    local value = page:AddChild(Text(CODEFONT, 23, "0", Skin.accent))
+    value:SetPosition(x, 184)
+    return value
+end
+
+local function AddFilter(root, label, options, y, changed)
+    local caption = root:AddChild(Skin.Label(NEWFONT, 17, label, Skin.ink))
+    caption:SetRegionSize(80, 25)
+    caption:SetHAlign(ANCHOR_RIGHT)
+    caption:SetPosition(-7, y)
+    local spinner = Skin.Spinner(root, options, "field_filter", 142, 25)
+    spinner:SetPosition(116, y)
+    spinner:SetOnChangedFn(changed)
+end
+
+local function BuildBookGrid(page, entries, ctor, apply)
+    page.grid = page.gridroot:AddChild(TEMPLATES.ScrollingGrid(entries, {
+        context = {}, widget_width = 78, widget_height = 78, force_peek = true,
+        num_visible_rows = 5, num_columns = 5, item_ctor_fn = ctor, apply_fn = apply,
+        scrollbar_offset = 17, scrollbar_height_offset = -60,
+    }))
+    page.grid:SetPosition(-16, 0)
+    Skin.Scrollbar(page.grid)
+    local _, height = page.grid:GetScrollRegionSize()
+    if page.grid_border_top == nil then
+        page.grid_border_top = Skin.Divider(page.gridroot, 390)
+        page.grid_border_bottom = Skin.Divider(page.gridroot, 390)
+    end
+    page.grid_border_top:SetPosition(-16, height / 2 + 1)
+    page.grid_border_bottom:SetPosition(-16, -height / 2)
+    page.spinner_root:SetPosition(0, height / 2 - 2)
+end
+
+local function CreateEntryCell(page, index)
+    local cell = Widget("kei_book_cell_" .. index)
+    cell.root = Skin.Button(cell, "tile", 72, 72)
+    cell.icon = cell.root:AddChild(Image(ATLAS, "icon_unknown.tex"))
+    cell.icon:SetClickable(false)
+    cell.stripe = Skin.Art(cell.root, "stripe", 30, 4, -10, -28)
+    cell.focus_forward = cell.root
+    cell:SetOnGainFocus(function()
+        if page.grid then page.grid:OnWidgetFocus(cell) end
+    end)
+    cell.root:SetOnClick(function()
+        if cell.data == nil then return end
+        page.selected_id = cell.data.id
+        for _, visible in ipairs(page.grid:GetListWidgets()) do
+            Skin.SetSelected(visible.root, visible.data ~= nil and visible.data.id == page.selected_id)
+        end
+        page:RefreshDetails()
+    end)
+    return cell
+end
+
+local function ShowEmptyDetails(parent, icon, message)
+    Skin.Icon(parent, icon, 50, 0, 23, Skin.muted)
+    local label = parent:AddChild(Skin.Label(NEWFONT, 19, message, Skin.muted))
+    label:SetPosition(0, -29)
+end
+
+local TASK_RARITY_COLOURS = { Skin.rarity.white, Skin.rarity.blue, Skin.rarity.gold }
 
 local CREATURE_MARK_DEFS = {
     {
         key = "encountered",
         label = "已遭遇",
         text_width = 45,
-        atlas = "images/hud.xml",
-        image = "map_button.tex",
+        icon = "encounter",
         done_hover = "已遭遇：拒绝任务时有33%的概率出现并攻击你",
         todo_hover = "未遭遇：拒绝任务时不会出现该生物",
     },
@@ -276,17 +286,15 @@ local CREATURE_MARK_DEFS = {
         key = "scanned",
         label = "已扫描",
         text_width = 45,
-        atlas = "images/map_icons/kei_drone.xml",
-        image = "kei_drone_128.tex",
+        icon = "scan",
         done_hover = "已扫描：曾用无人机调查光束扫描过该生物",
-        todo_hover = "未扫描：使用无人机调查光束照射该生物即可达成",
+        todo_hover = string.format("用调查光束连续照射该生物 %g 秒即可记录", TUNING.KEI_ROTOR_SURVEY_DURATION or 10),
     },
     {
         key = "witnessed_death",
         label = "目击死亡",
         text_width = 60,
-        atlas = "images/crafting_menu_icons.xml",
-        image = "filter_skull.tex",
+        icon = "death",
         done_hover = "目击死亡：曾在遭遇期间见过该生物死亡",
         todo_hover = "未目击死亡：在遭遇期间见证该生物死亡即可达成",
     },
@@ -347,92 +355,35 @@ local TaskListPage = Class(Widget, function(self, owner)
 end)
 
 function TaskListPage:CreateLayout()
-    self.gridroot = self:AddChild(Widget("grid_root"))
-    self.gridroot:SetPosition(-180, -35)
-    self.details_root = self:AddChild(Widget("details_root"))
-    self.details_root:SetPosition(GRID_WIDTH / 2 + 30, 0)
-    AddDetailPanel(self.details_root)
-
-    local completed_title = self:AddChild(Text(HEADERFONT, 18, "累计完成", UICOLOURS.BROWN_DARK))
-    completed_title:SetHAlign(ANCHOR_MIDDLE)
-    completed_title:SetPosition(-350, 229)
-    local current_title = self:AddChild(Text(HEADERFONT, 18, "当前任务", UICOLOURS.BROWN_DARK))
-    current_title:SetHAlign(ANCHOR_MIDDLE)
-    current_title:SetPosition(-270, 229)
-    local line = self:AddChild(Image(ATLAS, "quagmire_recipe_line_short.tex"))
-    line:SetScale(.5, .5)
-    line:SetPosition(-310, 216)
-    self.completed_count_text = self:AddChild(Text(HEADERFONT, 18, "0", UICOLOURS.BROWN_DARK))
-    self.completed_count_text:SetHAlign(ANCHOR_MIDDLE)
-    self.completed_count_text:SetPosition(-350, 196)
-    self.count_text = self:AddChild(Text(HEADERFONT, 18, "0", UICOLOURS.BROWN_DARK))
-    self.count_text:SetHAlign(ANCHOR_MIDDLE)
-    self.count_text:SetPosition(-270, 196)
-    self.spinner_root = self.gridroot:AddChild(self:BuildSpinners())
-end
-
-function TaskListPage:BuildSpinners()
-    local root = Widget("spinner_root")
-    local function MakeSpinner(label, options, changed)
-        local group = Widget("labelspinner")
-        local text = group:AddChild(Text(HEADERFONT, 18, label, UICOLOURS.BROWN_DARK))
-        text:SetRegionSize(120, 25)
-        text:SetHAlign(ANCHOR_RIGHT)
-        text:SetPosition(-78, 0)
-        local spinner = group:AddChild(Spinner(options, 150, 25, { font = HEADERFONT, size = 18 }, nil, ATLAS, nil, true))
-        spinner:SetTextColour(UICOLOURS.BROWN_DARK)
-        spinner:SetPosition(60, 0)
-        spinner:SetOnChangedFn(changed)
-        return group
-    end
-    local sort = root:AddChild(MakeSpinner("排序", {
+    AddGridPanels(self)
+    self.completed_count_text = AddCounter(self, "累计完成", -357)
+    self.count_text = AddCounter(self, "当前任务", -272)
+    self.spinner_root = self.gridroot:AddChild(Widget("filters"))
+    AddFilter(self.spinner_root, "排序", {
         { text = "稀有度", data = "rarity" },
         { text = "未完成", data = "active" },
-    }, function(data) self.sort_mode = data self:RefreshEntries(true) end))
-    sort:SetPosition(50, 56)
-    local filter = root:AddChild(MakeSpinner("筛选条件", {
+    }, 56, function(data) self.sort_mode = data self:RefreshEntries(true) end)
+    AddFilter(self.spinner_root, "筛选条件", {
         { text = "全部", data = "all" },
         { text = "未完成", data = "active" },
         { text = "可提交", data = "submittable" },
         { text = "已完成", data = "completed" },
-    }, function(data) self.filter_mode = data self:RefreshEntries(true) end))
-    filter:SetPosition(50, 28)
-    return root
-end
-
-function TaskListPage:UpdateGridDecor()
-    if self.grid_border_top ~= nil then self.grid_border_top:Kill() end
-    if self.grid_border_bottom ~= nil then self.grid_border_bottom:Kill() end
-    local _, height = self.grid:GetScrollRegionSize()
-    self.grid_border_top = self.gridroot:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
-    self.grid_border_top:SetScale(.75, .75)
-    self.grid_border_top:SetPosition(-3, height / 2 + 1)
-    self.grid_border_bottom = self.gridroot:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
-    self.grid_border_bottom:SetScale(.75, -.75)
-    self.grid_border_bottom:SetPosition(-3, -height / 2)
-    self.spinner_root:SetPosition(0, height / 2 + 5)
+    }, 28, function(data) self.filter_mode = data self:RefreshEntries(true) end)
 end
 
 function TaskListPage:BuildGrid(entries)
     if self.grid ~= nil then self.grid:Kill() end
     local function CellCtor(_, index)
-        local cell = Widget("task-cell-" .. index)
-        cell.root = cell:AddChild(ImageButton(ATLAS, "cookbook_known.tex", "cookbook_known_selected.tex"))
-        cell.root:SetNormalScale(73 / 128, 73 / 128)
-        cell.root:SetFocusScale(73 / 128 + .05, 73 / 128 + .05)
-        cell.icon_root = cell.root.image:AddChild(Widget("icon_root"))
-        cell.icon = cell.icon_root:AddChild(Image("images/global.xml", "square.tex"))
-        cell.animal = cell.icon_root:AddChild(UIAnim())
-        cell.root:SetOnClick(function()
-            self.selected_id = cell.data ~= nil and cell.data.id or nil
-            self:RefreshDetails()
-        end)
+        local cell = CreateEntryCell(self, index)
+        cell.animal = cell.root:AddChild(UIAnim())
+        cell.animal:SetClickable(false)
         return cell
     end
     local function ApplyCell(_, cell, data)
         cell.data = data
         if data == nil then cell:Hide() return end
         cell:Show()
+        Skin.SetSelected(cell.root, data.id == self.selected_id)
         local visual = data.visual
         local visual_key = data._visual_key or table.concat({
             data.id, data.atlas or "", data.texture or "",
@@ -441,29 +392,22 @@ function TaskListPage:BuildGrid(entries)
         }, "\t")
         if cell._visual_key ~= visual_key then
             cell._visual_key = visual_key
-            if ShowTaskAnimal(cell.animal, visual, 64, 64, 0, 0) then
+            if ShowTaskAnimal(cell.animal, visual, 51, 49, 0, 2) then
                 cell.icon:Hide()
             else
                 cell.icon:Show()
-                cell.icon:SetTexture(data.atlas or "images/global.xml", data.texture or "square.tex")
-                cell.icon:ScaleToSize(93, 93)
+                cell.icon:SetTexture(data.atlas or ATLAS, data.texture or "icon_unknown.tex")
+                cell.icon:ScaleToSize(52, 52)
             end
         end
         local meta_key = tostring(data.rarity) .. "\t" .. data.target_name .. "\t" .. data.status
         if cell._meta_key ~= meta_key then
             cell._meta_key = meta_key
-            cell.root.image:SetTint(unpack(TASK_RARITY_COLOURS[data.rarity] or { 1, 1, 1, 1 }))
-            cell.root:SetHoverText(data.target_name .. "\n" .. data.status)
+            cell.stripe:SetTint(unpack(TASK_RARITY_COLOURS[data.rarity] or Skin.rarity.white))
+            Skin.Hint(cell.root, data.target_name .. "\n" .. data.status)
         end
     end
-    self.grid = self.gridroot:AddChild(TEMPLATES.ScrollingGrid(entries, {
-        context = {}, widget_width = 78, widget_height = 78, force_peek = true,
-        num_visible_rows = 5, num_columns = 5, item_ctor_fn = CellCtor, apply_fn = ApplyCell,
-        scrollbar_offset = 20, scrollbar_height_offset = -60,
-    }))
-    self.grid:SetPosition(-15, 0)
-    StyleTaskBookScrollbar(self.grid)
-    self:UpdateGridDecor()
+    BuildBookGrid(self, entries, CellCtor, ApplyCell)
 end
 
 function TaskListPage:UpdateCreatureMarkControls(selected)
@@ -471,22 +415,18 @@ function TaskListPage:UpdateCreatureMarkControls(selected)
     local marks = selected.marks or {}
     for _, entry in ipairs(self.creature_mark_entries or {}) do
         local done = marks[entry.def.key] == true
-        if done then
-            entry.status_icon:SetTexture("images/ui.xml", "checkmark.tex")
-            entry.status_icon:ScaleToSize(15, 15)
-            entry.status_icon:SetTint(.2, .65, .25, 1)
-            entry.icon:SetTint(1, 1, 1, 1)
-            entry.label:SetColour(unpack(UICOLOURS.BROWN_DARK))
-            entry.hit:SetHoverText(entry.def.done_hover)
-        else
-            entry.status_icon:SetTexture("images/global_redux.xml", "close.tex")
-            entry.status_icon:ScaleToSize(12, 12)
-            entry.status_icon:SetTint(.72, .24, .22, .85)
-            entry.icon:SetTint(.5, .5, .5, .55)
-            entry.label:SetColour(.48, .38, .28, .75)
-            entry.hit:SetHoverText(entry.def.todo_hover)
-        end
+        entry.status_icon:SetTexture(ATLAS, done and "icon_done.tex" or "icon_pending.tex")
+        entry.status_icon:ScaleToSize(15, 15)
+        entry.icon:SetTint(unpack(done and Skin.accent or Skin.muted))
+        entry.label:SetColour(done and Skin.ink or Skin.muted)
+        Skin.Hint(entry.hit, done and entry.def.done_hover or entry.def.todo_hover)
     end
+end
+
+local function SetDetailText(label, value, width, height)
+    label:SetRegionSize(0, 0)
+    label:SetTruncatedString(value, width, nil, true)
+    label:SetRegionSize(width, height)
 end
 
 function TaskListPage:UpdateOfferControls(selected)
@@ -496,8 +436,12 @@ function TaskListPage:UpdateOfferControls(selected)
 
     for shares, choice in pairs(self.offer_choices or {}) do
         local selected_choice = selected.offer ~= nil and selected.offer.shares == shares
-        choice.image:SetTint(unpack(selected_choice and { .45, .85, .45, 1 } or { 1, 1, 1, 1 }))
+        Skin.SetSelected(choice, selected_choice)
         if selected.completed then choice:Disable() else choice:Enable() end
+        local offer = selected.offers[shares]
+        if offer and selected.offer then
+            Skin.Hint(choice, "提交 " .. tostring(offer.submit_count) .. " 个 " .. selected.offer.submit_name)
+        end
     end
 
     if self.submit_button ~= nil then
@@ -505,27 +449,93 @@ function TaskListPage:UpdateOfferControls(selected)
     end
 
     if self.status_text ~= nil then
-        self.status_text:SetString(selected.completed and "已完成" or "未完成")
-        self.status_text:SetColour(unpack(selected.completed and { .45, .85, .45, 1 } or UICOLOURS.BROWN_DARK))
+        self.status_text:SetString(selected.status)
+        self.status_text:SetColour(selected.completed and Skin.success or (selected.can_submit and Skin.accent or Skin.muted))
     end
 
-    local preview = selected.reward_preview or {}
-    for index, widget in ipairs(self.reward_preview_entries or {}) do
-        local reward = preview[index]
-        if reward ~= nil then
-            local atlas, texture = TaskBook.GetPrefabIcon(reward.prefab)
-            widget.icon:SetTexture(atlas or "images/global.xml", texture or "square.tex")
-            widget.icon:SetHoverText(TaskBook.GetPrefabName(reward.prefab))
-            widget.icon:Show()
-            widget.text:SetString(reward.is_food and "x" .. tostring(reward.count) or
-                (reward.reward_chance > 0 and reward.reward_chance < .005 and "<1%" or
-                    tostring(math.floor(reward.reward_chance * 100 + .5)) .. "%"))
-            widget.text:Show()
-        else
-            widget.icon:Hide()
-            widget.text:Hide()
-        end
+    local offer = selected.offer
+    if offer and self.wanted_icon then
+        local atlas, texture = TaskBook.GetPrefabIcon(offer.submit_prefab)
+        self.wanted_icon:SetTexture(atlas or ATLAS, texture or "icon_unknown.tex")
+        self.wanted_icon:ScaleToSize(42, 42)
+        SetDetailText(self.wanted_name, offer.submit_name .. " ×" .. tostring(offer.submit_count), 138, 27)
+        Skin.Hint(self.wanted_icon, offer.submit_name)
     end
+    if self.reward_grid then
+        self.reward_grid:SetItemsData(selected.reward_preview)
+    end
+end
+
+local function DetailLabel(parent, value, size, x, y, width, colour)
+    local label = parent:AddChild(Skin.Label(NEWFONT, size, nil, colour or Skin.ink))
+    SetDetailText(label, value, width, size + 6)
+    label:SetHAlign(ANCHOR_LEFT)
+    label:SetPosition(x, y)
+    label:SetClickable(false)
+    return label
+end
+
+function TaskListPage:CreateRewardGrid(rewards)
+    local parent = self.details_content
+    if #rewards == 0 then
+        DetailLabel(parent, "暂无可预览的奖励", 17, 0, -32, 328, Skin.muted)
+        return
+    end
+
+    local wide = #rewards == 1
+    local columns = wide and 1 or 2
+    local width = wide and 328 or 146
+    local row_height = wide and 60 or 44
+    local icon_size = wide and 34 or 26
+    local label_width = wide and 183 or width - 52
+    local rows = math.min(2, math.ceil(#rewards / columns))
+    local function CreateCard()
+        local card = Widget("task_reward")
+        card.face = Skin.Art(card, wide and "reward_wide" or "reward_half", width, wide and 54 or 40)
+        card.face:SetClickable(true)
+        card.icon = Skin.Art(card, "icon_unknown", icon_size, icon_size, (wide and 27 or 21) - width / 2, 0)
+        card.label = DetailLabel(card, "", wide and 20 or 17, wide and -21 or 18, wide and 0 or 8, label_width)
+        if wide then
+            card.caption = card:AddChild(Skin.Label(NEWFONT, 14, "", Skin.muted))
+            card.caption:SetPosition(120, 10)
+            card.caption:SetClickable(false)
+            card.value = card:AddChild(Text(CODEFONT, 20, "", Skin.accent))
+            card.value:SetPosition(120, -9)
+            card.value:SetClickable(false)
+        else
+            card.value = DetailLabel(card, "", 15, 18, -9, label_width, Skin.accent)
+        end
+        card.focus_forward = card.face
+        card:SetOnGainFocus(function()
+            if self.reward_grid then self.reward_grid:OnWidgetFocus(card) end
+        end)
+        return card
+    end
+    local function ApplyReward(_, card, reward)
+        if not reward then
+            card.face:ClearFocus()
+            card:Hide()
+            return
+        end
+        card:Show()
+        local name = TaskBook.GetPrefabName(reward.prefab)
+        local atlas, texture = TaskBook.GetPrefabIcon(reward.prefab)
+        card.icon:SetTexture(atlas or ATLAS, texture or "icon_unknown.tex")
+        card.icon:ScaleToSize(icon_size, icon_size)
+        SetDetailText(card.label, name, label_width, wide and 26 or 23)
+        if card.caption then card.caption:SetString(reward.is_food and "数量" or "概率") end
+        local chance = reward.reward_chance or 0
+        card.value:SetString(reward.is_food and "×" .. tostring(reward.count) or
+            (chance > 0 and chance < .005 and "<1%" or tostring(math.floor(chance * 100 + .5)) .. "%"))
+        Skin.Hint(card.face, name)
+    end
+    self.reward_grid = parent:AddChild(TEMPLATES.ScrollingGrid(rewards, {
+        widget_width = width + 6, widget_height = row_height, num_visible_rows = rows, num_columns = columns,
+        peek_percent = 0, item_ctor_fn = CreateCard, apply_fn = ApplyReward,
+        scrollbar_offset = 13, scrollbar_height_offset = rows == 1 and 26 or -8, allow_bottom_empty_row = true,
+    }))
+    self.reward_grid:SetPosition(wide and 0 or -11, -2 - rows * row_height / 2)
+    if #rewards > rows * columns then Skin.Scrollbar(self.reward_grid, nil, true) end
 end
 
 local function GetDetailSignature(entry)
@@ -533,7 +543,9 @@ local function GetDetailSignature(entry)
     local visual = entry.visual or {}
     return table.concat({
         entry.id, entry.target_prefab or "", tostring(visual.bank or ""), visual.build or "",
-        tostring(visual.facing or ""), visual.anim or "",
+        tostring(visual.facing or ""), visual.anim or "", tostring(#(entry.reward_preview or {})),
+        tostring(entry.offer ~= nil), tostring(entry.offers[1] and entry.offers[1].submit_count),
+        tostring(entry.offers[2] and entry.offers[2].submit_count), tostring(entry.offers[3] and entry.offers[3].submit_count),
     }, "\t")
 end
 
@@ -544,17 +556,25 @@ function TaskListPage:RefreshDetails()
     self.offer_choices = nil
     self.submit_button = nil
     self.status_text = nil
+    self.wanted_icon, self.wanted_name, self.reward_grid = nil, nil, nil
     local selected
     for _, entry in ipairs(self.entries or {}) do
         if entry.id == self.selected_id then selected = entry break end
     end
     if selected == nil then
         self.detail_signature = ""
+        self.details_selected_id = nil
+        ShowEmptyDetails(self.details_content, "tasks", "暂无符合条件的任务")
         return
     end
     self.detail_signature = GetDetailSignature(selected)
     self.details_selected_id = selected.id
 
+    local card = self.details_content
+    DetailLabel(card, selected.target_name, 27, -44, 212, 246)
+    Skin.Art(card, "task_status", 67, 22, 132, 212)
+    self.status_text = card:AddChild(Skin.Label(NEWFONT, 16, selected.status, Skin.ink))
+    self.status_text:SetPosition(132, 212)
     self.creature_mark_entries = {}
     local mark_icon_size = 18
     local mark_status_size = 15
@@ -563,10 +583,9 @@ function TaskListPage:RefreshDetails()
     for index, def in ipairs(CREATURE_MARK_DEFS) do
         local slot = self.details_content:AddChild(Widget("creature_mark_" .. def.key))
 
-        local icon = slot:AddChild(Image(def.atlas, def.image))
-        icon:ScaleToSize(mark_icon_size, mark_icon_size)
+        local icon = Skin.Icon(slot, def.icon, mark_icon_size)
 
-        local label = slot:AddChild(Text(HEADERFONT, 15, def.label, UICOLOURS.BROWN_DARK))
+        local label = slot:AddChild(Skin.Label(NEWFONT, 15, def.label, Skin.ink))
         local measured_w = label.GetRegionSize ~= nil and label:GetRegionSize() or nil
         local label_w = (type(measured_w) == "number" and measured_w > 0) and measured_w or def.text_width
         local item_w = mark_icon_size + mark_inner_gap + label_w + mark_inner_gap + mark_status_size
@@ -574,11 +593,11 @@ function TaskListPage:RefreshDetails()
         icon:SetPosition(-item_w / 2 + mark_icon_size / 2, 0)
         label:SetPosition(-item_w / 2 + mark_icon_size + mark_inner_gap + label_w / 2, 0)
 
-        local status_icon = slot:AddChild(Image("images/global_redux.xml", "close.tex"))
+        local status_icon = slot:AddChild(Image(ATLAS, "icon_pending.tex"))
         status_icon:ScaleToSize(12, 12)
         status_icon:SetPosition(item_w / 2 - mark_status_size / 2, 0)
 
-        local hit = slot:AddChild(Image("images/global.xml", "square.tex"))
+        local hit = slot:AddChild(Image(ATLAS, "pixel.tex"))
         hit:ScaleToSize(item_w + 8, 28)
         hit:SetTint(1, 1, 1, 0)
 
@@ -598,71 +617,36 @@ function TaskListPage:RefreshDetails()
     local total_mark_width = sum_mark_width + mark_gap * math.max(0, #self.creature_mark_entries - 1)
     local mark_cursor_x = -total_mark_width / 2
     for _, entry in ipairs(self.creature_mark_entries) do
-        entry.slot:SetPosition(mark_cursor_x + entry.width / 2, 221)
+        entry.slot:SetPosition(mark_cursor_x + entry.width / 2, 176)
         mark_cursor_x = mark_cursor_x + entry.width + mark_gap
     end
 
-    local top_horizontal = self.details_content:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
-    top_horizontal:ScaleToSize(330, 3)
-    top_horizontal:SetPosition(0, 198)
-    local horizontal = self.details_content:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
-    horizontal:ScaleToSize(330, 3)
-    horizontal:SetPosition(0, 42)
-    local vertical = self.details_content:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
-    vertical:ScaleToSize(3, 156)
-    vertical:SetPosition(0, 120)
-
-    local animal = self.details_content:AddChild(UIAnim())
-    if ShowTaskAnimal(animal, selected.visual, 136, 124, -88, 120) then
-    else
-        animal:Hide()
+    Skin.Divider(card, 336, 0, 151)
+    Skin.Art(card, "task_exchange", 336, 100, 0, 85)
+    local animal = card:AddChild(UIAnim())
+    animal:SetClickable(false)
+    if not ShowTaskAnimal(animal, selected.visual, 73, 73, -105, 85) then
         local target_atlas, target_texture = TaskBook.GetScrapbookPrefabIcon(selected.target_prefab)
-        local target_icon = self.details_content:AddChild(Image(target_atlas or "images/global.xml", target_texture or "square.tex"))
-        target_icon:ScaleToSize(104, 104)
-        target_icon:SetPosition(-88, 120)
-        target_icon:SetHoverText(selected.target_name)
+        local target_icon = card:AddChild(Image(target_atlas or ATLAS, target_texture or "icon_unknown.tex"))
+        target_icon:ScaleToSize(68, 68)
+        target_icon:SetPosition(-105, 85)
+        Skin.Hint(target_icon, selected.target_name)
     end
-    local wanted_title = self.details_content:AddChild(Text(HEADERFONT, 30, "它想要", UICOLOURS.BROWN_DARK))
-    wanted_title:SetPosition(88, 173)
     if selected.offer ~= nil then
-        local atlas, texture = TaskBook.GetPrefabIcon(selected.offer.submit_prefab)
-        local wanted_icon = self.details_content:AddChild(Image(atlas or "images/global.xml", texture or "square.tex"))
-        wanted_icon:ScaleToSize(62, 62)
-        wanted_icon:SetPosition(88, 106)
-        wanted_icon:SetHoverText(selected.offer.submit_name)
-    end
-    local possible_title = self.details_content:AddChild(Text(HEADERFONT, 18, "可能获得", UICOLOURS.BROWN_DARK))
-    possible_title:SetHAlign(ANCHOR_MIDDLE)
-    possible_title:SetPosition(0, 16)
-    self.reward_preview_entries = {}
-    local preview = selected.reward_preview or {}
-    local preview_count = math.max(1, #preview)
-    local preview_rows = preview_count > 5 and 2 or 1
-    local preview_columns = math.ceil(preview_count / preview_rows)
-    local preview_width = 280 / preview_columns
-    local preview_icon_size = math.max(18, math.min(preview_rows == 2 and 36 or 50, preview_width - 12))
-    for index = 1, preview_count do
-        local column = (index - 1) % preview_columns
-        local row = math.floor((index - 1) / preview_columns)
-        local x = -140 + (column + .5) * preview_width
-        local icon_y = preview_rows == 2 and (row == 0 and -30 or -82) or -43
-        local text_y = preview_rows == 2 and (row == 0 and -51 or -105) or -78
-        local entry = {}
-        entry.icon = self.details_content:AddChild(Image("images/global.xml", "square.tex"))
-        entry.icon:ScaleToSize(preview_icon_size, preview_icon_size)
-        entry.icon:SetPosition(x, icon_y)
-        entry.text = self.details_content:AddChild(Text(BODYTEXTFONT, 15, "", UICOLOURS.WHITE))
-        entry.text:SetPosition(x, text_y)
-        self.reward_preview_entries[index] = entry
+        self.wanted_icon = card:AddChild(Image(ATLAS, "icon_unknown.tex"))
+        self.wanted_icon:SetPosition(-8, 85)
+        DetailLabel(card, "需求物品", 16, 91, 101, 138, Skin.muted)
+        self.wanted_name = DetailLabel(card, "", 21, 91, 77, 138)
     end
 
+    DetailLabel(card, "可能获得", 20, 0, 15, 328)
+    self:CreateRewardGrid(selected.reward_preview or {})
+    Skin.Divider(card, 336, 0, -111)
     if selected.offer ~= nil then
-        local refuse = self.details_content:AddChild(TextButton())
-        refuse.image:SetSize(52, 32)
-        refuse:SetText("不给")
-        refuse:SetTextSize(20)
-        refuse:SetPosition(-121, -155)
-        refuse:SetHoverText("放弃该任务，有机会激怒它")
+        DetailLabel(card, "交付数量", 18, -107, -143, 114)
+        local refuse = Skin.Button(card, "decline", 74, 32, "拒绝", 18)
+        refuse:SetPosition(-128, -205)
+        Skin.Hint(refuse, "放弃该任务，有机会激怒它")
         refuse:SetOnClick(function()
             if MOD_RPC ~= nil and MOD_RPC.TendouKei ~= nil and MOD_RPC.TendouKei.RefuseTask ~= nil then
                 SendModRPCToServer(MOD_RPC.TendouKei.RefuseTask, selected.id)
@@ -673,26 +657,20 @@ function TaskListPage:RefreshDetails()
     for shares = 1, 3 do
         local offer = selected.offers ~= nil and selected.offers[shares] or nil
         if offer ~= nil then
-            local choice = self.details_content:AddChild(ImageButton(ATLAS, "cookbook_known.tex", "cookbook_known_selected.tex"))
-            choice:SetNormalScale(.36, .36)
-            choice:SetFocusScale(.4, .4)
-            choice:SetText(tostring(offer.submit_count))
-            choice:SetTextSize(19)
-            choice:SetPosition((shares - 2) * 54, -155)
+            local choice = Skin.Button(card, "amount", 46, 28, tostring(offer.submit_count), 18)
+            choice:SetFont(CODEFONT)
+            choice:SetDisabledFont(CODEFONT)
+            choice:SetPosition(81 + (shares - 2) * 56, -143)
             choice:SetOnClick(function()
                 if MOD_RPC ~= nil and MOD_RPC.TendouKei ~= nil and MOD_RPC.TendouKei.SetTaskShares ~= nil then
                     SendModRPCToServer(MOD_RPC.TendouKei.SetTaskShares, selected.id, shares)
                 end
             end)
-            choice:SetHoverText("提交 " .. tostring(offer.submit_count) .. " 个 " .. selected.offer.submit_name)
             self.offer_choices[shares] = choice
         end
     end
-    local submit = self.details_content:AddChild(TextButton())
-    submit.image:SetSize(112, 32)
-    submit:SetText("提交")
-    submit:SetTextSize(20)
-    submit:SetPosition(121, -155)
+    local submit = Skin.Button(card, "action_submit", 110, 32, "提交", 19)
+    submit:SetPosition(109, -205)
     submit:SetOnClick(function()
         if MOD_RPC ~= nil and MOD_RPC.TendouKei ~= nil and MOD_RPC.TendouKei.SubmitTask ~= nil then
             SendModRPCToServer(MOD_RPC.TendouKei.SubmitTask, selected.id)
@@ -700,13 +678,6 @@ function TaskListPage:RefreshDetails()
     end)
     self.submit_button = submit
 
-    local status = self.details_content:AddChild(Text(
-        HEADERFONT,
-        30,
-        selected.completed and "已完成" or "未完成",
-        selected.completed and { .45, .85, .45, 1 } or UICOLOURS.BROWN_DARK))
-    status:SetPosition(0, -202)
-    self.status_text = status
     self:UpdateOfferControls(selected)
 end
 
@@ -866,44 +837,43 @@ local TaskPage = Class(Widget, function(self, owner)
     self.protocol_signature = nil
 
     self.details_root = self:AddChild(Widget("details_root"))
-    self.details_root:SetPosition(GRID_WIDTH / 2 + 30, 0)
-    AddDetailPanel(self.details_root)
-
+    self.details_root:SetPosition(216, 0)
+    Skin.Panel(self.details_root, 423, 434, 0, 24)
     self.settings_root = self:AddChild(Widget("client_settings_root"))
-    self.settings_root:SetPosition(-GRID_WIDTH / 2 - 30, 0)
-    AddDetailPanel(self.settings_root)
-    local feedback_text = self.settings_root:AddChild(Text(HEADERFONT, 17, "天童凯伊bug反馈Q群: 711300573", UICOLOURS.BROWN_DARK))
-    feedback_text:SetRegionSize(340, 24)
-    feedback_text:SetHAlign(ANCHOR_MIDDLE)
-    feedback_text:SetPosition(0, 238)
-    local settings_title = self.settings_root:AddChild(Text(HEADERFONT, 22, "快捷键设定", UICOLOURS.BROWN_DARK))
-    settings_title:SetPosition(0, 210)
+    self.settings_root:SetPosition(-215, 0)
+    Skin.Panel(self.settings_root, 423, 434, 0, 24)
 
-    local function CreateSmallSettingsButton(x, y)
-        local button = self.settings_root:AddChild(ImageButton(
-            ATLAS,
-            "cookbook_known.tex",
-            "cookbook_known.tex"
-        ))
-        button:ForceImageSize(72, 32)
-        button:SetFont(HEADERFONT)
-        button:SetTextSize(20)
-        button:SetTextColour(UICOLOURS.BROWN_DARK)
-        button.scale_on_focus = false
-        button:SetPosition(x, y)
+    local settings_title = self.settings_root:AddChild(Skin.Label(NEWFONT, 24, "快捷键设定", Skin.ink))
+    settings_title:SetPosition(-135, 214)
+    local feedback_text = self.settings_root:AddChild(Skin.Label(NEWFONT, 15, "天童凯伊bug反馈Q群: 711300573", Skin.muted))
+    feedback_text:SetRegionSize(251, 24)
+    feedback_text:SetHAlign(ANCHOR_RIGHT)
+    feedback_text:SetPosition(64, 214)
+    Skin.Divider(self.settings_root, 380, 0, 195)
+
+    local function CreateCycleButton(y)
+        local button = Skin.Button(self.settings_root, "setting_cycle", 81, 32, nil, 18)
+        button:SetPosition(151, y)
+        button.text:SetPosition(-9, 0)
         return button
     end
 
     self.key_buttons = {}
     local function AddKeyBinding(label, action, y)
-        local text = self.settings_root:AddChild(Text(HEADERFONT, 18, label, UICOLOURS.BROWN_DARK))
+        local text = self.settings_root:AddChild(Skin.Label(NEWFONT, 18, label, Skin.ink))
         text:SetRegionSize(94, 30)
         text:SetHAlign(ANCHOR_LEFT)
-        text:SetPosition(-129, y)
-        local button = CreateSmallSettingsButton(-43, y)
-        button:SetHoverText("点击绑定")
+        text:SetPosition(-143, y)
+        local button = Skin.Button(self.settings_root, "keycap", 81, 32, nil, 18)
+        button:SetPosition(-51, y)
+        Skin.Icon(button, "status_" .. action, 17, -25, 1, Skin.white)
+        button.text:SetPosition(11, 1)
+        local key_font = Skin.Font(CODEFONT)
+        button:SetFont(key_font)
+        button:SetDisabledFont(key_font)
+        Skin.Hint(button, "点击绑定")
         button:SetOnClick(function()
-            button:SetText("按下按键")
+            SetKeycapText(button, "按下按键")
             ClientSettings:BeginCapture(action, function()
                 if self.inst:IsValid() then
                     self:RefreshClientSettings()
@@ -913,58 +883,59 @@ local TaskPage = Class(Widget, function(self, owner)
         self.key_buttons[action] = button
     end
 
-    AddKeyBinding("冰火", "flame", 145)
-    AddKeyBinding("无人机轮盘", "rotor", 88)
-    AddKeyBinding("无人机驾驶", "rotor_pilot", 31)
-    AddKeyBinding("冒险手记", "task_book", -22)
+    AddKeyBinding("冰火", "flame", 168)
+    AddKeyBinding("无人机轮盘", "rotor", 125)
+    AddKeyBinding("无人机驾驶", "rotor_pilot", 82)
+    AddKeyBinding("冒险手记", "task_book", 39)
 
-    local alice_display_mode_button = CreateSmallSettingsButton(49, 145)
+    local alice_display_mode_button = CreateCycleButton(168)
     alice_display_mode_button:SetOnClick(function()
         ClientSettings:CycleMiniAliceDisplayMode()
     end)
     self.mini_alice_display_mode_button = alice_display_mode_button
-    local alice_display_mode_label = self.settings_root:AddChild(Text(
-        HEADERFONT,
+    local alice_display_mode_label = self.settings_root:AddChild(Skin.Label(
+        NEWFONT,
         19,
         "爱丽丝格子",
-        UICOLOURS.BROWN_DARK
+        Skin.ink
     ))
-    alice_display_mode_label:SetRegionSize(70, 30)
-    alice_display_mode_label:SetHAlign(ANCHOR_RIGHT)
-    alice_display_mode_label:SetPosition(120, 145)
+    alice_display_mode_label:SetRegionSize(94, 30)
+    alice_display_mode_label:SetHAlign(ANCHOR_LEFT)
+    alice_display_mode_label:SetPosition(55, 168)
 
-    local alice_fusion_pages_button = CreateSmallSettingsButton(49, 88)
+    local alice_fusion_pages_button = CreateCycleButton(125)
     alice_fusion_pages_button:SetOnClick(function()
         ClientSettings:CycleMiniAliceFusionPages()
     end)
     self.mini_alice_fusion_pages_button = alice_fusion_pages_button
-    local alice_fusion_pages_label = self.settings_root:AddChild(Text(
-        HEADERFONT,
+    local alice_fusion_pages_label = self.settings_root:AddChild(Skin.Label(
+        NEWFONT,
         19,
         "融合页数",
-        UICOLOURS.BROWN_DARK
+        Skin.ink
     ))
-    alice_fusion_pages_label:SetRegionSize(70, 30)
-    alice_fusion_pages_label:SetHAlign(ANCHOR_RIGHT)
-    alice_fusion_pages_label:SetPosition(120, 88)
+    alice_fusion_pages_label:SetRegionSize(94, 30)
+    alice_fusion_pages_label:SetHAlign(ANCHOR_LEFT)
+    alice_fusion_pages_label:SetPosition(55, 125)
 
-    local alice_mode_button = CreateSmallSettingsButton(49, 31)
+    local alice_mode_button = CreateCycleButton(82)
     alice_mode_button:SetOnClick(function()
         ClientSettings:CycleMiniAliceArrowMode()
     end)
     self.mini_alice_arrow_mode_button = alice_mode_button
-    local alice_mode_label = self.settings_root:AddChild(Text(
-        HEADERFONT,
+    local alice_mode_label = self.settings_root:AddChild(Skin.Label(
+        NEWFONT,
         19,
         "爱丽丝翻页",
-        UICOLOURS.BROWN_DARK
+        Skin.ink
     ))
-    alice_mode_label:SetRegionSize(70, 30)
-    alice_mode_label:SetHAlign(ANCHOR_RIGHT)
-    alice_mode_label:SetPosition(120, 31)
+    alice_mode_label:SetRegionSize(94, 30)
+    alice_mode_label:SetHAlign(ANCHOR_LEFT)
+    alice_mode_label:SetPosition(55, 82)
 
-    local priority_title = self.settings_root:AddChild(Text(HEADERFONT, 18, "右键优先级（重新装备 CD 后生效）", UICOLOURS.BROWN_DARK))
-    priority_title:SetPosition(0, -58)
+    local priority_title = self.settings_root:AddChild(Skin.Label(NEWFONT, 18, "右键优先级（重新装备 CD 后生效）", Skin.ink))
+    priority_title:SetPosition(0, -5)
+    Skin.Divider(self.settings_root, 380, 0, -22)
     self.priority_spinners = {}
     local priority_options = {
         { text = "格挡", data = "guard" },
@@ -972,22 +943,12 @@ local TaskPage = Class(Widget, function(self, owner)
         { text = "冲刺", data = "dash" },
     }
     for index = 1, 3 do
-        local label = self.settings_root:AddChild(Text(HEADERFONT, 18, "优先级 " .. tostring(index), UICOLOURS.BROWN_DARK))
+        local label = self.settings_root:AddChild(Skin.Label(NEWFONT, 18, "优先级 " .. tostring(index), Skin.ink))
         label:SetRegionSize(130, 28)
         label:SetHAlign(ANCHOR_LEFT)
-        label:SetPosition(-30, -100 - (index - 1) * 48)
-        local spinner = self.settings_root:AddChild(Spinner(
-            priority_options,
-            112,
-            28,
-            { font = HEADERFONT, size = 18 },
-            nil,
-            ATLAS,
-            nil,
-            true
-        ))
-        spinner:SetTextColour(UICOLOURS.BROWN_DARK)
-        spinner:SetPosition(70, -100 - (index - 1) * 48)
+        label:SetPosition(-116, -54 - (index - 1) * 48)
+        local spinner = Skin.Spinner(self.settings_root, priority_options, "field_priority", 154, 29)
+        spinner:SetPosition(93, -54 - (index - 1) * 48)
         spinner:SetOnChangedFn(function(value)
             if not self.updating_client_settings then
                 ClientSettings:SetPrioritySlot(index, value)
@@ -998,21 +959,20 @@ local TaskPage = Class(Widget, function(self, owner)
 
     self.status_values_root = self.details_root:AddChild(Widget("status_values_root"))
     local function AddStatusValue(label, y)
-        local label_text = self.status_values_root:AddChild(Text(HEADERFONT, 24, label, UICOLOURS.BROWN_DARK))
+        local label_text = self.status_values_root:AddChild(Skin.Label(NEWFONT, 24, label, Skin.ink))
         label_text:SetRegionSize(70, 32)
         label_text:SetHAlign(ANCHOR_LEFT)
-        label_text:SetPosition(-125, y)
-        local value_text = self.status_values_root:AddChild(Text(BODYTEXTFONT, 22, "-", UICOLOURS.GOLD))
-        value_text:SetRegionSize(300, 32)
-        value_text:SetHAlign(ANCHOR_LEFT)
-        value_text:SetPosition(70, y)
+        label_text:SetPosition(-146, y)
+        local value_text = self.status_values_root:AddChild(Text(CODEFONT, 19, "", Skin.accent))
+        value_text:SetPosition(0, y)
         return value_text
     end
-    self.attack_status_value = AddStatusValue("攻击", 218)
-    self.defense_status_value = AddStatusValue("防御", 190)
+    self.attack_status_value = AddStatusValue("攻击", 209)
+    self.defense_status_value = AddStatusValue("防御", 181)
 
     self.protocol_ring = self.details_root:AddChild(Widget("protocol_ring"))
-    self.protocol_ring:SetPosition(0, -8)
+    self.protocol_ring:SetPosition(0, 10)
+    Skin.Art(self.protocol_ring, "portrait_scene", 384, 265)
     self:CreatePlayerPortrait()
     self:CreateMusicControls()
     self:RefreshProtocolRing(true)
@@ -1067,8 +1027,8 @@ function TaskPage:CreatePlayerPortrait()
     self.portrait:SetSkins(prefab, KEI_SKIN_OPTIONS[self.preview_skin_index].skin, clothing or {})
     self.portrait.puppet.anim:SetFacing(KEI_PORTRAIT_FACINGS[self.view_index])
 
-    self.portrait_view_left = CreatePortraitArrow(self.protocol_ring, -84, 0, true, .55)
-    self.portrait_view_right = CreatePortraitArrow(self.protocol_ring, 84, 0, false, .55)
+    self.portrait_view_left = CreatePortraitArrow(self.protocol_ring, -81, 0, true, 27)
+    self.portrait_view_right = CreatePortraitArrow(self.protocol_ring, 81, 0, false, 27)
     self.portrait_view_left:SetOnClick(function()
         self.view_index = (self.view_index - 2) % #KEI_PORTRAIT_FACINGS + 1
         self.portrait.puppet.anim:SetFacing(KEI_PORTRAIT_FACINGS[self.view_index])
@@ -1079,26 +1039,17 @@ function TaskPage:CreatePlayerPortrait()
     end)
 
     self.skin_selector = self.details_root:AddChild(Widget("skin_selector"))
-    self.skin_selector:SetPosition(0, -194)
-    self.skin_name_background = CreateAtlasBackground(
-        self.skin_selector, ATLAS, "quagmire_recipe_menu_block.tex", 148, 32
-    )
-    self.skin_left = CreatePortraitArrow(self.skin_selector, -100, 0, true, .5)
-    self.skin_right = CreatePortraitArrow(self.skin_selector, 100, 0, false, .5)
-    self.skin_name = self.skin_selector:AddChild(Text(HEADERFONT, 21, "", UICOLOURS.BROWN_DARK))
-    self.skin_name:SetRegionSize(150, 30)
-    self.skin_name:SetHAlign(ANCHOR_MIDDLE)
-    self.skin_name:SetPosition(0, 0)
-
-    self.dressup_button = self.details_root:AddChild(TextButton())
-    self.dressup_button:SetText("换装")
-    self.dressup_button:SetTextSize(20)
-    self.dressup_button:SetTextColour(UICOLOURS.GOLD)
-    self.dressup_button:SetTextFocusColour(UICOLOURS.GOLD)
-    self.dressup_button.image:SetTexture(ATLAS, "quagmire_recipe_tab_inactive.tex")
-    self.dressup_button.image:ScaleToSize(100, 32)
-    self.dressup_button.image:MoveToBack()
-    self.dressup_button:SetPosition(0, -231)
+    self.skin_selector:SetPosition(-52, -156)
+    Skin.Art(self.skin_selector, "field_skin_normal", 208, 30)
+    self.skin_left = Skin.Button(self.skin_selector, "arrow_status_left", 30, 30)
+    self.skin_right = Skin.Button(self.skin_selector, "arrow_status_right", 30, 30)
+    self.skin_left:SetPosition(-89, 0)
+    self.skin_right:SetPosition(89, 0)
+    self.skin_name = self.skin_selector:AddChild(Skin.Label(NEWFONT, 20, "", Skin.white))
+    self.skin_name:SetRegionSize(132, 30)
+    self.dressup_button = Skin.Button(self.details_root, "action_equip", 91, 33, "换装", 20)
+    self.dressup_button:SetPosition(132, -156)
+    self.dressup_button.text:SetPosition(11, 1)
 
     local function SelectSkin(index)
         self.preview_skin_index = (index - 1) % #KEI_SKIN_OPTIONS + 1
@@ -1134,6 +1085,15 @@ function TaskPage:CreatePlayerPortrait()
     self.skin_name:SetString(KEI_SKIN_OPTIONS[self.preview_skin_index].name)
 end
 
+local function UpdateMusicBadge(button, value, label)
+    local texture = "icon_status_audio_" .. value .. ".tex"
+    if button.glyph.texture ~= texture then
+        button.glyph:SetTexture(ATLAS, texture)
+        button.glyph:ScaleToSize(16, 16)
+    end
+    if button.text:GetString() ~= label then button:SetText(label) end
+end
+
 function TaskPage:RefreshMusicControls()
     if self.music_track_button == nil or MusicAPI == nil then
         return
@@ -1141,14 +1101,23 @@ function TaskPage:RefreshMusicControls()
 
     local index = MusicAPI:GetCurrentIndex()
     local title = MusicAPI:GetTrackTitle(index)
-    if MusicAPI:IsPlaying() then
-        self.music_track_button:SetString(title)
-    else
-        self.music_track_button:SetString(title .. "（已暂停）")
+    local playing = MusicAPI:IsPlaying()
+    local caption = playing and title or title .. "（已暂停）"
+    if self.music_caption ~= caption then
+        self.music_caption = caption
+        self.music_track_button.text:SetTruncatedString(caption, 211, nil, true)
+        Skin.Hint(self.music_track_button, caption .. " · 播放列表")
     end
-    self.music_pause_button:SetText(MusicAPI:IsPlaying() and "||" or ">")
-    self.music_mode_button:SetText(MusicAPI:GetMode() == "public" and "众乐乐" or "独乐乐")
-    self.music_rule_button:SetText(MUSIC_RULE_LABELS[MusicAPI:GetRule()] or MUSIC_RULE_LABELS.sequence)
+    if self.music_playing ~= playing then
+        self.music_playing = playing
+        self.play_icon:SetTexture(ATLAS, playing and "icon_pause.tex" or "icon_play.tex")
+        self.play_icon:ScaleToSize(20, 20)
+    end
+    local mode = MusicAPI:GetMode() == "public" and "public" or "local"
+    local rule = MusicAPI:GetRule()
+    if not MUSIC_RULE_LABELS[rule] then rule = "sequence" end
+    UpdateMusicBadge(self.music_mode_button, mode, mode == "public" and "众乐乐" or "独乐乐")
+    UpdateMusicBadge(self.music_rule_button, rule, MUSIC_RULE_LABELS[rule])
     self.music_volume_value:SetString(string.format("%d%%", math.floor(MusicAPI:GetVolume() * 100 + .5)))
 end
 
@@ -1167,21 +1136,30 @@ function TaskPage:OpenMusicList()
 
     self.music_list_open = true
 
-    -- A transparent button catches clicks that are outside the list. It is
-    -- inserted before the list so the list remains clickable above it.
-    self.music_dismiss = self:AddChild(ImageButton("images/global.xml", "square.tex"))
-    self.music_dismiss:ForceImageSize(900, 550)
-    self.music_dismiss.image:SetTint(1, 1, 1, 0)
+    -- Keep the modal and its scroll hit targets above the dimmed book.
+    self.music_dismiss = self:AddChild(ImageButton(ATLAS, "pixel.tex"))
     self.music_dismiss.scale_on_focus = false
     self.music_dismiss.move_on_click = false
-    self.music_dismiss:SetOnClick(function()
-        self:CloseMusicList()
-    end)
+    self.music_dismiss:ForceImageSize(920, 612)
+    self.music_dismiss:SetPosition(0, 16)
+    self.music_dismiss.image:SetTint(.07, .15, .23, .55)
+    self.music_dismiss:SetOnClick(function() self:CloseMusicList() end)
 
-    self.music_list_root = self:AddChild(TEMPLATES.RectangleWindow(560, 280))
-    self.music_list_root:SetPosition(0, -125)
-
+    self.music_list_root = self:AddChild(Widget("kei_playlist"))
     local titles = MusicAPI:GetTrackTitles()
+    local visible_rows = math.clamp(math.ceil(#titles / 2), 1, 7)
+    local panel_height = visible_rows * 28 + 96
+    local top = panel_height / 2
+    Skin.Panel(self.music_list_root, 608, panel_height, 0, 0, true)
+    local title = self.music_list_root:AddChild(Skin.Label(NEWFONT, 24, "播放列表", Skin.ink))
+    title:SetPosition(-221, top - 28)
+    Skin.Divider(self.music_list_root, 547, 0, top - 51)
+    local close = Skin.Button(self.music_list_root, "queue_close", 30, 30)
+    close:SetPosition(266, top - 28)
+    Skin.Icon(close, "close", 18)
+    close:SetHelpTextMessage("关闭播放列表")
+    close:SetOnClick(function() self:CloseMusicList() end)
+
     local function ItemConstructor(_, index)
         local widget = Widget("kei_music_item_" .. tostring(index))
         widget:SetOnGainFocus(function()
@@ -1189,13 +1167,8 @@ function TaskPage:OpenMusicList()
                 self.music_list:OnWidgetFocus(widget)
             end
         end)
-        widget.backing = widget:AddChild(TEMPLATES.ListItemBackground(250, 28, function() end))
-        widget.backing.move_on_click = false
-        widget.name = widget:AddChild(Text(BODYTEXTFONT, 15, ""))
-        widget.name:SetRegionSize(242, 26)
-        widget.name:SetHAlign(ANCHOR_MIDDLE)
-        widget.name:SetVAlign(ANCHOR_MIDDLE)
-        widget.name:SetPosition(0, 0)
+        widget.backing = Skin.Button(widget, "row", 246, 27, " ", 16)
+        widget.backing:SetOnClick(function() self:SelectMusicTrack(widget.item_index) end)
         widget.focus_forward = widget.backing
         return widget
     end
@@ -1207,25 +1180,29 @@ function TaskPage:OpenMusicList()
             return
         end
         widget:Show()
-        widget.name:SetString(title)
-        widget.name:SetColour(UICOLOURS.BROWN_DARK)
-        widget.backing:SetOnClick(function()
-            self:SelectMusicTrack(widget.item_index)
-        end)
+        widget.backing.text:SetPosition(4, 0)
+        widget.backing.text:SetTruncatedString(title, 211, nil, true)
+        Skin.Hint(widget.backing, title)
+        -- The current song remains clickable to restart it.
+        widget.backing.AllowOnControlWhenSelected = true
+        Skin.SetSelected(widget.backing, index == MusicAPI:GetCurrentIndex())
         widget.focus_forward = widget.backing
     end
 
     self.music_list = self.music_list_root:AddChild(TEMPLATES.ScrollingGrid(titles, {
         widget_width = 250,
         widget_height = 28,
-        num_visible_rows = 7,
+        num_visible_rows = visible_rows,
         num_columns = 2,
         item_ctor_fn = ItemConstructor,
         apply_fn = ApplyItem,
         scrollbar_offset = 28,
-        scrollbar_height_offset = -70,
+        scrollbar_height_offset = -37,
+        peek_percent = 0,
         allow_bottom_empty_row = true,
     }))
+    self.music_list:SetPosition(0, -18)
+    Skin.Scrollbar(self.music_list)
     self.music_list_root.focus_forward = self.music_list
     self.music_list_root:MoveToFront()
     self.music_list_root:SetFocus()
@@ -1246,83 +1223,47 @@ end
 
 function TaskPage:CreateMusicControls()
     self.music_root = self:AddChild(Widget("kei_music_controls"))
-    self.music_root:SetPosition(0, -178)
+    self.music_root:SetPosition(0, -241)
+    Skin.Art(self.music_root, "music_dock", 854, 64)
+    Skin.Icon(self.music_root, "sound", 31, -396, 0, Skin.cyan)
+    self.music_track_button = Skin.Button(self.music_root, "media_title", 269, 34, "播放列表", 18)
+    self.music_track_button:SetPosition(-231, 0)
+    self.music_track_button.text:SetPosition(-14, 0)
+    Skin.Icon(self.music_track_button, "list", 18, 114, 0, Skin.white)
+    self.music_track_button:SetOnClick(function() self:OpenMusicList() end)
 
-    -- Keep the five rows compact enough to stay inside the highlighted area:
-    -- icon, volume, audience, playback rule, then track controls.
-    self.music_volume_icon = self.music_root:AddChild(Text(HEADERFONT, 22, "♪", UICOLOURS.BROWN_DARK))
-    self.music_volume_icon:SetPosition(0, 42)
-    self.music_volume_icon:SetHAlign(ANCHOR_MIDDLE)
-    self.music_volume_icon:SetRegionSize(26, 22)
-
-    self.music_volume_minus = CreateCompactMusicButton(self.music_root, "-", 22, 18)
-    self.music_volume_minus:SetPosition(-25, 21)
-    self.music_volume_minus:SetHelpTextMessage("减小音量")
-    self.music_volume_minus:SetOnClick(function()
-        if MusicAPI ~= nil then MusicAPI:SetVolume(MusicAPI:GetVolume() - .1) end
-        self:RefreshMusicControls()
-    end)
-    self.music_volume_value = self.music_root:AddChild(Text(BODYTEXTFONT, 12, "50%", UICOLOURS.GOLD))
-    self.music_volume_value:SetPosition(0, 21)
-    self.music_volume_value:SetHAlign(ANCHOR_MIDDLE)
-    self.music_volume_value:SetRegionSize(28, 18)
-    self.music_volume_plus = CreateCompactMusicButton(self.music_root, "+", 22, 18)
-    self.music_volume_plus:SetPosition(25, 21)
-    self.music_volume_plus:SetHelpTextMessage("增大音量")
-    self.music_volume_plus:SetOnClick(function()
-        if MusicAPI ~= nil then MusicAPI:SetVolume(MusicAPI:GetVolume() + .1) end
-        self:RefreshMusicControls()
-    end)
-
-    self.music_mode_button = CreateCompactMusicButton(self.music_root, "独乐乐", 76, 18)
-    self.music_mode_button:SetPosition(0, 0)
-    self.music_mode_button:SetHelpTextMessage("切换独乐乐或众乐乐")
-    self.music_mode_button:SetOnClick(function()
-        if MusicAPI ~= nil then
-            MusicAPI:SetMode(MusicAPI:GetMode() == "public" and "local" or "public")
+    local function MusicButton(family, x, width, label, icon, help, action)
+        local button = Skin.Button(self.music_root, family, width, 32, label, 17)
+        button:SetPosition(x, 0)
+        if label and icon then
+            button.glyph = Skin.Icon(button, icon, 16, -width / 2 + 15, 1, Skin.white)
+            button.text:SetPosition(12, 0)
+        elseif icon then
+            button.glyph = Skin.Icon(button, icon, 20, 0, 0, family == "media_play" and Skin.ink or Skin.white)
         end
-        self:RefreshMusicControls()
-    end)
+        button:SetHelpTextMessage(help)
+        Skin.Hint(button, help)
+        button:SetOnClick(function()
+            if MusicAPI ~= nil then action() end
+            self:RefreshMusicControls()
+        end)
+        return button
+    end
 
-    self.music_rule_button = CreateCompactMusicButton(self.music_root, "顺序播放", 76, 18)
-    self.music_rule_button:SetPosition(0, -21)
-    self.music_rule_button:SetHelpTextMessage("切换播放规则")
-    self.music_rule_button:SetOnClick(function()
-        if MusicAPI ~= nil then MusicAPI:CycleRule() end
-        self:RefreshMusicControls()
+    MusicButton("media_key", -68, 32, nil, "prev", "上一首", function() MusicAPI:Previous() end)
+    local play = MusicButton("media_play", -28, 32, nil, "pause", "暂停或继续", function()
+        if MusicAPI:IsPlaying() then MusicAPI:Pause() else MusicAPI:Play() end
     end)
-
-    self.music_previous_button = CreateCompactMusicButton(self.music_root, "|<", 24, 18)
-    self.music_previous_button:SetPosition(-31, -42)
-    self.music_previous_button:SetHelpTextMessage("上一首")
-    self.music_previous_button:SetOnClick(function()
-        if MusicAPI ~= nil then MusicAPI:Previous() end
-        self:RefreshMusicControls()
+    self.play_icon = play.glyph
+    MusicButton("media_next", 12, 32, nil, "next", "下一首", function() MusicAPI:Next() end)
+    self.music_mode_button = MusicButton("media_mode", 84, 88, "独乐乐", "status_audio_local", "切换独乐乐或众乐乐", function()
+        MusicAPI:SetMode(MusicAPI:GetMode() == "public" and "local" or "public")
     end)
-
-    self.music_pause_button = CreateCompactMusicButton(self.music_root, "||", 24, 18)
-    self.music_pause_button:SetPosition(0, -42)
-    self.music_pause_button:SetHelpTextMessage("暂停或继续")
-    self.music_pause_button:SetOnClick(function()
-        if MusicAPI ~= nil then
-            if MusicAPI:IsPlaying() then MusicAPI:Pause() else MusicAPI:Play() end
-        end
-        self:RefreshMusicControls()
-    end)
-
-    self.music_next_button = CreateCompactMusicButton(self.music_root, ">|", 24, 18)
-    self.music_next_button:SetPosition(31, -42)
-    self.music_next_button:SetHelpTextMessage("下一首")
-    self.music_next_button:SetOnClick(function()
-        if MusicAPI ~= nil then MusicAPI:Next() end
-        self:RefreshMusicControls()
-    end)
-
-    self.music_track_button = self:AddChild(Text(HEADERFONT, 17, "", UICOLOURS.BROWN_DARK))
-    self.music_track_button:SetPosition(0, -260)
-    self.music_track_button:SetRegionSize(460, 30)
-    self.music_track_button:SetHAlign(ANCHOR_MIDDLE)
-    self.music_track_button:SetVAlign(ANCHOR_MIDDLE)
+    self.music_rule_button = MusicButton("media_rule", 191, 106, "顺序播放", "status_audio_sequence", "切换播放规则", function() MusicAPI:CycleRule() end)
+    MusicButton("media_volume", 274, 32, nil, "minus", "减小音量", function() MusicAPI:SetVolume(MusicAPI:GetVolume() - .1) end)
+    self.music_volume_value = self.music_root:AddChild(Text(CODEFONT, 18, "50%", Skin.white))
+    self.music_volume_value:SetPosition(321, 0)
+    MusicButton("media_plus", 366, 32, nil, "plus", "增大音量", function() MusicAPI:SetVolume(MusicAPI:GetVolume() + .1) end)
     self:RefreshMusicControls()
 end
 
@@ -1335,7 +1276,7 @@ end
 
 function TaskPage:RefreshClientSettings()
     for action, button in pairs(self.key_buttons or {}) do
-        button:SetText(ClientSettings:GetKeyName(ClientSettings:GetBinding(action)))
+        SetKeycapText(button, ClientSettings:GetKeyName(ClientSettings:GetBinding(action)))
     end
     self.updating_client_settings = true
     for index, spinner in ipairs(self.priority_spinners or {}) do
@@ -1344,17 +1285,17 @@ function TaskPage:RefreshClientSettings()
     if self.mini_alice_display_mode_button ~= nil then
         local mode = ClientSettings:GetMiniAliceDisplayMode()
         self.mini_alice_display_mode_button:SetText(MiniAlice.GetDisplayModeName(mode))
-        self.mini_alice_display_mode_button:SetHoverText(MiniAlice.GetDisplayModeRule(mode))
+        Skin.Hint(self.mini_alice_display_mode_button, MiniAlice.GetDisplayModeRule(mode))
     end
     if self.mini_alice_fusion_pages_button ~= nil then
         local pages = ClientSettings:GetMiniAliceFusionPages()
         self.mini_alice_fusion_pages_button:SetText(tostring(pages) .. "页")
-        self.mini_alice_fusion_pages_button:SetHoverText("融合模式同时展开的页数")
+        Skin.Hint(self.mini_alice_fusion_pages_button, "融合模式同时展开的页数")
     end
     if self.mini_alice_arrow_mode_button ~= nil then
         local mode = ClientSettings:GetMiniAliceArrowMode()
         self.mini_alice_arrow_mode_button:SetText(MiniAlice.GetArrowModeName(mode))
-        self.mini_alice_arrow_mode_button:SetHoverText(MiniAlice.GetArrowModeRule(mode))
+        Skin.Hint(self.mini_alice_arrow_mode_button, MiniAlice.GetArrowModeRule(mode))
     end
     self.updating_client_settings = nil
 end
@@ -1365,12 +1306,17 @@ function TaskPage:RefreshCombatStatusValues()
         and owner._kei_status_attack_detail:value() or ""
     local defense_detail = owner ~= nil and owner._kei_status_defense_detail ~= nil
         and owner._kei_status_defense_detail:value() or ""
-    if self.attack_status_value ~= nil then
-        self.attack_status_value:SetString(attack_detail ~= "" and attack_detail or "-")
+    local function FitValue(widget, detail)
+        local value = detail ~= "" and detail or "-"
+        if widget:GetString() ~= value then
+            widget:SetSize(19)
+            widget:SetAutoSizingString(value, 314)
+            local width = widget:GetRegionSize()
+            widget:SetPosition(-120 + width / 2, widget:GetPosition().y)
+        end
     end
-    if self.defense_status_value ~= nil then
-        self.defense_status_value:SetString(defense_detail ~= "" and defense_detail or "-")
-    end
+    FitValue(self.attack_status_value, attack_detail)
+    FitValue(self.defense_status_value, defense_detail)
 end
 
 function TaskPage:RefreshProtocolRing(force)
@@ -1389,10 +1335,10 @@ function TaskPage:RefreshProtocolRing(force)
     self.protocol_icons = {}
 
     local count = #protocols
-    local radius = 132
+    local radius = 104
     for index, protocol in ipairs(protocols) do
         local icon = self.protocol_ring:AddChild(Image(protocol.atlas, protocol.image))
-        icon:ScaleToSize(54, 54)
+        icon:ScaleToSize(43, 43)
         local angle = math.pi / 2 - (index - 1) * (2 * math.pi) / count
         icon:SetPosition(math.cos(angle) * radius, math.sin(angle) * radius)
         table.insert(self.protocol_icons, icon)
@@ -1400,18 +1346,9 @@ function TaskPage:RefreshProtocolRing(force)
 
     if self.portrait ~= nil then
         self.portrait:MoveToFront()
+        self.portrait_view_left:MoveToFront()
+        self.portrait_view_right:MoveToFront()
     end
-end
-
-function TaskPage:OnMouseButton(button, down, x, y)
-    if TaskPage._base.OnMouseButton(self, button, down, x, y) then
-        return true
-    end
-    if self.music_list_open and not down then
-        self:CloseMusicList()
-        return true
-    end
-    return false
 end
 
 function TaskPage:OnUpdate(dt)
@@ -1433,8 +1370,7 @@ function TaskPage:OnUpdate(dt)
     end
 end
 
-function TaskPage:OnRemoveEntity()
-    self:CloseMusicList()
+function TaskPage:Kill()
     if self._client_settings_listener ~= nil then
         ClientSettings:Unsubscribe(self._client_settings_listener)
         self._client_settings_listener = nil
@@ -1444,6 +1380,7 @@ function TaskPage:OnRemoveEntity()
         self.inst:RemoveEventCallback("kei_protocol_slot_visuals_dirty", self._protocol_slots_dirty_fn, self.owner)
         self.inst:RemoveEventCallback("kei_status_combat_dirty", self._combat_status_dirty_fn, self.owner)
     end
+    TaskPage._base.Kill(self)
 end
 
 local DataPage = Class(Widget, function(self, owner)
@@ -1459,78 +1396,15 @@ local DataPage = Class(Widget, function(self, owner)
 end)
 
 function DataPage:CreateLayout()
-    self.gridroot = self:AddChild(Widget("grid_root"))
-    self.gridroot:SetPosition(-180, -35)
-    self.details_root = self:AddChild(Widget("details_root"))
-    self.details_root:SetPosition(GRID_WIDTH / 2 + 30, 0)
-    AddDetailPanel(self.details_root)
-
-    local title = self:AddChild(Text(HEADERFONT, 18, "协议数据", UICOLOURS.BROWN_DARK))
-    title:SetHAlign(ANCHOR_RIGHT)
-    title:SetPosition(-310, 229)
-    local line = self:AddChild(Image(ATLAS, "quagmire_recipe_line_short.tex"))
-    line:SetScale(.5, .5)
-    line:SetPosition(-310, 216)
-    self.count_text = self:AddChild(Text(HEADERFONT, 18, "0", UICOLOURS.BROWN_DARK))
-    self.count_text:SetHAlign(ANCHOR_RIGHT)
-    self.count_text:SetPosition(-310, 196)
-
-    self.spinner_root = self.gridroot:AddChild(self:BuildSpinners())
-end
-
-function DataPage:UpdateGridDecor()
-    if self.grid_border_top ~= nil then self.grid_border_top:Kill() end
-    if self.grid_border_bottom ~= nil then self.grid_border_bottom:Kill() end
-
-    local _, grid_height = self.grid:GetScrollRegionSize()
-    self.grid_border_top = self.gridroot:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
-    self.grid_border_top:SetScale(.75, .75)
-    self.grid_border_top:SetPosition(-3, grid_height / 2 + 1)
-    self.grid_border_bottom = self.gridroot:AddChild(Image(ATLAS, "quagmire_recipe_line.tex"))
-    self.grid_border_bottom:SetScale(.75, -.75)
-    self.grid_border_bottom:SetPosition(-3, -grid_height / 2)
-    self.spinner_root:SetPosition(0, grid_height / 2 + 5)
-end
-
-function DataPage:BuildSpinners()
-    local root = Widget("spinner_root")
-    local width_label = 150
-    local width_spinner = 150
-    local height = 25
-
-    local function MakeSpinner(label, options, on_changed)
-        local spacing = 5
-        local total_width = width_label + width_spinner + spacing
-        local group = Widget("labelspinner")
-        group.label = group:AddChild(Text(HEADERFONT, 18, label))
-        group.label:SetPosition((-total_width / 2) + (width_label / 2), 0)
-        group.label:SetRegionSize(width_label, height)
-        group.label:SetHAlign(ANCHOR_RIGHT)
-        group.label:SetColour(UICOLOURS.BROWN_DARK)
-
-        group.spinner = group:AddChild(Spinner(
-            options,
-            width_spinner,
-            height,
-            { font = HEADERFONT, size = 18 },
-            nil,
-            ATLAS,
-            nil,
-            true
-        ))
-        group.spinner:SetTextColour(UICOLOURS.BROWN_DARK)
-        group.spinner:SetOnChangedFn(on_changed)
-        group.spinner:SetPosition((total_width / 2) - (width_spinner / 2), 0)
-        return group
-    end
-
-    local items = {
-        MakeSpinner("排序", {
+    AddGridPanels(self)
+    self.count_text = AddCounter(self, "协议数据", -330)
+    self.spinner_root = self.gridroot:AddChild(Widget("filters"))
+    AddFilter(self.spinner_root, "排序", {
         { text = "默认", data = "default" },
         { text = "按字母排序", data = "alphabetical" },
-        { text = "珍惜度", data = "rarity" },
-        }, function(data) self.sort_mode = data; self:RefreshEntries() end),
-        MakeSpinner("筛选条件", {
+        { text = "稀有度", data = "rarity" },
+    }, 56, function(data) self.sort_mode = data self:RefreshEntries() end)
+    AddFilter(self.spinner_root, "筛选条件", {
         { text = "全部", data = "all" },
         { text = "白色", data = "white" },
         { text = "蓝色", data = "blue" },
@@ -1538,88 +1412,41 @@ function DataPage:BuildSpinners()
         { text = "紫色", data = "purple" },
         { text = "已记录", data = "recorded" },
         { text = "已深度植入", data = "implanted" },
-        }, function(data) self.filter_mode = data; self:RefreshEntries() end),
-    }
-
-    for index, item in ipairs(items) do
-        local group = root:AddChild(item)
-        group:SetPosition(50, (#items - index + 1) * (height + 3))
-    end
-    return root
+    }, 28, function(data) self.filter_mode = data self:RefreshEntries() end)
 end
 
 function DataPage:BuildGrid(entries)
     if self.grid ~= nil then self.grid:Kill() end
     local function CellCtor(_, index)
-        local cell = Widget("taskbook-cell-" .. index)
-        cell.root = cell:AddChild(ImageButton(ATLAS, "cookbook_known.tex", "cookbook_known_selected.tex"))
-        cell.root:SetNormalScale(73 / 128, 73 / 128)
-        cell.root:SetFocusScale(73 / 128 + .05, 73 / 128 + .05)
-        -- Match cookbook cells: the icon is 93px in the 128px source cell,
-        -- then scales together with the cookbook_known background.
-        cell.icon_root = cell.root.image:AddChild(Widget("icon_root"))
-        cell.icon = cell.icon_root:AddChild(Image("images/global.xml", "square.tex"))
-        cell.root:SetOnClick(function()
-            self.selected_id = cell.data ~= nil and cell.data.id or nil
-            self:RefreshDetails()
-        end)
-        return cell
+        return CreateEntryCell(self, index)
     end
     local function ApplyCell(_, cell, data)
         cell.data = data
         if data == nil then cell:Hide(); return end
         cell:Show()
+        Skin.SetSelected(cell.root, data.id == self.selected_id)
         local data_key = table.concat({
-            tostring(data.id), data.atlas or "", data.image or "", data.name or "", data.prefab or "",
+            tostring(data.id), data.atlas or "", data.image or "", data.name or "", data.rarity or "",
         }, "\t")
         if cell._data_key == data_key then
             return
         end
         cell._data_key = data_key
         cell.icon:SetTexture(data.atlas, data.image .. ".tex")
-        -- This is the original cookbook food size. Only the displayed image
-        -- differs from a cookbook entry; its cell remains completely vanilla.
-        cell.icon:ScaleToSize(93, 93)
-        cell.icon_root:SetPosition(0, 0)
-        cell.icon:SetTint(1, 1, 1, 1)
-        cell.root.image:SetTint(1, 1, 1, 1)
-        cell.root:SetHoverText(data.name .. "\n" .. data.prefab)
+        cell.icon:ScaleToSize(52, 52)
+        cell.stripe:SetTint(unpack(Skin.rarity[data.rarity] or Skin.rarity.white))
+        Skin.Hint(cell.root, data.name)
     end
-    self.grid = self.gridroot:AddChild(TEMPLATES.ScrollingGrid(entries, {
-        context = {}, widget_width = 78, widget_height = 78, force_peek = true,
-        num_visible_rows = 5, num_columns = 5, item_ctor_fn = CellCtor, apply_fn = ApplyCell,
-        scrollbar_offset = 20, scrollbar_height_offset = -60,
-    }))
-    self.grid:SetPosition(-15, 0)
-    StyleTaskBookScrollbar(self.grid)
-    self:UpdateGridDecor()
+    BuildBookGrid(self, entries, CellCtor, ApplyCell)
 end
 
-local function WrapProtocolDetailText(value, max_chars)
-    local lines, current = {}, {}
-    for character in tostring(value or ""):gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        if character == "\n" then
-            table.insert(lines, table.concat(current))
-            current = {}
-        else
-            table.insert(current, character)
-            if #current >= max_chars then
-                table.insert(lines, table.concat(current))
-                current = {}
-            end
-        end
-    end
-    if #current > 0 or #lines == 0 then table.insert(lines, table.concat(current)) end
-    return table.concat(lines, "\n")
-end
-
-local function AddProtocolDetailText(parent, font, size, value, x, y, width, height, align)
-    local text = parent:AddChild(Text(font, size, value or "", PROTOCOL_DETAIL_TEXT_COLOUR))
+local function AddProtocolText(parent, value, size, x, top, width, height, colour)
+    local text = parent:AddChild(Skin.Label(NEWFONT, size, nil, colour))
+    text:SetMultilineTruncatedString(value, math.max(1, math.floor(height / size)), width, nil, true, true, 15)
     text:SetRegionSize(width, height)
-    text:SetHAlign(align or ANCHOR_LEFT)
-    if text.SetVAlign ~= nil then text:SetVAlign(ANCHOR_TOP) end
-    text:SetPosition(x, y)
-    return text
+    text:SetHAlign(ANCHOR_LEFT)
+    text:SetVAlign(ANCHOR_TOP)
+    text:SetPosition(x, top - height / 2)
 end
 
 function DataPage:RefreshDetails()
@@ -1633,42 +1460,26 @@ function DataPage:RefreshDetails()
             break
         end
     end
-    if selected == nil then return end
+    local card = self.details_content
+    if selected == nil then
+        ShowEmptyDetails(card, "data", "暂无符合条件的协议")
+        return
+    end
 
-    local title = self.details_content:AddChild(Text(HEADERFONT, 28, selected.name, UICOLOURS.BROWN_DARK))
-    title:SetHAlign(ANCHOR_MIDDLE)
-    title:SetPosition(0, 215)
+    Skin.Art(card, "tile_normal", 82, 82, -118, 186)
+    local icon = card:AddChild(Image(selected.atlas, selected.image .. ".tex"))
+    icon:ScaleToSize(64, 64)
+    icon:SetPosition(-118, 186)
+    AddProtocolText(card, selected.name, 25, 50, 222, 219, 52, Skin.ink)
+    AddProtocolText(card, "协议分类", 16, 50, 177, 219, 21, Skin.muted)
+    AddProtocolText(card, selected.category, 18, 50, 154, 219, 25, Skin.accent)
 
-    local title_line = self.details_content:AddChild(Image(ATLAS, "quagmire_recipe_line_short.tex"))
-    title_line:SetScale(.75, .75)
-    title_line:SetPosition(0, 197)
-
-    local icon = self.details_content:AddChild(Image(selected.atlas, selected.image .. ".tex"))
-    icon:ScaleToSize(88, 88)
-    icon:SetPosition(0, 141)
-
-    local category_title = self.details_content:AddChild(Text(HEADERFONT, 22, "协议分类", UICOLOURS.BROWN_DARK))
-    category_title:SetPosition(0, 80)
-    AddProtocolDetailText(
-        self.details_content, BODYTEXTFONT, 21, selected.category,
-        0, 52, 300, 28, ANCHOR_MIDDLE
-    )
-
-    local acquisition_title = self.details_content:AddChild(Text(HEADERFONT, 22, "获取方式", UICOLOURS.BROWN_DARK))
-    acquisition_title:SetPosition(0, 12)
-    AddProtocolDetailText(
-        self.details_content, BODYTEXTFONT, 21,
-        WrapProtocolDetailText(selected.acquisition, 24),
-        0, -47, 300, 90, ANCHOR_MIDDLE
-    )
-
-    local effect_title = self.details_content:AddChild(Text(HEADERFONT, 22, "能力效果", UICOLOURS.BROWN_DARK))
-    effect_title:SetPosition(0, -88)
-    AddProtocolDetailText(
-        self.details_content, BODYTEXTFONT, 21,
-        WrapProtocolDetailText(selected.effect, 24),
-        0, -177, 300, 150, ANCHOR_MIDDLE
-    )
+    Skin.Divider(card, 325, 0, 124)
+    AddProtocolText(card, "获取方式", 22, 0, 105, 321, 28, Skin.ink)
+    AddProtocolText(card, selected.acquisition, 20, 0, 68, 321, 78, Skin.muted)
+    Skin.Divider(card, 325, 0, -19)
+    AddProtocolText(card, "能力效果", 22, 0, -39, 321, 28, Skin.ink)
+    AddProtocolText(card, selected.effect, 20, 0, -77, 321, 159, Skin.muted)
 end
 
 function DataPage:RefreshEntries()
@@ -1709,7 +1520,6 @@ end
 local Research = require("kei/research")
 local TECH_LEVELS = require("kei/research_defs").LEVELS
 local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
-local TECH_TREE_ATLAS = "images/skilltree.xml"
 local TECH_DETAILS_Y = -210
 local TECH_DETAILS_HEIGHT = 132
 local TECH_VIEW_WIDTH = 780
@@ -1721,17 +1531,11 @@ local TECH_RESEARCH_X = 112
 local TECH_RESEARCH_COLUMN_SPACING = 72
 local TECH_BRANCH_DROP = 40
 local TECH_BRANCH_ROW_SPACING = 76
-local TECH_NODE_SIZE = 46
-local TECH_FRAME_SIZE = 56
-local TECH_NODE_PADDING = TECH_FRAME_SIZE / 2 + 8
+local TECH_NODE_SIZE = 50
+local TECH_NODE_PADDING = TECH_NODE_SIZE / 2 + 11
 
 local function AddTechLink(tree, x, y, width, height)
-    local link = tree:AddChild(Image("images/ui.xml", "white.tex"))
-    link:ScaleToSize(width, height)
-    link:SetPosition(x, y)
-    link:SetTint(.45, .32, .20, .65)
-    link:SetClickable(false)
-    return link
+    Skin.Art(tree, "pixel", width, height, x, y):SetTint(.31, .58, .68, 1)
 end
 
 local function LinkTechFocusVertically(above, below)
@@ -1741,8 +1545,26 @@ local function LinkTechFocusVertically(above, below)
     end
 end
 
+local function LinkTechPrerequisiteFocus(nodes)
+    for _, node in pairs(nodes) do
+        for _, id in ipairs(node.tech_requirements or {}) do
+            local prerequisite = nodes[id]
+            if prerequisite ~= nil and prerequisite.is_research
+                and prerequisite:GetPosition().y ~= node:GetPosition().y then
+                LinkTechFocusVertically(prerequisite, node)
+            end
+        end
+    end
+end
+
 local function GetTechBranchRowOffset(rows, row_count, index)
-    return ((row_count - #rows) / 2 + index - 1) * TECH_BRANCH_ROW_SPACING
+    local spare_rows = row_count - #rows
+    local inset = spare_rows / 2
+    -- Keep the shorter side between rows even when the row counts differ by two.
+    if spare_rows > 0 and spare_rows % 2 == 0 then
+        inset = inset - .5
+    end
+    return (inset + index - 1) * TECH_BRANCH_ROW_SPACING
 end
 
 local function GetTechBranchSpan(rows, row_count)
@@ -1761,9 +1583,9 @@ local TechPage = Class(Widget, function(self, owner)
     Widget._ctor(self, "KeiTaskBookTechPage")
     self.owner = owner
 
+    Skin.Art(self, "blueprint", 850, TECH_VIEW_HEIGHT + 12, 0, (TECH_VIEW_TOP + TECH_VIEW_BOTTOM) / 2)
     local tree = Widget("tech_tree")
     self.tech_nodes = {}
-    self.tech_branch_rails = {}
     local building_depth = TECH_LEVEL_SPACING / 2
     local last_branch_depth
     local first_building, previous_building, previous_left, previous_right
@@ -1789,7 +1611,7 @@ local TechPage = Class(Widget, function(self, owner)
         previous_building = building
         building_depth = next_building_depth
     end
-    self:AddTechPrerequisiteLinks(tree)
+    LinkTechPrerequisiteFocus(self.tech_nodes)
     tree.focus_forward = function() return self.selected_node end
 
     self.scroll_area = self:AddChild(TrueScrollArea({
@@ -1804,41 +1626,31 @@ local TechPage = Class(Widget, function(self, owner)
         v_offset = -8, -- Leave room between the lower arrow and the details frame.
     }))
     self.scroll_area:SetPosition(-TECH_VIEW_WIDTH / 2, (TECH_VIEW_TOP + TECH_VIEW_BOTTOM) / 2)
-    StyleTaskBookScrollbar(self.scroll_area, self.scroll_area:GetSlideRange() + 20)
+    Skin.Scrollbar(self.scroll_area, self.scroll_area:GetSlideRange() + 20)
     self.focus_forward = self.scroll_area
 
     local details = self:AddChild(Widget("tech_details"))
     details:SetPosition(0, TECH_DETAILS_Y)
-    CreateAtlasBackground(details, TECH_TREE_ATLAS, "wilson_background_text.tex", 760, TECH_DETAILS_HEIGHT)
+    Skin.Art(details, "research_panel", 850, TECH_DETAILS_HEIGHT)
 
-    self.detail_name = details:AddChild(Text(HEADERFONT, 23, nil, UICOLOURS.BROWN_DARK))
-    self.detail_name:SetPosition(0, 24)
-    self.detail_description = details:AddChild(Text(CHATFONT, 20, nil, UICOLOURS.BROWN_DARK))
-    self.detail_description:SetPosition(0, -14)
+    self.detail_name = details:AddChild(Skin.Label(NEWFONT, 23, nil, Skin.ink))
+    self.detail_description = details:AddChild(Skin.Label(CHATFONT, 20, nil, Skin.ink))
     self.detail_description:SetHAlign(ANCHOR_LEFT)
-    self.detail_requirements = details:AddChild(Text(CHATFONT, 18, nil, UICOLOURS.BROWN_DARK))
-    self.detail_requirements:SetPosition(0, -28)
+    self.detail_requirements = details:AddChild(Skin.Label(CHATFONT, 18, nil, Skin.ink))
     self.detail_requirements:Hide()
 
-    self.research_button = details:AddChild(TextButton())
-    self.research_button:SetPosition(260, -38)
-    self.research_button:SetTextSize(20)
-    self.research_button:SetTextColour(UICOLOURS.BROWN_DARK)
-    self.research_button:SetTextFocusColour(UICOLOURS.GOLD)
+    self.research_button = Skin.Button(details, "action_research", 132, 31, nil, 19)
+    self.research_button:SetPosition(328, -40)
     self.research_button:SetOnClick(function() self:SubmitResearch() end)
-    self.pause_button = details:AddChild(TextButton())
-    self.pause_button:SetPosition(155, -38)
-    self.pause_button:SetTextSize(19)
-    self.pause_button:SetText("暂停")
-    self.pause_button:SetTextColour(UICOLOURS.BROWN_DARK)
-    self.pause_button:SetTextFocusColour(UICOLOURS.GOLD)
+    self.pause_button = Skin.Button(details, "pause_research", 76, 31, "暂停", 18)
+    self.pause_button:SetPosition(212, -40)
     self.pause_button:SetOnClick(function()
         local id = Research.GetState(self.owner).active
         if id ~= nil then SendModRPCToServer(MOD_RPC.TendouKei.Research, id, true) end
     end)
     self.pause_button:Hide()
-    self.research_status = details:AddChild(Text(CHATFONT, 17, "", UICOLOURS.BROWN_DARK))
-    self.research_status:SetPosition(-100, -40)
+    self.research_status = details:AddChild(Skin.Label(CHATFONT, 17, "", Skin.ink))
+    self.research_status:SetPosition(-140, -40)
     self.research_status:SetRegionSize(490, 28)
     self.research_status:SetHAlign(ANCHOR_LEFT)
     self.inst:ListenForEvent("kei_research_dirty", function() self:RefreshResearch() end, owner)
@@ -1846,32 +1658,19 @@ local TechPage = Class(Widget, function(self, owner)
     self:SelectTechNode(first_building)
 end)
 
-local function GetTierStemInset(point)
-    return point.split_top_inputs and TECH_NODE_SIZE / 3 or 0
-end
-
-local function GetTechNodeX(points, side, index)
-    local column = points[index].column or (side < 0 and #points - index or index - 1)
-    return side * (TECH_RESEARCH_X + column * TECH_RESEARCH_COLUMN_SPACING)
-end
-
-local function GetTechRailWidth(points, side)
-    local width = 0
-    for index, point in ipairs(points) do
-        width = math.max(width, math.abs(GetTechNodeX(points, side, index)) - GetTierStemInset(point))
-    end
-    return width
+local function GetTechColumnOffset(column)
+    return TECH_RESEARCH_X + (column - 1) * TECH_RESEARCH_COLUMN_SPACING
 end
 
 function TechPage:AddTechBranchRows(tree, building, depth, side, rows, row_count, previous)
     for index, row in ipairs(rows) do
         local row_depth = depth + GetTechBranchRowOffset(rows, row_count, index)
         local lower_nodes = row.lower_nodes or {}
-        local width = math.max(GetTechRailWidth(row, side), GetTechRailWidth(lower_nodes, side))
-        if width > 0 then
+        local column_count = math.max(#row, #lower_nodes)
+        if column_count > 0 then
+            local width = GetTechColumnOffset(column_count)
             -- The lower nodes also attach directly to this rail.
             AddTechLink(tree, side * width / 2, -row_depth, width, 3)
-            table.insert(self.tech_branch_rails, { x = side * width, y = -row_depth })
             previous = self:AddTechBranchNodes(tree, building, row_depth, side, row, previous, index == 1, TECH_BRANCH_DROP)
             previous = self:AddTechBranchNodes(tree, building, row_depth, side, lower_nodes, previous, false,
                 TECH_BRANCH_DROP + TECH_BRANCH_ROW_SPACING)
@@ -1898,9 +1697,10 @@ function TechPage:AddTechBranchNodes(tree, building, depth, side, points, previo
     local y = -depth - drop
     local stem_height = drop - TECH_NODE_SIZE / 2
     for index, point in ipairs(points) do
-        local x = GetTechNodeX(points, side, index)
-        local stem_x = x - side * GetTierStemInset(point)
-        AddTechLink(tree, stem_x, -depth - stem_height / 2, 3, stem_height)
+        -- Rows are listed left to right and fill consecutive columns from the trunk.
+        local column = side < 0 and (#points - index + 1) or index
+        local x = side * GetTechColumnOffset(column)
+        AddTechLink(tree, x, -depth - stem_height / 2, 3, stem_height)
         nodes[index] = self:AddTechNode(tree, x, y, point.prefab, point)
     end
 
@@ -1925,7 +1725,9 @@ function TechPage:AddTechBranchNodes(tree, building, depth, side, points, previo
 end
 
 function TechPage:AddTechNode(tree, x, y, prefab, research)
-    local node = tree:AddChild(ImageButton(TECH_TREE_ATLAS, "unselected.tex", "unselected_over.tex"))
+    local node = Skin.Button(tree, "node", TECH_NODE_SIZE, TECH_NODE_SIZE)
+    node.book_style = "node"
+    node.AllowOnControlWhenSelected = true
     node.tech_prefab = prefab
     node.tech_id = research ~= nil and (research.id or prefab) or prefab
     node.is_research = research ~= nil
@@ -1934,9 +1736,6 @@ function TechPage:AddTechNode(tree, x, y, prefab, research)
     node.tech_requirements = research ~= nil and research.requirements or nil
     self.tech_nodes[research ~= nil and research.id or prefab] = node
     node:SetPosition(x, y)
-    node:ForceImageSize(TECH_NODE_SIZE, TECH_NODE_SIZE)
-    node.scale_on_focus = false
-    node.move_on_click = false
 
     local icon
     if research ~= nil and research.anim ~= nil then
@@ -1949,36 +1748,30 @@ function TechPage:AddTechNode(tree, x, y, prefab, research)
         if bank == "drone_icons_kei" then
             animstate:Hide("mouseover")
         end
-        if not FitUIAnim(icon, animstate, 36, 36, 0, 0) then
+        if not FitUIAnim(icon, animstate, 34, 32, 0, 4) then
             icon:SetScale(.4)
+            icon:SetPosition(0, 4)
         end
     else
         local texture = research ~= nil and research.image or prefab .. ".tex"
         local atlas = research ~= nil and (research.atlas or GetInventoryItemAtlas(texture)) or TECH_ICON_ATLAS
         icon = node:AddChild(Image(atlas, texture))
-        icon:ScaleToSize(36, 36)
+        icon:ScaleToSize(33, 33)
+        icon:SetPosition(0, 4)
     end
     icon:SetClickable(false)
 
-    node.selection_frame = node:AddChild(Image(TECH_TREE_ATLAS, "frame.tex"))
-    node.selection_frame:ScaleToSize(TECH_FRAME_SIZE, TECH_FRAME_SIZE)
-    node.selection_frame:SetClickable(false)
-    node.selection_frame:Hide()
-
     if research ~= nil and research.rank ~= nil then
-        local badge = node:AddChild(Image("images/ui.xml", "white.tex"))
-        badge:ScaleToSize(20, 16)
-        badge:SetPosition(13, -15)
-        badge:SetTint(.18, .13, .09, .95)
-        badge:SetClickable(false)
-        local rank = node:AddChild(Text(HEADERFONT, 14, research.rank, UICOLOURS.GOLD))
-        rank:SetPosition(13, -15)
-        rank:SetClickable(false)
+        node.rank = node:AddChild(Text(CODEFONT, 13, research.rank, Skin.ink))
+        node.rank:SetPosition(7, -16)
+        node.rank:SetClickable(false)
     end
 
     node:SetOnClick(function()
-        if TheInput:ControllerAttached() and self.selected_node == node then
-            self:SubmitResearch()
+        if self.selected_node == node then
+            -- ImageButton switches to its focus texture on release, including repeat clicks.
+            node:Select()
+            if TheInput:ControllerAttached() then self:SubmitResearch() end
         else
             self:SelectTechNode(node)
         end
@@ -1992,74 +1785,14 @@ function TechPage:AddTechNode(tree, x, y, prefab, research)
     return node
 end
 
-local function AddTechPrerequisiteLink(tree, x, y, width, height)
-    local link = AddTechLink(tree, x, y, width, height)
-    link:SetTint(.24, .145, .065, .95)
-    link:MoveToBack()
-    return link
-end
-
-local function AddVerticalTechPrerequisiteLink(tree, x, start_y, end_y, rails)
-    local bottom, top = math.min(start_y, end_y), math.max(start_y, end_y)
-    local crossings = {}
-    for _, rail in ipairs(rails) do
-        if x * rail.x > 0 and math.abs(x) <= math.abs(rail.x) and bottom < rail.y and rail.y < top then
-            table.insert(crossings, rail.y)
-        end
-    end
-    table.sort(crossings)
-
-    local function AddSegment(from_y, to_y)
-        if from_y < to_y then
-            AddTechPrerequisiteLink(tree, x, (from_y + to_y) / 2, 3, to_y - from_y)
-        end
-    end
-
-    -- Leave a gap at crossings so the tier rail and prerequisite line don't look joined.
-    for _, y in ipairs(crossings) do
-        AddSegment(bottom, y - 5)
-        bottom = y + 5
-    end
-    AddSegment(bottom, top)
-end
-
-function TechPage:AddTechPrerequisiteLinks(tree)
-    for _, node in pairs(self.tech_nodes) do
-        for _, id in ipairs(node.tech_requirements or {}) do
-            local prerequisite = self.tech_nodes[id]
-            if prerequisite ~= nil and prerequisite.is_research then
-                local from, to = prerequisite:GetPosition(), node:GetPosition()
-                local dx = to.x - from.x
-                local mid_x = (from.x + to.x) / 2
-                if from.y == to.y then
-                    AddTechPrerequisiteLink(tree, mid_x, from.y, math.abs(dx) - TECH_NODE_SIZE, 3)
-                else
-                    local start_y = from.y - TECH_NODE_SIZE / 2
-                    local end_y = to.y + TECH_NODE_SIZE / 2
-                    if dx == 0 then
-                        AddVerticalTechPrerequisiteLink(tree, mid_x, start_y, end_y, self.tech_branch_rails)
-                    else
-                        local dy = end_y - start_y
-                        local mid_y = (start_y + end_y) / 2
-                        local link = AddTechPrerequisiteLink(tree, mid_x, mid_y, math.sqrt(dx * dx + dy * dy), 3)
-                        link:SetRotation(-math.atan2(dy, dx) / DEGREES)
-                    end
-                    prerequisite:SetFocusChangeDir(MOVE_DOWN, node)
-                    node:SetFocusChangeDir(MOVE_UP, prerequisite)
-                end
-            end
-        end
-    end
-end
-
 function TechPage:SelectTechNode(node)
     if self.selected_node == node then return end
     if self.selected_node ~= nil then
-        self.selected_node.selection_frame:Hide()
+        Skin.SetSelected(self.selected_node, false)
     end
 
     self.selected_node = node
-    node.selection_frame:Show()
+    Skin.SetSelected(node, true)
     local prefab = node.tech_prefab
     local key = prefab:upper()
     local description = node.tech_description
@@ -2078,9 +1811,8 @@ function TechPage:SelectTechNode(node)
         if def.scans > 0 then table.insert(requirements, string.format("扫描 %d 种", def.scans)) end
     end
     local has_requirements = #requirements > 0
-    self.detail_description:SetPosition(0, 6)
-    self.detail_name:SetPosition(0, 35)
-    self.detail_requirements:SetPosition(0, -15)
+    self.detail_name:SetPosition(0, has_requirements and 45 or 35)
+    self.detail_description:SetPosition(0, has_requirements and 22 or 6)
     self.detail_description:SetMultilineTruncatedString(description or "", has_requirements and 1 or 2, 650, nil, nil, true, 14)
     if has_requirements then
         self.detail_requirements:SetMultilineTruncatedString(
@@ -2104,16 +1836,30 @@ function TechPage:RefreshResearch()
     local state = Research.GetState(self.owner)
     for id, node in pairs(self.tech_nodes) do
         local complete = Research.IsComplete(self.owner, id, state)
-        node.image:SetTint(complete and 0.6 or 1, complete and 1 or 0.85, complete and 0.6 or 0.65, 1)
+        local style = complete and "node_complete" or (state.active == id and "node_active" or "node")
+        if node.book_style ~= style then
+            node.book_style = style
+            Skin.ReskinButton(node, style, TECH_NODE_SIZE, TECH_NODE_SIZE)
+            if node.rank then node.rank:SetColour(complete and Skin.white or Skin.ink) end
+        end
     end
     local node = self.selected_node
     if node == nil then return end
     local def = Research.Defs.NODES[node.tech_id]
-    local active = state.active == node.tech_id
+    local complete = node.book_style == "node_complete"
+    local active = not complete and state.active == node.tech_id
     local allowed, reason = Research.CanResearch(self.owner, node.tech_id, state)
     local progress = state.progress ~= nil and state.progress[node.tech_id] or 0
     if active and not state.attached then self.pause_button:Show() else self.pause_button:Hide() end
-    self.research_button:SetText(active and state.attached and "暂停研究" or ((active or progress > 0) and "继续研究" or "开始研究"))
+    local action = "开始研究"
+    if complete then
+        action = "已完成"
+    elseif active and state.attached then
+        action = "暂停研究"
+    elseif active or progress > 0 then
+        action = "继续研究"
+    end
+    self.research_button:SetText(action)
     if active or (allowed and state.active == nil) then self.research_button:Enable() else self.research_button:Disable() end
     local text
     if state.notice_id == node.tech_id and state.notice ~= nil then
@@ -2143,100 +1889,52 @@ function TechPage:ScrollToDepth(depth)
     area:Scroll(target - area.target_scroll_pos)
 end
 
-local TASK_BOOK_WIDTH = 900
-local TASK_BOOK_HEIGHT = 550
-local TASK_BOOK_TAB_SCALE = .7
-local TASK_BOOK_TAB_BASE_WIDTH = 228
-local TASK_BOOK_TAB_STEP_SHRINK = 16
-local TASK_BOOK_TAB_MIN_WIDTH = 90
-local TASK_BOOK_TAB_OVERLAP = 22
-local TASK_BOOK_TAB_MAX_TOTAL_WIDTH = TASK_BOOK_WIDTH * 0.8
-local TASK_BOOK_TAB_Y = 285
 local TASK_BOOK_TABS = {
-    { label = "状态", build_page = function(owner) return TaskPage(owner) end },
-    { label = "任务", build_page = function(owner) return TaskListPage(owner) end },
-    { label = "数据", build_page = function(owner) return DataPage(owner) end },
-    { label = "科技", build_page = function(owner) return TechPage(owner) end },
+    { label = "状态", icon = "status", build_page = TaskPage },
+    { label = "任务", icon = "tasks", build_page = TaskListPage },
+    { label = "数据", icon = "data", build_page = DataPage },
+    { label = "研究", icon = "tech", build_page = TechPage },
 }
-
-local function GetTabLayout(tabs)
-    local count = #tabs
-    if count <= 0 then
-        return TASK_BOOK_TAB_SCALE, 0
-    end
-
-    local tab = tabs[1]
-    local raw_w = tab ~= nil and tab.image ~= nil and tab.image.GetSize ~= nil
-        and select(1, tab.image:GetSize()) or nil
-    local max_budget_width = count > 1
-        and (TASK_BOOK_TAB_MAX_TOTAL_WIDTH + (count - 1) * TASK_BOOK_TAB_OVERLAP) / count
-        or TASK_BOOK_TAB_MAX_TOTAL_WIDTH
-    local desired_width = TASK_BOOK_TAB_BASE_WIDTH - math.max(count - 1, 0) * TASK_BOOK_TAB_STEP_SHRINK
-    local target_width = math.max(TASK_BOOK_TAB_MIN_WIDTH, math.min(desired_width, max_budget_width))
-
-    local scale_x = TASK_BOOK_TAB_SCALE
-    local tab_width = target_width
-    if raw_w ~= nil and raw_w > 0 then
-        local natural_width = raw_w * TASK_BOOK_TAB_SCALE
-        if natural_width < target_width then
-            tab_width = natural_width
-        else
-            scale_x = target_width / raw_w
-        end
-    end
-
-    local spacing = tab_width - TASK_BOOK_TAB_OVERLAP
-    if count > 1 then
-        local max_spacing = (TASK_BOOK_TAB_MAX_TOTAL_WIDTH - tab_width) / (count - 1)
-        spacing = math.min(spacing, max_spacing)
-    end
-    return scale_x, spacing
-end
 
 local KeiTaskBookWidget = Class(Widget, function(self, owner, initial_tab)
     Widget._ctor(self, "KeiTaskBookWidget")
     self.owner = owner
     self.root = self:AddChild(Widget("root"))
-    local tab_root = self.root:AddChild(Widget("tab_root"))
-    local backdrop = self.root:AddChild(Image(ATLAS, "quagmire_recipe_menu_bg.tex"))
-    backdrop:ScaleToSize(TASK_BOOK_WIDTH, TASK_BOOK_HEIGHT)
+    Skin.Art(self.root, "shell", 920, 612, 0, 16):SetClickable(true)
+    Skin.Art(self.root, "journal", 45, 45, -410, 284)
+    local title = self.root:AddChild(Skin.Label(NEWFONT, 32, "冒险手记", Skin.white))
+    title:SetPosition(-317, 284)
     self.tabs = {}
     for index, def in ipairs(TASK_BOOK_TABS) do
-        local tab = tab_root:AddChild(ImageButton(ATLAS, "quagmire_recipe_tab_inactive.tex", nil, nil, nil, "quagmire_recipe_tab_active.tex"))
-        tab:SetText(def.label)
-        tab:SetTextSize(22)
-        tab:SetFont(HEADERFONT)
-        tab:SetTextColour(UICOLOURS.GOLD)
-        tab:SetTextFocusColour(UICOLOURS.GOLD)
-        tab:SetTextSelectedColour(UICOLOURS.GOLD)
-        tab.text:SetPosition(0, -2)
-        tab.clickoffset = Vector3(0, 5, 0)
+        local tab = Skin.Button(self.root, "tab", 122, 46, def.label, 22)
+        tab:SetPosition(-157 + (index - 1) * 122, 284)
+        tab.text:SetPosition(12, 1)
+        tab.glyph = Skin.Icon(tab, def.icon, 23, -29, 1, Skin.accent)
         tab:SetOnClick(function() self:SelectTab(index) end)
-        tab:MoveToBack()
         self.tabs[index] = tab
     end
-
-    local tab_offset = #self.tabs / 2
-    local tab_scale_x, tab_spacing = GetTabLayout(self.tabs)
-    for index, tab in ipairs(self.tabs) do
-        tab:SetFocusScale(tab_scale_x, TASK_BOOK_TAB_SCALE)
-        tab:SetNormalScale(tab_scale_x, TASK_BOOK_TAB_SCALE)
-        tab:SetPosition((index - tab_offset - 0.5) * tab_spacing, TASK_BOOK_TAB_Y)
-    end
+    local close = Skin.Button(self.root, "close_key", 34, 34)
+    close:SetPosition(419, 284)
+    Skin.Icon(close, "close", 20)
+    close:SetHelpTextMessage("关闭手记")
+    close:SetOnClick(function() TheFrontEnd:PopScreen() end)
     self:SelectTab(initial_tab or (owner ~= nil and owner._kei_taskbook_selected_tab) or 1)
 end)
 
 function KeiTaskBookWidget:SelectTab(index)
     index = math.clamp(tonumber(index) or 1, 1, #self.tabs)
     self._tab_selection_revision = (self._tab_selection_revision or 0) + 1
-    if self.last_selected ~= nil then self.last_selected:Unselect() end
+    if self.last_selected ~= nil then
+        self.last_selected:Unselect()
+        self.last_selected.glyph:SetTint(unpack(Skin.accent))
+    end
     self.last_selected = self.tabs[index]
     self.selected_tab = index
     if self.owner ~= nil then
         self.owner._kei_taskbook_selected_tab = index
     end
     self.last_selected:Select()
-    self.last_selected:MoveToFront()
+    self.last_selected.glyph:SetTint(unpack(Skin.cyan))
     if self.panel ~= nil then self.panel:Kill() end
     local def = TASK_BOOK_TABS[index]
     self.panel = def ~= nil and self.root:AddChild(def.build_page(self.owner)) or nil

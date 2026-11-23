@@ -836,7 +836,7 @@ local function GetTargetSkinBuild(target)
     return success and skin_build or nil
 end
 
--- 右键电池：把电池转化为 Kei 的电量，也就是 hunger 组件。
+-- Kei 用便携电池补充能量，对应 hunger 组件。
 local charge_action = AddAction("KEI_CHARGE", "充电", function(act)
     if not IsKei(act.doer) or act.invobject == nil then
         return false
@@ -869,7 +869,7 @@ local rotor_recharge_action = AddAction("KEI_RECHARGE_ROTOR", "充电", function
     local power = controller.components["drone/power"]
     power:Recharge(PowerStat.GetBatteryRestoreAmount(power:GetMaxPower()))
     ConsumeOne(act.invobject)
-    Say(act.doer, "ANNOUNCE_KEI_CHARGED")
+    Say(act.doer, "ANNOUNCE_KEI_ROTOR_CHARGED")
     return true
 end)
 rotor_recharge_action.mount_valid = true
@@ -878,7 +878,7 @@ rotor_recharge_action.priority = 2
 rotor_recharge_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_RECHARGE_ROTOR, "give")
 
--- 右键修理工具：恢复机体完整度，也就是 health 组件。
+-- Kei 用修复工具恢复生机，对应 health 组件。
 local repair_action = AddAction("KEI_REPAIR", "修复", function(act)
     if not IsKei(act.doer) or act.invobject == nil then
         return false

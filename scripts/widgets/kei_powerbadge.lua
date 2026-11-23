@@ -1,22 +1,15 @@
 local Badge = require "widgets/badge"
 local UIAnim = require "widgets/uianim"
 local StatusBadgeHelpers = require "widgets/kei_statusbadge_helpers"
+local AttachVitalScene = require "widgets/kei_vitalsscene"
 
-local POWER_TINT = { 255 / 255, 203 / 255, 229 / 255, 1 }
 local PULSE_GAIN_COLOUR = { 120 / 255, 255 / 255, 170 / 255, 0.6 }
 local PULSE_LOSS_COLOUR = { 255 / 255, 92 / 255, 155 / 255, 0.6 }
 
-local function ApplyMeterBuild(self)
-    self.backing:GetAnimState():OverrideSymbol("bg", "kei_status_power_meter", "bg")
-    self.circleframe:GetAnimState():OverrideSymbol("frame_circle", "kei_status_power_meter", "frame_circle")
-end
-
 local KeiPowerBadge = Class(Badge, function(self, owner)
-    Badge._ctor(self, nil, owner, POWER_TINT, "kei_status_power", nil, nil, true)
+    Badge._ctor(self, nil, owner, nil, nil, nil, nil, true)
     self.pulse:GetAnimState():SetMultColour(unpack(PULSE_LOSS_COLOUR))
     self.warning:GetAnimState():SetMultColour(unpack(PULSE_LOSS_COLOUR))
-    ApplyMeterBuild(self)
-    self.circleframe:GetAnimState():OverrideSymbol("icon", "kei_status_power", "icon")
 
     self.hungerarrow = self.underNumber:AddChild(UIAnim())
     self.hungerarrow:GetAnimState():SetBank("sanity_arrow")
@@ -25,8 +18,16 @@ local KeiPowerBadge = Class(Badge, function(self, owner)
     self.hungerarrow:SetClickable(false)
     self.hungerarrow:GetAnimState():AnimateWhilePaused(false)
 
+    AttachVitalScene(self, "power")
     self:StartUpdating()
 end)
+
+function KeiPowerBadge:SetPercent(value, max, bonus)
+    value = value or self.percent
+    Badge.SetPercent(self, value, max, bonus)
+    if bonus then self.anim_bonus:Hide() end
+    self.vitalsscene:SetReading(value, nil, bonus)
+end
 
 function KeiPowerBadge:OnUpdate(dt)
     if TheNet:IsServerPaused() then

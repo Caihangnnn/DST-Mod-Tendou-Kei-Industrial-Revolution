@@ -1,4 +1,5 @@
 local DroneAnimation = require("kei/drone/animation")
+local HOVER_HEIGHT = 7
 
 local function GetDroneSide(inst)
     local side = DroneAnimation.GetSide(inst, inst.sg.mem.drone_side)
@@ -36,7 +37,7 @@ local function UpdateHoverMotion(inst, dt)
 
     local x, y, z = inst.Transform:GetWorldPosition()
     local t = inst.sg.statemem.t
-    local target_height = 7
+    local target_height = HOVER_HEIGHT
 
     if t == nil and y < 2 then
         if y <= 0 then
@@ -70,6 +71,14 @@ end
 local function UpdateHover(inst, dt)
     UpdateHoverMotion(inst, dt)
     ForceVisible(inst)
+end
+
+local function UpdateTakeoff(inst, dt)
+    UpdateHover(inst, dt)
+    local _, height = inst.Transform:GetWorldPosition()
+    if height >= HOVER_HEIGHT - .25 then
+        inst.sg:GoToState("flight")
+    end
 end
 
 local function UpdateProjection(inst, dt)
@@ -151,38 +160,13 @@ local states =
         tags = { "busy", "takeoff" },
 
         onenter = function(inst)
-            ForceVisible(inst)
-            PlayDroneAnimation(inst, "fly_pre", false, true, true)
+            PlayDroneAnimation(inst, "fly_loop", true, false, true, true)
             inst.Physics:Stop()
             inst.sg.mem.vel = Vector3(0, 0, 0)
-            inst.sg.statemem.t = nil
-            SetAnimationTimeout(inst)
+            UpdateHover(inst, FRAMES)
         end,
 
-        events =
-        {
-            EventHandler("animover", function(inst)
-                if inst.AnimState:AnimDone() then
-                    if HasProjectionRequest(inst) then
-                        inst.sg:GoToState("projection")
-                    else
-                        inst.sg:GoToState("flight")
-                    end
-                end
-            end),
-        },
-
-        ontimeout = function(inst)
-            if inst.sg.currentstate ~= nil
-                and inst.sg.currentstate.name == "takeoff"
-            then
-                if HasProjectionRequest(inst) then
-                    inst.sg:GoToState("projection")
-                else
-                    inst.sg:GoToState("flight")
-                end
-            end
-        end,
+        onupdate = UpdateTakeoff,
     },
 
     State{
@@ -219,7 +203,7 @@ local states =
         {
             EventHandler("animover", function(inst)
                 if inst.AnimState:AnimDone() then
-                    inst.sg:GoToState("projection_loop")
+                    inst.sg:GoToState(HasProjectionRequest(inst) and "projection_loop" or "projection_pst")
                 end
             end),
         },
@@ -228,7 +212,7 @@ local states =
             if inst.sg.currentstate ~= nil
                 and inst.sg.currentstate.name == "projection"
             then
-                inst.sg:GoToState("projection_loop")
+                inst.sg:GoToState(HasProjectionRequest(inst) and "projection_loop" or "projection_pst")
             end
         end,
     },

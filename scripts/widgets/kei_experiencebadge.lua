@@ -1,7 +1,7 @@
 -- Experience badge shown beside Kei's three base status meters.
 
 local Widget = require("widgets/widget")
-local UIAnim = require("widgets/uianim")
+local Image = require("widgets/image")
 local Text = require("widgets/text")
 local ImageButton = require("widgets/imagebutton")
 
@@ -15,12 +15,8 @@ local KeiExperienceBadge = Class(Widget, function(self, owner)
     self.max = 1000
     self.total = 0
 
-    self.icon = self:AddChild(UIAnim())
-    self.icon:GetAnimState():SetBank("kei_exp_bank")
-    self.icon:GetAnimState():SetBuild("kei_exp")
-    self.icon:GetAnimState():PlayAnimation("exp_unfilled", true)
-    self.icon:GetAnimState():AnimateWhilePaused(false)
-    self.icon:SetScale(0.8, 0.8, 0.8)
+    self.icon = self:AddChild(Image("images/hud/kei_experience_emblem.xml", "kei_experience_emblem.tex"))
+    self.icon:SetSize(53, 53)
     self.icon:SetClickable(true)
     local announce_on_mouse_button = function(_, button, down)
         if button == MOUSEBUTTON_LEFT and down then
@@ -31,8 +27,7 @@ local KeiExperienceBadge = Class(Widget, function(self, owner)
     end
     self.icon.OnMouseButton = announce_on_mouse_button
 
-    -- UIAnim hit testing follows the visible line art. Overlay a transparent
-    -- square so the full icon bounds are consistently clickable.
+    -- Keep the transparent gaps between the emblem's spokes clickable.
     self.icon_hitbox = self:AddChild(ImageButton("images/global.xml", "square.tex"))
     self.icon_hitbox:SetNormalScale(1)
     self.icon_hitbox:SetFocusScale(1)
@@ -75,7 +70,11 @@ function KeiExperienceBadge:SetValues(current, max, total)
     local is_full = max > 0 and current >= max
     if self.is_full ~= is_full then
         self.is_full = is_full
-        self.icon:GetAnimState():PlayAnimation(is_full and "exp_full" or "exp_unfilled", true)
+        if is_full then
+            self.icon:SetTint(1, 1, 1, 1)
+        else
+            self.icon:SetTint(.89, .92, .98, 1)
+        end
     end
     self.total_value:SetString(FormatValue(total))
     self.value:SetString(FormatValue(current) .. "/" .. FormatValue(max))

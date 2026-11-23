@@ -23,12 +23,14 @@ local assets = {
     Asset("ANIM", "anim/ghost_kei_build.zip"),
     Asset("ANIM", "anim/player_idles_kei.zip"),
     Asset("ANIM", "anim/wx_chassis.zip"),
-    Asset("ANIM", "anim/kei_status_power.zip"),
-    Asset("ANIM", "anim/kei_status_stability.zip"),
-    Asset("ANIM", "anim/kei_status_integrity.zip"),
-    Asset("ANIM", "anim/kei_status_power_meter.zip"),
-    Asset("ANIM", "anim/kei_status_stability_meter.zip"),
-    Asset("ANIM", "anim/kei_status_integrity_meter.zip"),
+    Asset("ATLAS", "images/hud/kei_vitals.xml"),
+    Asset("IMAGE", "images/hud/kei_vitals.tex"),
+    Asset("ATLAS", "images/hud/kei_vital_reservoir.xml"),
+    Asset("IMAGE", "images/hud/kei_vital_reservoir.tex"),
+    Asset("ATLAS", "images/hud/kei_status_details.xml"),
+    Asset("IMAGE", "images/hud/kei_status_details.tex"),
+    Asset("ATLAS", "images/hud/kei_experience_emblem.xml"),
+    Asset("IMAGE", "images/hud/kei_experience_emblem.tex"),
 }
 
 local prefabs = {
@@ -511,6 +513,10 @@ local function CreateKeiIntegrityBadge(owner)
     return KeiIntegrityBadge(owner)
 end
 
+local function CreateKeiMoistureMeter(owner)
+    return require("widgets/kei_moisturemeter")(owner)
+end
+
 local function IsKeiSleeping(inst)
     if inst:HasTag("kei_dormant") or inst:HasTag("playerghost") then
         return true
@@ -612,6 +618,7 @@ local function common_postinit(inst)
     inst.CreateHungerBadge = CreateKeiPowerBadge
     inst.CreateSanityBadge = CreateKeiStabilityBadge
     inst.CreateHealthBadge = CreateKeiIntegrityBadge
+    inst.CreateMoistureMeter = CreateKeiMoistureMeter
 
     inst._kei_unlocked_protocol_slots = net_smallbyte(inst.GUID, "kei.unlocked_protocol_slots", "kei_protocol_slots_dirty")
     inst._kei_protocol_slot_visuals = {}

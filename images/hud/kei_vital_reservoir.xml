@@ -1,0 +1,18 @@
+<Atlas>
+    <Texture filename="kei_vital_reservoir.tex" />
+    <Elements>
+        <Element name="lamp_ink.tex" u1="0.351562500" u2="0.512695312" v1="0.554687500" v2="0.984375000" />
+        <Element name="lamp_edge.tex" u1="0.523437500" u2="0.684570312" v1="0.554687500" v2="0.984375000" />
+        <Element name="lamp_paper.tex" u1="0.007812500" u2="0.168945312" v1="0.554687500" v2="0.984375000" />
+        <Element name="lamp_window.tex" u1="0.179687500" u2="0.340820312" v1="0.554687500" v2="0.984375000" />
+        <Element name="halo_glass.tex" u1="0.722656250" u2="0.915039062" v1="0.636718750" v2="0.984375000" />
+        <Element name="halo_ink.tex" u1="0.007812500" u2="0.200195312" v1="0.160156250" v2="0.507812500" />
+        <Element name="halo_edge.tex" u1="0.212890625" u2="0.405273438" v1="0.160156250" v2="0.507812500" />
+        <Element name="halo_limit.tex" u1="0.417968750" u2="0.610351562" v1="0.160156250" v2="0.507812500" />
+        <Element name="petal_dry.tex" u1="0.623046875" u2="0.736328125" v1="0.281250000" v2="0.523437500" />
+        <Element name="petal_trace.tex" u1="0.748046875" u2="0.861328125" v1="0.015625000" v2="0.257812500" />
+        <Element name="petal_ink.tex" u1="0.748046875" u2="0.861328125" v1="0.281250000" v2="0.523437500" />
+        <Element name="petal_edge.tex" u1="0.873046875" u2="0.986328125" v1="0.281250000" v2="0.523437500" />
+        <Element name="petal_limit.tex" u1="0.623046875" u2="0.736328125" v1="0.015625000" v2="0.257812500" />
+    </Elements>
+</Atlas>

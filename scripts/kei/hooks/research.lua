@@ -1,5 +1,44 @@
 local Research = require("kei/research")
 
+local function UnlockResearch(caller, scope, user)
+    if scope ~= nil and scope ~= "all" and scope ~= "drone" then
+        return "使用 /keiunlockall 解锁全部科技，或用 /keiunlockall drone 解锁无人机能力。"
+    end
+    local player = caller
+    if user ~= nil then player = UserToPlayer(user) end
+    local research = player ~= nil and player.components.kei_research
+    if not research then return "请选择当前世界中已入场的凯伊。" end
+
+    local added, failed = research:UnlockAll(scope == "drone")
+    if failed ~= nil then
+        return string.format("本次解锁 %d 项，暂时无法完成%s。", added,
+            failed.name or STRINGS.NAMES[failed.prefab:upper()] or failed.id)
+    end
+    local name = scope == "drone" and "无人机能力" or "科技树"
+    return string.format("%s已全部解锁，本次新增 %d 项。", name, added)
+end
+
+AddUserCommand("keiunlockall", {
+    prettyname = "解锁凯伊科技",
+    desc = "解锁凯伊的全部已实装研究。范围可填 all 或 drone，玩家可填用户 ID。",
+    permission = COMMAND_PERMISSION.ADMIN,
+    slash = true,
+    params = { "scope", "user" },
+    paramsoptional = { true, true },
+    serverfn = function(params, caller)
+        local result = UnlockResearch(caller, params.scope, params.user)
+        if caller.components.talker ~= nil then caller.components.talker:Say(result) end
+    end,
+})
+
+GLOBAL.c_kei_unlockall = function(scope, user)
+    if TheWorld == nil or not TheWorld.ismastersim then
+        print("请切换到远程控制台，或在聊天栏输入 /keiunlockall。")
+        return
+    end
+    print(UnlockResearch(ThePlayer, scope, user))
+end
+
 AddModRPCHandler("TendouKei", "Research", function(player, id, pause)
     local component = player ~= nil and player.components.kei_research
     if component == nil then return end
@@ -31,6 +70,11 @@ AddClassPostConstruct("components/builder_replica", RestrictRecipeList)
 
 AddComponentPostInit("builder", function(self)
     RestrictRecipeList(self)
+    local evaluate = self.EvaluateTechTrees
+    function self:EvaluateTechTrees(...)
+        local research = self.inst.components.kei_research
+        return evaluate(research ~= nil and research.prototyping_builder or self, ...)
+    end
     local build, buffer = self.DoBuild, self.BufferBuild
     function self:DoBuild(name, ...)
         local ok, reason = Research.CanBuild(self.inst, name)

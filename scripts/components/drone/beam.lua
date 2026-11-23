@@ -20,6 +20,7 @@ local KeiRotorBeam = Class(function(self, inst)
     self.teleport_portal_follow_task = nil
     self.survey_targets = {}
     self.creature_survey_targets = {}
+    self.survey_markers = {}
     self.revive_target = nil
     self.revive_elapsed = 0
     self.heal_elapsed = 0
@@ -368,8 +369,9 @@ local function FindEntitiesInRange(origin, radius, must_tags, cant_tags)
         return {}
     end
 
-    local x, y, z = origin.Transform:GetWorldPosition()
-    return TheSim:FindEntities(x, y, z, radius + 3, must_tags, cant_tags)
+    -- Query the projected footprint, including colliders that touch its edge.
+    local x, _, z = origin.Transform:GetWorldPosition()
+    return TheSim:FindEntities(x, 0, z, radius + 3, must_tags, cant_tags)
 end
 
 local function GiveLifeProtocolCD(owner, protocol)
@@ -429,7 +431,44 @@ local function ChooseSurveyTarget(candidates, current, skills, taskbook)
     return best ~= nil and best.target or nil
 end
 
-function KeiRotorBeam:_UpdateSurvey(dt)
+local function UpdateSurveyMarkers(self, active)
+    for target, marker in pairs(self.survey_markers) do
+        if not (active and active[target]) or not marker:IsValid() then
+            self.survey_markers[target] = nil
+            marker.scanners[self] = nil
+            if next(marker.scanners) == nil then
+                if target._kei_survey_marker == marker then
+                    target._kei_survey_marker = nil
+                end
+                if marker:IsValid() then
+                    marker:Remove()
+                end
+            end
+        end
+    end
+
+    if active == nil then return end
+    for target in pairs(active) do
+        if self.survey_markers[target] == nil and IsValid(target) then
+            -- Two players scanning the same animal share its ground marker.
+            local marker = target._kei_survey_marker
+            if marker == nil or not marker:IsValid() then
+                marker = SpawnPrefab("kei_survey_target_fx")
+                if marker ~= nil then
+                    marker.scanners = {}
+                    target:AddChild(marker)
+                    target._kei_survey_marker = marker
+                end
+            end
+            if marker ~= nil then
+                marker.scanners[self] = true
+                self.survey_markers[target] = marker
+            end
+        end
+    end
+end
+
+function KeiRotorBeam:_UpdateSurvey()
     local radius = TUNING.KEI_ROTOR_BEAM_RADIUS or 8
     local drone = self.drone
     local skills = self.owner ~= nil
@@ -442,15 +481,18 @@ function KeiRotorBeam:_UpdateSurvey(dt)
         or nil
     local found = {}
     local found_creatures = {}
+    local marked = {}
 
     if skills == nil and taskbook == nil then
         self.survey_targets = found
         self.creature_survey_targets = found_creatures
+        UpdateSurveyMarkers(self)
         drone:SetSurveyTarget(nil)
         return
     end
 
-    local survey_duration = TUNING.KEI_ROTOR_SURVEY_DURATION or 3
+    local now = GetTime()
+    local survey_duration = TUNING.KEI_ROTOR_SURVEY_DURATION or 10
     local track_radius = TUNING.KEI_ROTOR_SURVEY_TRACK_RADIUS or 8
     local track_radius_sq = track_radius * track_radius
     local can_track = drone:CanTrackSurveyTarget()
@@ -481,14 +523,13 @@ function KeiRotorBeam:_UpdateSurvey(dt)
                 if progress == nil or progress.id ~= definition.id then
                     progress = {
                         id = definition.id,
-                        elapsed = 0,
+                        ready_at = now + survey_duration,
                     }
                     self.survey_targets[target] = progress
                 end
 
-                found[target] = true
-                progress.elapsed = progress.elapsed + (dt or 0)
-                if progress.elapsed >= survey_duration then
+                found[target] = definition
+                if now >= progress.ready_at then
                     if GiveLifeProtocolCD(self.owner, definition.protocol) then
                         skills:StartSurveyCooldown(
                             definition.protocol,
@@ -511,14 +552,13 @@ function KeiRotorBeam:_UpdateSurvey(dt)
                 if progress == nil or progress.prefab ~= target.prefab then
                     progress = {
                         prefab = target.prefab,
-                        elapsed = 0,
+                        ready_at = now + survey_duration,
                     }
                     self.creature_survey_targets[target] = progress
                 end
 
                 found_creatures[target] = true
-                progress.elapsed = progress.elapsed + (dt or 0)
-                if progress.elapsed >= survey_duration then
+                if now >= progress.ready_at then
                     if taskbook:MarkCreatureScanned(target.prefab)
                         and not announced_protocol
                         and self.owner.components.talker ~= nil
@@ -535,15 +575,21 @@ function KeiRotorBeam:_UpdateSurvey(dt)
     end
 
     for target in pairs(self.survey_targets) do
-        if not found[target] then
+        local definition = found[target]
+        if not definition or not skills:CanSurvey(definition.protocol) then
             self.survey_targets[target] = nil
+        elseif definition.creature then
+            marked[target] = true
         end
     end
     for target in pairs(self.creature_survey_targets) do
-        if not found_creatures[target] then
+        if not found_creatures[target] or taskbook:IsCreatureScanned(target.prefab) then
             self.creature_survey_targets[target] = nil
+        else
+            marked[target] = true
         end
     end
+    UpdateSurveyMarkers(self, marked)
     local target = can_track and ChooseSurveyTarget(candidates, drone._kei_survey_target, skills, taskbook) or nil
     drone:SetSurveyTarget(target)
 end
@@ -554,6 +600,7 @@ local function ClearFriendlyTargets(drone, players, radius)
         if combat ~= nil
             and combat.target ~= nil
             and players[combat.target]
+            and IsInRange(drone, target, radius)
         then
             combat:DropTarget()
         end
@@ -1202,7 +1249,7 @@ end
 
 function KeiRotorBeam:_UpdateNature()
     local advanced = RotorSurveySkills.GetSkillLevel(self.owner, "nature") >= 2
-    local radius = (TUNING.KEI_ROTOR_BEAM_RADIUS or 8) * (advanced and 1.5 or 1)
+    local radius = TUNING.KEI_ROTOR_BEAM_RADIUS or 8
     local x, y, z = self.drone.Transform:GetWorldPosition()
 
     RestoreFarmSoil(x, y, z, radius)
@@ -1311,6 +1358,12 @@ function KeiRotorBeam:_EnsureTeleportPortal()
 
     local x, _, z = self.drone.Transform:GetWorldPosition()
     local owner_x, _, owner_z = self.owner.Transform:GetWorldPosition()
+    -- Colour only the rift opened by this drone, including its front and ground layers.
+    for _, layer in pairs({ portal, portal.overlay, portal.underlay }) do
+        if layer.AnimState ~= nil then
+            layer.AnimState:SetSaturation(0)
+        end
+    end
     portal.Transform:SetPosition(x, 0, z)
     portal:SpawnExit(TheShard:GetShardId(), owner_x, 0, owner_z)
     self.teleport_portal = portal
@@ -1365,7 +1418,7 @@ function KeiRotorBeam:_RefreshTeleportPortal()
     end
 
     -- The vanilla entrance has a ten-second safety timer. Keep it alive while
-    -- the beam still detects players, without replacing its close animation.
+    -- the projection is active, without replacing its close animation.
     local timer = portal.components ~= nil and portal.components.timer or nil
     if timer ~= nil and timer:TimerExists("closeportal") then
         timer:SetTimeLeft("closeportal", 10)
@@ -1416,6 +1469,7 @@ function KeiRotorBeam:_ClearEffects()
     self:_CloseTeleportPortal()
     self.survey_targets = {}
     self.creature_survey_targets = {}
+    UpdateSurveyMarkers(self)
     self.revive_target = nil
     self.revive_elapsed = 0
     self.heal_elapsed = 0
@@ -1423,28 +1477,9 @@ function KeiRotorBeam:_ClearEffects()
 end
 
 function KeiRotorBeam:_UpdateTeleport()
-    local radius = TUNING.KEI_ROTOR_BEAM_RADIUS or 8
-    local found = {}
-
-    for _, target in ipairs(FindEntitiesInRange(self.drone, radius, { "player" }, PLAYER_CANT_TAGS)) do
-        if IsInRange(self.drone, target, radius)
-            and target ~= self.owner
-            and target.components ~= nil
-            and target.components.health ~= nil
-            and not target.components.health:IsDead()
-        then
-            found[target] = true
-        end
+    if self:_EnsureTeleportPortal() ~= nil then
+        self:_RefreshTeleportPortal()
     end
-
-    if next(found) ~= nil then
-        if self:_EnsureTeleportPortal() ~= nil then
-            self:_RefreshTeleportPortal()
-        end
-    else
-        self:_CloseTeleportPortal()
-    end
-
 end
 
 function KeiRotorBeam:_UpdatePlayers(dt)
@@ -1576,7 +1611,7 @@ function KeiRotorBeam:_OnUpdate(dt)
     end
 
     if self.beam_name == "survey" then
-        self:_UpdateSurvey(dt)
+        self:_UpdateSurvey()
     elseif self.beam_name == "resurrection" then
         self:_UpdateResurrection(dt)
     elseif self.beam_name == "teleport" then

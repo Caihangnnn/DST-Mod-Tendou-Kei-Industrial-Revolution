@@ -1,5 +1,7 @@
 -- Kei 的前端头像资源已统一为小写 kei；这里只保留角色按钮的展示微调。
 local KEI_PREFAB = "kei"
+local TaskBookSkin = require "widgets/kei_task_book_skin"
+local TASK_BOOK_LAUNCHER_SCALE = .85
 
 CHARACTER_BUTTON_OFFSET[KEI_PREFAB] = -45
 CHARACTER_BUTTON_SCALE[KEI_PREFAB] = CHARACTER_BUTTON_SCALE.default
@@ -9,13 +11,23 @@ local function BindTaskBookButton(inventorybar)
     if button == nil or button.icon == nil or button._kei_taskbook_bound then return end
     button._kei_taskbook_bound = true
 
-    -- Preserve the portrait's displayed size and position: the protocol column
-    -- above this button uses its icon as the horizontal anchor.
+    -- The protocol column above the inventory shares the icon's centre.
+    local centre = button.icon:GetPosition()
     local width, height = button.icon:GetSize()
     local scale_x, scale_y = button.icon:GetLooseScale()
-    button.icon:SetTexture("images/inventoryimages/kei_items.xml", "kei_task_book.tex")
-    button.icon:ScaleToSize(width * scale_x, height * scale_y)
-    button:SetHoverText("冒险手记")
+    local frame_w, frame_h = button.image:GetSize()
+    local frame_x, frame_y = button.image:GetLooseScale()
+    frame_w, frame_h = frame_w * frame_x * TASK_BOOK_LAUNCHER_SCALE, frame_h * frame_y * TASK_BOOK_LAUNCHER_SCALE
+    TaskBookSkin.ReskinButton(button, "launcher", frame_w, frame_h)
+    button.image:SetPosition(centre)
+    if button.highlight ~= nil then
+        button.highlight:SetTexture(TaskBookSkin.atlas, "selection.tex")
+        button.highlight:ScaleToSize(frame_w + 2, frame_h + 2)
+        button.highlight:SetPosition(centre)
+    end
+    button.icon:SetTexture(TaskBookSkin.atlas, "journal.tex")
+    button.icon:ScaleToSize(width * scale_x * TASK_BOOK_LAUNCHER_SCALE, height * scale_y * TASK_BOOK_LAUNCHER_SCALE)
+    TaskBookSkin.Hint(button, "冒险手记", 45)
     button:SetOnClick(function()
         local owner = inventorybar.owner
         if owner ~= nil and owner:IsValid() and POPUPS.KEI_TASK_BOOK ~= nil then
@@ -64,6 +76,12 @@ local function AddKeiExperienceDisplay(self)
 
     self.inst:ListenForEvent("kei_experience_dirty", UpdateExperience, self.owner)
     UpdateExperience()
+
+    -- Client HUD mods finish constructing and placing their numeric backings
+    -- after the stock status display constructor.
+    self.inst:DoStaticTaskInTime(0, function()
+        require("widgets/kei_statusreadouts")(self)
+    end)
 
     local old_SetGhostMode = self.SetGhostMode
     function self:SetGhostMode(ghostmode, ...)

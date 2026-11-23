@@ -125,11 +125,11 @@ configuration_options = {
     {
         name = "KEI_PROTOCOL_DRAIN_SOUND",
         label = "协议消耗音效",
-        hover = "设置战斗协议和解析协议每 10 秒扣除电量/数据稳定性时，是否播放资源下降音效。",
+        hover = "设置战斗协议和解析协议每 10 秒消耗能量或心神时是否播放提示音。",
         options = {
             {
                 description = "开启",
-                hover = "协议周期扣除资源时播放电量/数据稳定性下降音效。",
+                hover = "协议定期消耗能量或心神时播放提示音。",
                 data = true,
             },
             {

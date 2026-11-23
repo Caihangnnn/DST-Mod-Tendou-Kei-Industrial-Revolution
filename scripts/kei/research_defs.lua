@@ -1,18 +1,10 @@
 -- Shared technology catalogue. UI and server use the same stable IDs.
 local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
+local CHARACTER_UPGRADE_ATLAS = "images/hud/kei_research_upgrades.xml"
 local TECH_CHARACTER_UPGRADES = {
-    {
-        prefab = "kei_protocol_slot_unlock", name = "插槽解锁",
-        atlas = "images/inventoryimages/kei_protocol_slot_states.xml", image = "kei_protocol_slot_openable.tex",
-    },
-    {
-        prefab = "kei_mini_alice_page_unlock", name = "娇小爱丽丝升级",
-        atlas = "images/inventoryimages/kei_alice_slot.xml", image = "kei_alice_slot.tex",
-    },
-    {
-        prefab = "kei_analysis_armor_upgrade", name = "虚拟护甲升级",
-        atlas = "images/inventoryimages/kei_items.xml", image = "kei_analysis_cd.tex",
-    },
+    { prefab = "kei_protocol_slot_unlock", name = "插槽解锁" },
+    { prefab = "kei_mini_alice_page_unlock", name = "娇小爱丽丝升级" },
+    { prefab = "kei_analysis_armor_upgrade", name = "虚拟护甲升级" },
 }
 
 local function MakeTechCharacterUpgradeRow(building)
@@ -20,11 +12,32 @@ local function MakeTechCharacterUpgradeRow(building)
     for index, upgrade in ipairs(TECH_CHARACTER_UPGRADES) do
         row[index] = {
             id = upgrade.prefab .. ":" .. building,
-            prefab = upgrade.prefab, name = upgrade.name, atlas = upgrade.atlas, image = upgrade.image,
+            prefab = upgrade.prefab, name = upgrade.name,
+            atlas = CHARACTER_UPGRADE_ATLAS, image = upgrade.prefab .. ".tex",
             requirements = { building },
         }
     end
     return row
+end
+
+local DRONE_UPGRADE_TEXT = {
+    mobility = { name = "动力强化", description = "无人机飞行速度增加 3 单位/秒。" },
+    battery = { name = "电池扩容", description = "控制器电量上限增加 600 点。" },
+    signal = { name = "信号强化", description = "无人机控制半径增加 500。" },
+}
+
+local function DroneUpgrade(kind, stage, building)
+    local prefab = "kei_rotor_upgrade_" .. kind
+    local text = DRONE_UPGRADE_TEXT[kind]
+    local rank = ({ "I", "II", "III", "IV" })[stage]
+    local requirements = { building }
+    if stage > 1 then table.insert(requirements, prefab .. "_" .. (stage - 1)) end
+    return {
+        id = prefab .. "_" .. stage, prefab = prefab, upgrade = kind, cap = stage,
+        name = text.name .. " " .. rank, rank = rank, anim = "icon_upgrade_" .. kind,
+        description = text.description,
+        requirements = requirements,
+    }
 end
 
 local TECH_LEVELS = {
@@ -33,13 +46,11 @@ local TECH_LEVELS = {
         left_rows = {
             {
                 {
-                    prefab = "kei_rotor_upgrade_mobility", anim = "icon_upgrade_mobility",
+                    prefab = "kei_rotor_upgrade_power_reduction", anim = "icon_upgrade_power_reduction",
                     requirements = { "kei_research_center" },
                 },
-                {
-                    prefab = "kei_rotor_upgrade_battery", anim = "icon_upgrade_battery",
-                    requirements = { "kei_research_center" },
-                },
+                DroneUpgrade("mobility", 1, "kei_research_center"),
+                DroneUpgrade("battery", 1, "kei_research_center"),
             },
             MakeTechCharacterUpgradeRow("kei_research_center"),
             {
@@ -58,6 +69,11 @@ local TECH_LEVELS = {
                 {
                     prefab = "kei_genetic_analysis_station",
                     atlas = TECH_ICON_ATLAS, image = "kei_genetic_analysis_station.tex",
+                    requirements = { "kei_research_center" },
+                },
+                {
+                    prefab = "researchlab", prototyper_tree = "SCIENCEMACHINE",
+                    description = "永久获得科学机器的制作能力，可随身使用一级科学和一级魔法科技。",
                     requirements = { "kei_research_center" },
                 },
             },
@@ -81,7 +97,6 @@ local TECH_LEVELS = {
                 },
             },
             {
-                { prefab = "researchlab" },
                 {
                     prefab = "kei_utilities_electric_item",
                     atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric.tex",
@@ -92,6 +107,10 @@ local TECH_LEVELS = {
                     atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric_conduct.tex",
                     requirements = { "kei_research_center", "kei_utilities_electric_item" },
                 },
+                {
+                    prefab = "kei_logic_wires_item", name = "信号线路",
+                    atlas = TECH_ICON_ATLAS, image = "kei_logic_wires.tex",
+                },
             },
         },
     },
@@ -99,15 +118,23 @@ local TECH_LEVELS = {
         building = "kei_research_center2",
         left_rows = {
             {
+                DroneUpgrade("signal", 1, "kei_research_center2"),
+                DroneUpgrade("mobility", 2, "kei_research_center2"),
+                DroneUpgrade("battery", 2, "kei_research_center2"),
+            },
+            MakeTechCharacterUpgradeRow("kei_research_center2"),
+            {
+                {
+                    prefab = "kei_rotor_skill_fishing", name = "捕捞光束", anim = "icon_fishing",
+                    requirements = { "kei_research_center2" },
+                },
                 {
                     id = "kei_rotor_skill_collect_2", prefab = "kei_rotor_skill_collect",
                     name = "收集光束 II", rank = "II", anim = "icon_collect",
                     description = "额外解锁范围采集作物，并收入娇小爱丽丝。",
                     requirements = { "kei_research_center2", "kei_rotor_skill_collect_1" },
-                    split_top_inputs = true,
                 },
             },
-            MakeTechCharacterUpgradeRow("kei_research_center2"),
             {
                 {
                     prefab = "kei_rotor_skill_confinement", name = "禁锢光束",
@@ -129,18 +156,21 @@ local TECH_LEVELS = {
         },
         right_rows = {
             {
-                { prefab = "researchlab2" },
                 {
-                    prefab = "kei_generator_petrol", name = "石油发电机",
-                    atlas = TECH_ICON_ATLAS, image = "kei_generator_petrol.tex",
-                    description = "以石油为燃料的发电设备。",
-                    requirements = { "kei_research_center2" },
+                    prefab = "researchlab2", prototyper_tree = "ALCHEMYMACHINE",
+                    description = "永久获得炼金引擎的制作能力，可随身使用二级科学和一级魔法科技。",
+                    requirements = { "kei_research_center2", "researchlab" },
                 },
                 {
                     prefab = "kei_utilities_electric_conduct_hiwatt_item",
                     atlas = TECH_ICON_ATLAS, image = "kei_utilities_electric_conduct_hiwatt.tex",
                     requirements = { "kei_research_center2", "kei_utilities_electric_conduct_item" },
-                    split_top_inputs = true,
+                },
+                {
+                    prefab = "kei_generator_petrol", name = "石油发电机",
+                    atlas = TECH_ICON_ATLAS, image = "kei_generator_petrol.tex",
+                    description = "以石油为燃料的发电设备。",
+                    requirements = { "kei_research_center2" },
                 },
             },
             {
@@ -184,26 +214,47 @@ local TECH_LEVELS = {
         building = "kei_research_space",
         left_rows = {
             {
+                DroneUpgrade("signal", 2, "kei_research_space"),
+                DroneUpgrade("mobility", 3, "kei_research_space"),
+                DroneUpgrade("battery", 3, "kei_research_space"),
+            },
+            MakeTechCharacterUpgradeRow("kei_research_space"),
+            {
                 {
                     id = "kei_rotor_skill_friendly_2", prefab = "kei_rotor_skill_friendly",
                     name = "隐匿光束 II", rank = "II", anim = "icon_friendly",
                     description = "光束内待机的玩家无法被选中或锁定，移动、攻击或交互时立即现形。",
                     requirements = { "kei_research_space", "kei_rotor_skill_friendly_1" },
-                    split_top_inputs = true,
                 },
                 {
                     id = "kei_rotor_skill_nature_2", prefab = "kei_rotor_skill_nature",
                     name = "自然光束 II", rank = "II", anim = "icon_nature",
-                    description = "作用半径增加 50%，并缩短范围内农作物当前阶段的剩余生长时间。",
+                    description = "额外缩短范围内农作物当前阶段的剩余生长时间。",
                     requirements = { "kei_research_space", "kei_rotor_skill_nature_1" },
-                    split_top_inputs = true,
                 },
             },
-            MakeTechCharacterUpgradeRow("kei_research_space"),
+            {
+                {
+                    prefab = "kei_rotor_skill_strengthen", name = "强化光束", anim = "icon_strengthen",
+                    requirements = { "kei_research_space" },
+                },
+                {
+                    prefab = "kei_rotor_skill_dead", name = "死亡光束", anim = "icon_dead",
+                    requirements = { "kei_research_space" },
+                },
+                {
+                    prefab = "kei_rotor_skill_teleport", name = "传送光束", anim = "icon_teleport",
+                    requirements = { "kei_research_space" },
+                },
+            },
         },
         right_rows = {
             {
-                { prefab = "researchlab4" },
+                {
+                    prefab = "researchlab4", prototyper_tree = "PRESTIHATITATOR",
+                    description = "永久获得灵子分解器的制作能力，可随身使用二级魔法科技。",
+                    requirements = { "kei_research_space", "researchlab2" },
+                },
                 {
                     prefab = "kei_solar_panel", name = "太阳能发电机",
                     atlas = TECH_ICON_ATLAS, image = "kei_solar_panel.tex",
@@ -221,10 +272,20 @@ local TECH_LEVELS = {
     },
     {
         building = "kei_material_research_centre",
-        left_rows = { MakeTechCharacterUpgradeRow("kei_material_research_centre") },
+        left_rows = {
+            {
+                DroneUpgrade("mobility", 4, "kei_material_research_centre"),
+                DroneUpgrade("battery", 4, "kei_material_research_centre"),
+            },
+            MakeTechCharacterUpgradeRow("kei_material_research_centre"),
+        },
         right_rows = {
             {
-                { prefab = "researchlab3", name = "暗影操控仪" },
+                {
+                    prefab = "researchlab3", name = "暗影操控仪", prototyper_tree = "SHADOWMANIPULATOR",
+                    description = "永久获得暗影操控仪的制作能力，可随身使用三级魔法科技。",
+                    requirements = { "kei_material_research_centre", "researchlab4" },
+                },
                 {
                     prefab = "kei_generator_nuclear", name = "核能发电机",
                     atlas = TECH_ICON_ATLAS, image = "kei_generator_nuclear.tex",
@@ -236,7 +297,8 @@ local TECH_LEVELS = {
     },
 }
 
-local Defs = { LEVELS = TECH_LEVELS, NODES = {}, SKILL_NODES = {}, RECIPES = {}, RADIUS = 8 }
+local Defs = { LEVELS = TECH_LEVELS, NODES = {}, ORDERED_NODES = {}, SKILL_NODES = {}, RECIPES = {}, RADIUS = 8 }
+Defs.MERGED_NODES = {}
 Defs.STATIONS = {
     kei_research_center = { tier = 1, power = 400 },
     kei_research_center2 = { tier = 2, power = 800 },
@@ -255,13 +317,13 @@ local function Device(prefab, name, image)
 end
 table.insert(TECH_LEVELS[1].right_rows, {
     Device("kei_smartbattery_item", "智能电池"),
-    Device("kei_logic_wires_item", "信号线路"),
     Device("kei_logic_not_item", "非门", "kei_logic_wires"),
-})
-table.insert(TECH_LEVELS[1].right_rows, {
-    Device("kei_sensor_light_item", "光敏传感器", "kei_floorlamp_bristle_blossom"),
-    Device("kei_sensor_time_item", "时间传感器", "kei_research_space"),
-    Device("kei_sensor_temperature_item", "温度传感器", "kei_space_heater"),
+    {
+        id = "kei_sensors", prefab = "kei_sensor_light_item", name = "传感器",
+        atlas = TECH_ICON_ATLAS, image = "kei_floorlamp_bristle_blossom.tex",
+        description = "解锁光敏传感器、时间传感器和温度传感器的制作配方。",
+        merged_recipes = { "kei_sensor_light_item", "kei_sensor_time_item", "kei_sensor_temperature_item" },
+    },
 })
 -- These XMind branches depend on fluid/geyser/world-generation gameplay.
 -- Keep them visible as a roadmap, with no research button or false unlock.
@@ -275,10 +337,18 @@ local SCANS = {
 }
 local SKILLS = {
     kei_rotor_skill_resurrection = "resurrection", kei_rotor_skill_heal = "heal",
+    kei_rotor_skill_fishing = "fishing",
     kei_rotor_skill_collect_1 = "collect", kei_rotor_skill_collect_2 = "collect_harvest",
     kei_rotor_skill_confinement = "confinement", kei_rotor_skill_friendly_1 = "friendly",
     kei_rotor_skill_nature_1 = "nature",
+    kei_rotor_skill_strengthen = "strengthen", kei_rotor_skill_dead = "dead",
+    kei_rotor_skill_teleport = "teleport",
 }
+local function AddNode(node)
+    Defs.NODES[node.id] = node
+    table.insert(Defs.ORDERED_NODES, node)
+end
+
 local function Register(node, tier)
     node.id = node.id or node.prefab
     node.tier = tier
@@ -299,15 +369,18 @@ local function Register(node, tier)
         node.upgrade, node.cap = "alice", ({ 2, 3, 4, 10 })[tier]
     elseif prefab == "kei_analysis_armor_upgrade" then
         node.upgrade, node.cap = "armor", ({ 1, 2, 3, 5 })[tier]
-    elseif prefab == "kei_rotor_upgrade_mobility" then
-        node.upgrade, node.cap = "mobility", 5
-    elseif prefab == "kei_rotor_upgrade_battery" then
-        node.upgrade, node.cap = "battery", 10
+    elseif prefab == "kei_rotor_upgrade_power_reduction" then
+        node.upgrade, node.cap = "power_reduction", 1
     end
     if not node.planned and not node.bootstrap and not prefab:find("^kei_rotor_") then
         if node.upgrade ~= nil then
             Defs.RECIPES[prefab] = { research_only = true }
-        elseif not prefab:find("^researchlab") then
+        elseif node.merged_recipes ~= nil then
+            for _, recipe in ipairs(node.merged_recipes) do
+                Defs.RECIPES[recipe] = { id = node.id }
+                Defs.MERGED_NODES[recipe] = node.id
+            end
+        elseif node.prototyper_tree == nil then
             local recipe = prefab
             if prefab == "kei_generator_nuclear" or prefab == "kei_solar_panel"
                 or prefab == "kei_electrobank_discharger_large" then
@@ -317,7 +390,7 @@ local function Register(node, tier)
             Defs.RECIPES[recipe] = { id = node.id }
         end
     end
-    Defs.NODES[node.id] = node
+    AddNode(node)
 end
 
 for tier, level in ipairs(TECH_LEVELS) do
@@ -325,12 +398,12 @@ for tier, level in ipairs(TECH_LEVELS) do
         duration = (tier - 1) * 120, scans = math.max(0, (tier - 1) * 5),
         prerequisites = {}, bootstrap = tier == 1, recipe = level.building .. "_item" }
     if tier > 2 then station.prerequisites = { TECH_LEVELS[tier - 1].building } end
-    Defs.NODES[station.id] = station
+    AddNode(station)
     if tier > 1 then Defs.RECIPES[station.recipe] = { id = station.id } end
     for _, rows in ipairs({ level.left_rows, level.right_rows }) do
         for _, row in ipairs(rows or {}) do
             for _, node in ipairs(row) do
-                if not node.prefab:find("^researchlab") then Register(node, tier) end
+                Register(node, tier)
             end
         end
     end

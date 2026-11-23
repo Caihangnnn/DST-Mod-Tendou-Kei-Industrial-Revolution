@@ -1,8 +1,6 @@
 -- 模组资源统一清单。
 
 Assets = {
-    Asset("ATLAS", "images/quagmire_recipebook.xml"),
-    Asset("IMAGE", "images/quagmire_recipebook.tex"),
     Asset("SOUNDPACKAGE", "sound/tendou_kei_vc.fev"),
     Asset("SOUND", "sound/tendou_kei_vc.fsb"),
     Asset("SOUNDPACKAGE", "sound/kei_hit_sound.fev"),
@@ -12,7 +10,6 @@ Assets = {
 }
 
 local ANIM_ASSETS = {
-    "anim/kei_exp.zip",
     "anim/kei.zip",
     "anim/ghost_kei_build.zip",
     "anim/kei_items.zip",
@@ -27,12 +24,6 @@ local ANIM_ASSETS = {
     "anim/ui_kei_protocol_box_7x1.zip",
     "anim/ui_kei_mini_alice_box_14x1.zip",
     "anim/wx_chassis.zip",
-    "anim/kei_status_power.zip",
-    "anim/kei_status_stability.zip",
-    "anim/kei_status_integrity.zip",
-    "anim/kei_status_power_meter.zip",
-    "anim/kei_status_stability_meter.zip",
-    "anim/kei_status_integrity_meter.zip",
     "anim/status_meter_wx_shield.zip",
     "anim/kei_dev_generator.zip",
     "anim/kei_batterysm.zip",
@@ -78,6 +69,13 @@ local ATLAS_ASSETS = {
     "images/hud/kei_protocol_slot_locked",
     "images/hud/kei_protocol_slot_unlocked",
     "images/hud/kei_protocol_panel",
+    "images/hud/kei_task_book",
+    "images/hud/kei_research_upgrades",
+    "images/hud/kei_vitals",
+    "images/hud/kei_vital_reservoir",
+    "images/hud/kei_status_details",
+    "images/hud/kei_experience_emblem",
+    "images/hud/kei_rotor_pilot_overlay",
     "images/inventoryimages/transparent_slot",
     "images/inventoryimages/kei_alice_slot",
     "images/inventoryimages/analysis_cd_slot",
@@ -93,17 +91,16 @@ for _, path in ipairs(ATLAS_ASSETS) do
     table.insert(Assets, Asset("IMAGE", path .. ".tex"))
 end
 
-PreloadAssets = {}
-for _, path in ipairs({
-    "anim/kei_status_power.zip",
-    "anim/kei_status_stability.zip",
-    "anim/kei_status_integrity.zip",
-    "anim/kei_status_power_meter.zip",
-    "anim/kei_status_stability_meter.zip",
-    "anim/kei_status_integrity_meter.zip",
-}) do
-    table.insert(PreloadAssets, Asset("ANIM", path))
-end
+PreloadAssets = {
+    Asset("ATLAS", "images/hud/kei_vitals.xml"),
+    Asset("IMAGE", "images/hud/kei_vitals.tex"),
+    Asset("ATLAS", "images/hud/kei_vital_reservoir.xml"),
+    Asset("IMAGE", "images/hud/kei_vital_reservoir.tex"),
+    Asset("ATLAS", "images/hud/kei_status_details.xml"),
+    Asset("IMAGE", "images/hud/kei_status_details.tex"),
+    Asset("ATLAS", "images/hud/kei_experience_emblem.xml"),
+    Asset("IMAGE", "images/hud/kei_experience_emblem.tex"),
+}
 
 AddMinimapAtlas("images/map_icons/kei.xml")
 AddMinimapAtlas("images/map_icons/wandering_trader.xml")

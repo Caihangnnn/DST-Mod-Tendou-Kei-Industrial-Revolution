@@ -689,13 +689,29 @@ local function FixedProtocolOnSave(inst, data)
     end
 end
 
+-- The named component restores the generated item label before the prefab loads.
+local LEGACY_ATTRIBUTE_PROTOCOLS = {
+    ["电量上限基础属性协议"] = "power_max",
+    ["灯火上限基础属性协议"] = "power_max",
+    ["稳定性上限基础属性协议"] = "stability_max",
+    ["完整度上限基础属性协议"] = "integrity_max",
+    ["电量消耗速度基础属性协议"] = "power_drain_reduction",
+    ["灯火消耗速度基础属性协议"] = "power_drain_reduction",
+}
+
 local function FixedProtocolOnLoad(inst, data)
-    if inst.kei_protocol_data ~= nil
-        and inst.kei_protocol_data.kind == "basic_attribute"
-        and data ~= nil
-        and data.attribute_value ~= nil
-    then
-        inst.kei_protocol_data.attribute_value = tonumber(data.attribute_value) or inst.kei_protocol_data.attribute_value
+    local protocol = inst.kei_protocol_data
+    if protocol == nil or protocol.kind ~= "basic_attribute" then
+        return
+    end
+    if data ~= nil and data.attribute_value ~= nil then
+        protocol.attribute_value = tonumber(data.attribute_value) or protocol.attribute_value
+    end
+
+    local named = inst.components.named
+    if named ~= nil and named.name_author_netid == nil and named.nameformat == nil
+        and LEGACY_ATTRIBUTE_PROTOCOLS[named.name] == protocol.protocol then
+        named:SetName(protocol.display_name .. "基础属性协议")
     end
 end
 

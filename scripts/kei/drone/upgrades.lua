@@ -9,13 +9,13 @@ local RotorUpgrades = {
     },
     DEFINITIONS = {
         signal = {
-            max_level = 3,
+            max_level = 2,
         },
         mobility = {
-            max_level = 5,
+            max_level = 4,
         },
         battery = {
-            max_level = 10,
+            max_level = 4,
         },
         power_reduction = {
             max_level = 1,
@@ -66,14 +66,13 @@ end
 function RotorUpgrades.GetControllerMaxPower(owner)
     local base = TUNING.KEI_ROTOR_CONTROLLER_MAX_POWER or 240
     local level = RotorUpgrades.GetLevel(owner, "battery")
-    local per_level = TUNING.KEI_ROTOR_BATTERY_POWER_MULT_PER_LEVEL or 1
+    local per_level = TUNING.KEI_ROTOR_BATTERY_POWER_MULT_PER_LEVEL or 2.5
     return base * (1 + level * per_level)
 end
 
 function RotorUpgrades.GetControllerDrainReduction(owner)
-    local level = RotorUpgrades.GetLevel(owner, "power_reduction")
-    local per_level = TUNING.KEI_ROTOR_POWER_DRAIN_REDUCTION_PER_LEVEL or 1
-    return level * per_level
+    return RotorUpgrades.GetLevel(owner, "power_reduction") > 0
+        and (TUNING.KEI_ROTOR_CONTROLLER_DRAIN_RATE or 1) or 0
 end
 
 return RotorUpgrades

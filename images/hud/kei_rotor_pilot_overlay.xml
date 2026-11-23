@@ -1,0 +1,9 @@
+<Atlas>
+    <Texture filename="kei_rotor_pilot_overlay.tex" />
+    <Elements>
+        <Element name="corner.tex" u1="0.003906250" u2="0.511718750" v1="0.031250000" v2="0.984375000" />
+        <Element name="scale.tex" u1="0.519531250" u2="0.582031250" v1="0.046875000" v2="0.984375000" />
+        <Element name="cursor.tex" u1="0.593750000" u2="0.656250000" v1="0.906250000" v2="0.984375000" />
+        <Element name="glass.tex" u1="0.625000000" u2="0.992187500" v1="0.031250000" v2="0.812500000" />
+    </Elements>
+</Atlas>

@@ -1,0 +1,8 @@
+<Atlas>
+    <Texture filename="kei_research_upgrades.tex" />
+    <Elements>
+        <Element name="kei_protocol_slot_unlock.tex" u1="0.015625" u2="0.484375" v1="0.515625" v2="0.984375" />
+        <Element name="kei_mini_alice_page_unlock.tex" u1="0.515625" u2="0.984375" v1="0.515625" v2="0.984375" />
+        <Element name="kei_analysis_armor_upgrade.tex" u1="0.015625" u2="0.484375" v1="0.015625" v2="0.484375" />
+    </Elements>
+</Atlas>

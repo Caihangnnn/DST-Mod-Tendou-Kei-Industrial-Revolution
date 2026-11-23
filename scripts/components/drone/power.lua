@@ -159,15 +159,21 @@ function KeiRotorPower:Update(dt)
         end
     end
     self:RefreshMaxPower(owner)
-    local equipped = self:IsEquipped()
-    local rate = equipped
-        and (TUNING.KEI_ROTOR_CONTROLLER_DRAIN_RATE or 1)
-        or (TUNING.KEI_ROTOR_CONTROLLER_REGEN_RATE or 0.5)
-    local reduction = equipped and RotorUpgrades.GetControllerDrainReduction(owner) or 0
-    local skill_drain = self.skill_drain_rate or 0
-    local follow_drain = self.follow_drain_rate or 0
-    local base_delta = equipped and -math.max(0, rate - reduction) or rate
-    local delta = base_delta - skill_drain - follow_drain
+    local drone = self.inst.linked_drone
+    local delta = TUNING.KEI_ROTOR_CONTROLLER_REGEN_RATE or 1
+    if drone ~= nil and drone:IsValid() then
+        local pilot = drone._kei_drone_pilot
+        local beam = self.inst.components["drone/beam"]
+        local route = drone.components.mapdeliverable
+        if pilot ~= nil or drone._kei_rotor_follow_owner ~= nil
+            or (beam ~= nil and beam.beam_name ~= nil) or (route ~= nil and route:IsDelivering()) then
+            delta = -self.skill_drain_rate - self.follow_drain_rate
+            if pilot ~= nil then
+                local rate = TUNING.KEI_ROTOR_CONTROLLER_DRAIN_RATE or 1
+                delta = delta - math.max(0, rate - RotorUpgrades.GetControllerDrainReduction(pilot))
+            end
+        end
+    end
     self:SetPower(self.power + delta * dt)
 
     if self.power <= 0 then
@@ -181,7 +187,7 @@ function KeiRotorPower:Update(dt)
         if owner ~= nil and self.inst.StopDroneFollow ~= nil then
             self.inst:StopDroneFollow(owner)
         end
-        if equipped and owner ~= nil then
+        if owner ~= nil and self:IsEquipped() then
             self.inst:StopPilotForOwner(owner)
             self.inst:ReturnPilotEquipment(owner, true)
         end

@@ -1,15 +1,10 @@
 local Badge = require "widgets/badge"
 local UIAnim = require "widgets/uianim"
 local StatusBadgeHelpers = require "widgets/kei_statusbadge_helpers"
+local AttachVitalScene = require "widgets/kei_vitalsscene"
 
-local STABILITY_TINT = { 32 / 255, 216 / 255, 238 / 255, 1 }
 local PULSE_GAIN_COLOUR = { 120 / 255, 255 / 255, 170 / 255, 0.6 }
 local PULSE_LOSS_COLOUR = { 255 / 255, 92 / 255, 155 / 255, 0.6 }
-
-local function ApplyMeterBuild(self)
-    self.backing:GetAnimState():OverrideSymbol("bg", "kei_status_stability_meter", "bg")
-    self.circleframe:GetAnimState():OverrideSymbol("frame_circle", "kei_status_stability_meter", "frame_circle")
-end
 
 local INCREASE_RATE_SCALE_ANIM =
 {
@@ -26,21 +21,9 @@ local DECREASE_RATE_SCALE_ANIM =
 }
 
 local KeiStabilityBadge = Class(Badge, function(self, owner)
-    Badge._ctor(self, nil, owner, STABILITY_TINT, "kei_status_stability", nil, nil, true)
+    Badge._ctor(self, nil, owner, nil, nil, nil, nil, true)
     self.pulse:GetAnimState():SetMultColour(unpack(PULSE_LOSS_COLOUR))
     self.warning:GetAnimState():SetMultColour(unpack(PULSE_LOSS_COLOUR))
-    ApplyMeterBuild(self)
-    self.circleframe:GetAnimState():OverrideSymbol("icon", "kei_status_stability", "icon")
-
-    self.topperanim = self.underNumber:AddChild(UIAnim())
-    self.topperanim:GetAnimState():SetBank("status_meter")
-    self.topperanim:GetAnimState():SetBuild("status_meter")
-    self.topperanim:GetAnimState():PlayAnimation("anim")
-    self.topperanim:GetAnimState():AnimateWhilePaused(false)
-    self.topperanim:GetAnimState():SetMultColour(0, 0, 0, 1)
-    self.topperanim:SetScale(1, -1, 1)
-    self.topperanim:SetClickable(false)
-    self.topperanim:GetAnimState():SetPercent("anim", 1)
 
     self.sanityarrow = self.underNumber:AddChild(UIAnim())
     self.sanityarrow:GetAnimState():SetBank("sanity_arrow")
@@ -53,6 +36,7 @@ local KeiStabilityBadge = Class(Badge, function(self, owner)
     self.max = 100
     self.penaltypercent = 0
 
+    AttachVitalScene(self, "stability")
     self:StartUpdating()
 end)
 
@@ -62,7 +46,7 @@ function KeiStabilityBadge:SetPercent(val, max, penaltypercent)
     Badge.SetPercent(self, self.val, self.max)
 
     self.penaltypercent = penaltypercent or 0
-    self.topperanim:GetAnimState():SetPercent("anim", 1 - self.penaltypercent)
+    self.vitalsscene:SetReading(self.percent, self.penaltypercent)
 end
 
 function KeiStabilityBadge:OnUpdate(dt)

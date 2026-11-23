@@ -41,6 +41,7 @@ local RotorSurveyTargets = {
     {
         id = "crabking_water_walk",
         prefabs = { "crabking" },
+        creature = true,
         protocol = "water_walk",
     },
     {
@@ -56,11 +57,13 @@ local RotorSurveyTargets = {
     {
         id = "monkeyqueen_ripen",
         prefabs = { "monkeyqueen" },
+        creature = true,
         protocol = "ripen",
     },
     {
         id = "sharkboi_fish_call",
         prefabs = { "sharkboi" },
+        creature = true,
         protocol = "fish_call",
     },
 }

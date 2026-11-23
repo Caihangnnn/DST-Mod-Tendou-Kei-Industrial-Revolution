@@ -122,13 +122,21 @@ end
 
 local pilot_camera_anchor
 
+-- 只有本机镜头接管成功才切换取景框，轮盘、跟随和他人的无人机不会触发。
+local function SetLocalPilotDrone(player, drone)
+    if player._kei_rotor_camera_drone ~= drone then
+        player._kei_rotor_camera_drone = drone
+        player:PushEvent("kei_rotor_pilot_view_changed")
+    end
+end
+
 local function RestoreRotorCameraClient(source)
     local anchor = pilot_camera_anchor
     local player = anchor ~= nil and anchor.owner or ThePlayer
     pilot_camera_anchor = nil
     CancelRotorCameraTasks(player)
     if player ~= nil then
-        player._kei_rotor_camera_drone = nil
+        SetLocalPilotDrone(player, nil)
     end
 
     if TheCamera ~= nil then
@@ -333,8 +341,8 @@ local function StartRotorCameraClient()
             player.sg:GoToState(PILOT_LOOP, drone)
         end
 
-        player._kei_rotor_camera_drone = drone
         SetPilotCameraTarget(player, drone)
+        SetLocalPilotDrone(player, drone)
         StartRotorInputControl(player, drone)
         return true
     end
@@ -346,6 +354,21 @@ end
 
 AddClientModRPCHandler(ROTOR_RPC_NAMESPACE, ROTOR_CAMERA_START_RPC, StartRotorCameraClient)
 AddClientModRPCHandler(ROTOR_RPC_NAMESPACE, ROTOR_CAMERA_STOP_RPC, RestoreRotorCameraClient)
+
+if not TheNet:IsDedicated() then
+    local PilotOverlay = require("widgets/kei_rotor_pilot_overlay")
+    AddClassPostConstruct("screens/playerhud", function(hud)
+        local CreateOverlays = hud.CreateOverlays
+        function hud:CreateOverlays(owner)
+            CreateOverlays(self, owner)
+            if owner:HasTag("kei") then
+                -- 基础暗角在取景框下方，受伤、过热等提示仍然在上方。
+                self.overlayroot:AddChild(PilotOverlay(owner)):MoveToBack()
+                self.vig:MoveToBack()
+            end
+        end
+    end)
+end
 
 local function ForwardPilotLocomote(inst, data)
     -- 驾驶期间由客户端根据相机方向采样输入并通过 MoveRotorPilot RPC 转发。

@@ -427,7 +427,7 @@ local function OnUnequip(inst, owner)
     inst.components.inventoryitem:ChangeImageName("kei_drone_zap_remote_close")
 end
 
-local function PrepareDroneForFlight(inst, doer, drone, resume_state)
+local function PrepareDroneForFlight(inst, doer, drone)
     if drone == nil then
         drone = SpawnPrefab("kei_rotor_surveyor")
         if drone == nil then return nil end
@@ -436,10 +436,8 @@ local function PrepareDroneForFlight(inst, doer, drone, resume_state)
         SetBoundDrone(inst, drone, doer)
     end
 
-    if drone:IsGroundStandby() or IsDroneInState(drone, "dormant") or IsDroneInState(drone, "land_pst") then
+    if drone:IsGroundStandby() or drone.sg:HasStateTag("landing") then
         drone.sg:GoToState("takeoff")
-    elseif IsDroneInState(drone, "landing") then
-        drone.sg:GoToState(resume_state)
     end
     return drone
 end
@@ -451,7 +449,7 @@ local function ToggleBoundDrone(inst, doer)
 
     local drone = FindBoundDrone(inst, doer)
     if drone == nil or IsDroneInState(drone, "dormant") then
-        return PrepareDroneForFlight(inst, doer, drone, "flight") ~= nil
+        return PrepareDroneForFlight(inst, doer, drone) ~= nil
     elseif not IsDroneAirborne(drone) then
         return false
     end
@@ -554,7 +552,7 @@ local function ToggleDronePilot(inst, doer)
         return false
     end
 
-    drone = PrepareDroneForFlight(inst, doer, drone, "flight")
+    drone = PrepareDroneForFlight(inst, doer, drone)
     if drone == nil then
         PilotEquipment.Return(inst, doer)
         return false
@@ -587,7 +585,7 @@ local function ActivateRotorBeam(inst, doer, beam_name)
         return false
     end
 
-    local drone = PrepareDroneForFlight(inst, doer, FindBoundDrone(inst, doer), "projection")
+    local drone = PrepareDroneForFlight(inst, doer, FindBoundDrone(inst, doer))
     if drone == nil or drone.SetSkillBeam == nil then
         return false
     end
@@ -604,9 +602,6 @@ local function ActivateRotorBeam(inst, doer, beam_name)
             return false
         end
         drone:SetSkillBeam(beam_name)
-        if IsDroneInState(drone, "flight") then
-            drone.sg:GoToState("projection")
-        end
     end
     return true
 end

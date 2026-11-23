@@ -44,9 +44,9 @@ AddRows({
 
 AddRows({
     { "gnarwail", "一角鲸", "攻击有 30% 概率触发水波冲击，内置冷却 0.5 秒；对敌方单位造成 20 点伤害，并使范围目标增加 20 点潮湿度。", { implemented = true, source_prefab = "gnarwail" } },
-    { "shark", "岩石大白鲨", "获得潮湿装甲，受伤时优先以潮湿度抵扣完整度损失。", { implemented = true, source_prefab = "sharkboi" } },
+    { "shark", "岩石大白鲨", "获得潮湿装甲，受伤时优先以潮湿度抵扣生机损失。", { implemented = true, source_prefab = "sharkboi" } },
     { "otter", "水獭掠夺者", "潮湿度不为 0 时获得攻击倍率加成；加成比例为当前潮湿度/100。", { implemented = true, source_prefab = "otter" } },
-    { "grassgator", "草鳄鱼", "潮湿度不为 0 时获得自愈能力，每 3 秒恢复 1 点完整度。", { implemented = true, source_prefab = "grassgator" } },
+    { "grassgator", "草鳄鱼", "潮湿度不为 0 时获得自愈能力，每 3 秒恢复 1 点生机。", { implemented = true, source_prefab = "grassgator" } },
 }, { category = "biome", family = "aquatic", implemented = false })
 
 AddRows({
@@ -72,8 +72,8 @@ AddRows({
     { "klaus_basic", "克劳斯初级", "攻击有概率从目标身上抽落灵魂，治疗友方单位。", { source_protocol = "klaus" , implemented = true } },
     { "toadstool_basic", "蟾蜍初级", "免疫催眠。", { source_protocol = "toadstool" , implemented = true } },
     { "beequeen_basic", "蜂后初级", "受到攻击时恐惧攻击者 5 秒。", { source_protocol = "beequeen" , implemented = true } },
-    { "stalker_atrium_basic", "织影者初级", "稳定性为 0 时，战斗协议不再失效。", { source_protocol = "stalker_atrium" , implemented = true } },
-    { "alterguardian_basic", "天体英雄初级", "电量为 0 时，解析协议不再失效，也不会带来移速惩罚。", { source_protocol = "alterguardian" , implemented = true } },
+    { "stalker_atrium_basic", "织影者初级", "心神耗尽时，战斗协议仍然生效。", { source_protocol = "stalker_atrium" , implemented = true } },
+    { "alterguardian_basic", "天体英雄初级", "能量耗尽时，解析协议仍然生效，移动速度也不会因此降低。", { source_protocol = "alterguardian" , implemented = true } },
 }, { category = "beast", tier = "basic", implemented = false })
 -- 当前已实现的一组协议保留原 protocol id；按 XMind 语义视为高级/特殊巨兽协议。
 AddRows({
@@ -96,8 +96,8 @@ AddRows({
     { "toadstool", "蟾蜍高级", "攻击有概率向目标脚下投掷睡袋，并免疫催眠。", { short_name = "蟾蜍", implemented = true } },
     { "antlion", "蚁狮高级", "免疫沙尘暴、月亮风暴的减速和滤镜，以及瘴气减速；攻击有概率在目标脚下生成中心大沙刺和三枚小沙刺。", { short_name = "蚁狮" } },
     { "beequeen", "蜂后高级", "获得被动技能威压，受到攻击时释放恐惧光环。", { short_name = "蜂后", implemented = true } },
-    { "stalker_atrium", "织影者高级", "数据稳定性为 0 时，战斗协议不再失效；攻击有 30% 概率触发影袭，造成本次伤害 50% 的额外伤害。", { short_name = "织影者", implemented = true } },
-    { "alterguardian", "天体英雄高级", "电量为 0 时，解析协议不再失效；每 10 秒回复 10 点电量。", { short_name = "天体英雄", implemented = true } },
+    { "stalker_atrium", "织影者高级", "心神耗尽时，战斗协议仍然生效。攻击有 30% 概率触发影袭，造成本次伤害 50% 的额外伤害。", { short_name = "织影者", implemented = true } },
+    { "alterguardian", "天体英雄高级", "能量耗尽时，解析协议仍然生效。每 10 秒恢复 10 点能量。", { short_name = "天体英雄", implemented = true } },
     { "alterguardian_phase4_lunarrift", "天体后裔", "天体宝珠环绕 Kei；攻击时宝珠加速旋转，并造成本次伤害 50% 的额外伤害。", { tier = "special", implemented = true } },
 }, { category = "beast", tier = "advanced", implemented = true })
 

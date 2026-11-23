@@ -1,0 +1,16 @@
+<Atlas>
+    <Texture filename="kei_status_details.tex" />
+    <Elements>
+        <Element name="dew_glass.tex" u1="0.015625000" u2="0.343750000" v1="0.609375000" v2="0.984375000" />
+        <Element name="dew_water.tex" u1="0.367187500" u2="0.695312500" v1="0.609375000" v2="0.984375000" />
+        <Element name="dew_surface.tex" u1="0.015625000" u2="0.343750000" v1="0.203125000" v2="0.578125000" />
+        <Element name="dew_glaze.tex" u1="0.367187500" u2="0.695312500" v1="0.203125000" v2="0.578125000" />
+        <Element name="underline_energy.tex" u1="0.734375000" u2="0.984375000" v1="0.937500000" v2="0.984375000" />
+        <Element name="underline_mind.tex" u1="0.734375000" u2="0.984375000" v1="0.875000000" v2="0.921875000" />
+        <Element name="underline_life.tex" u1="0.734375000" u2="0.984375000" v1="0.812500000" v2="0.859375000" />
+        <Element name="underline_moisture.tex" u1="0.734375000" u2="0.984375000" v1="0.750000000" v2="0.796875000" />
+        <Element name="underline_naughtiness.tex" u1="0.734375000" u2="0.984375000" v1="0.687500000" v2="0.734375000" />
+        <Element name="underline_temperature.tex" u1="0.734375000" u2="0.984375000" v1="0.625000000" v2="0.671875000" />
+        <Element name="underline_weather.tex" u1="0.734375000" u2="0.984375000" v1="0.562500000" v2="0.609375000" />
+    </Elements>
+</Atlas>
