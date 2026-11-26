@@ -1,16 +1,18 @@
 local CombatProtocolDefs = require("kei/protocols/combat")
 local LifeProtocolDefs = require("kei/protocols/life")
 local BasicAttributeProtocolDefs = require("kei/protocols/basic_attributes")
-local ProtocolSlotUnlocks = require("kei/protocol_slot_unlocks")
-local ProtocolContainers = require("kei/protocol_containers")
-local AnalysisArmorUpgrade = require("kei/analysis_armor_upgrade")
+local ProtocolSlotUnlocks = require("kei/protocols/slot_unlocks")
+local ProtocolContainers = require("kei/protocols/containers")
+local AnalysisArmorUpgrade = require("kei/protocols/analysis/armor_upgrade")
 local LifeRecipeUnlocks = require("kei/protocols/life/recipe_unlocks")
 local VirtualHandEquipment = require("kei/protocols/analysis/virtual_hand_equipment")
 local HandAnalysisInheritance = require("kei/protocols/analysis/hand_analysis_inheritance")
 local ArmorAnalysisEquipment = require("kei/protocols/analysis/armor_analysis_equipment")
 local MiniAlice = require("kei/mini_alice")
 local BeastCommon = require("kei/protocols/combat/effects/beast/_beast_common")
-local SpDamageUtil = require("components/spdamageutil")
+local MiniAliceActions = require("kei/protocols/mini_alice_actions")
+local StatusSummary = require("kei/protocols/status_summary")
+local VirtualEquipQueries = require("kei/protocols/analysis/virtual_equip_queries")
 
 local LIFE_PROTOCOLS = LifeProtocolDefs.LIFE_PROTOCOLS
 local BASIC_ATTRIBUTE_PROTOCOLS = BasicAttributeProtocolDefs.BASIC_ATTRIBUTE_PROTOCOLS
@@ -49,64 +51,6 @@ local COMBAT_PROTOCOL_DAMAGE_MODIFIER = "kei_combat_protocol_damage"
 local BASIC_SPEED_MODIFIER = "kei_basic_attribute_speed"
 local BASIC_ABSORB_MODIFIER = "kei_basic_attribute_absorb"
 local DRAGONFLY_FIRE_IMMUNITY_MODIFIER = "kei_dragonfly_fire_immunity"
-local MINI_ALICE_ACTION_TAKEOUT = "takeout"
-local MINI_ALICE_ACTION_STORE = "store"
-local MINI_ALICE_ACTION_SORT = "sort"
-
-local function FormatStatusNumber(value)
-    value = tonumber(value) or 0
-    if math.abs(value - math.floor(value + .5)) < .001 then
-        return tostring(math.floor(value + .5))
-    end
-    return string.format("%.1f", value)
-end
-
-local function GetWeaponBaseDamage(inst, combat)
-    local weapon = combat ~= nil and combat.GetWeapon ~= nil and combat:GetWeapon() or nil
-    local weapon_component = weapon ~= nil and weapon.components ~= nil and weapon.components.weapon or nil
-    if weapon_component ~= nil then
-        if weapon_component.GetDamage ~= nil then
-            local ok, damage = pcall(weapon_component.GetDamage, weapon_component, inst, nil)
-            if ok and type(damage) == "number" then
-                return damage
-            end
-        end
-        if type(weapon_component.damage) == "number" then
-            return weapon_component.damage
-        end
-    end
-    return combat ~= nil and combat.defaultdamage or 0
-end
-
-local function GetArmorAbsorption(inst)
-    local inventory = inst ~= nil and inst.components ~= nil and inst.components.inventory or nil
-    local protocolslots = inst ~= nil and inst.components ~= nil and inst.components.kei_protocolslots or nil
-    local absorption = 0
-    if inventory ~= nil then
-        for _, item in pairs(inventory.equipslots or {}) do
-            local armor = item ~= nil and item.components ~= nil and item.components.armor or nil
-            if armor ~= nil then
-                local value = nil
-                if armor.GetAbsorption ~= nil then
-                    local ok, result = pcall(armor.GetAbsorption, armor, nil, nil)
-                    if ok then value = result end
-                end
-                value = value ~= nil and value or armor.absorb_percent
-                absorption = math.max(absorption, tonumber(value) or 0)
-            end
-        end
-    end
-
-    -- 解析护甲由 Kei 私有协议槽管理，不进入 inventory.equipslots。
-    if protocolslots ~= nil and protocolslots.GetVirtualArmorAbsorption ~= nil then
-        absorption = math.max(absorption, protocolslots:GetVirtualArmorAbsorption())
-    end
-    return math.min(math.max(absorption, 0), 1)
-end
-
-----------------------------------------------------------------
--- 辅助函数
-----------------------------------------------------------------
 
 local function IsProtocol(item)
     return item ~= nil and item:HasTag("kei_protocol_cd") and item.kei_protocol_data ~= nil
@@ -166,174 +110,6 @@ local function ReturnItemToOwner(owner, item)
     end
 end
 
-local function GetItemIdentity(item)
-    if item == nil then
-        return nil
-    end
-    return tostring(item.prefab or "") .. "\31" .. tostring(item.skinname or "")
-end
-
-local function ContainerHasRoomForItem(container, item)
-    if container == nil
-        or item == nil
-        or not container:CanTakeItemInSlot(item)
-    then
-        return false
-    end
-
-    for slot = 1, container:GetNumSlots() do
-        local stored = container:GetItemInSlot(slot)
-        if stored == nil then
-            if container:CanTakeItemInSlot(item, slot) then
-                return true
-            end
-        elseif container:AcceptsStacks()
-            and stored.components ~= nil
-            and stored.components.stackable ~= nil
-            and not stored.components.stackable:IsFull()
-            and stored.components.stackable:CanStackWith(item)
-            and container:CanTakeItemInSlot(item, slot)
-        then
-            return true
-        end
-    end
-
-    return false
-end
-
-local function GetOpenChestContainers(owner, alice)
-    local inventory = owner ~= nil and owner.components ~= nil and owner.components.inventory or nil
-    if inventory == nil then
-        return {}
-    end
-
-    local result = {}
-    for container_inst in pairs(inventory.opencontainers or {}) do
-        local container = container_inst ~= nil
-            and container_inst.components ~= nil
-            and container_inst.components.container
-            or nil
-        if container ~= nil
-            and container ~= alice
-            and container.type == "chest"
-            and container:IsOpenedBy(owner)
-            and not container.readonlycontainer
-        then
-            result[#result + 1] = container
-        end
-    end
-
-    table.sort(result, function(a, b)
-        return (a.inst.GUID or 0) < (b.inst.GUID or 0)
-    end)
-    return result
-end
-
-local function CollectItemIdentities(container, accessible_only)
-    local identities = {}
-    if container == nil then
-        return identities
-    end
-
-    for slot = 1, container:GetNumSlots() do
-        if not accessible_only or MiniAlice.IsSlotAccessible(container, slot) then
-            local item = container:GetItemInSlot(slot)
-            local identity = GetItemIdentity(item)
-            if identity ~= nil then
-                identities[identity] = true
-            end
-        end
-    end
-    return identities
-end
-
-local function AddContainerItemIdentities(identities, container)
-    for identity in pairs(CollectItemIdentities(container, false)) do
-        identities[identity] = true
-    end
-end
-
-local function MoveMatchingItems(source, target, identities, owner)
-    if source == nil or target == nil or identities == nil then
-        return
-    end
-
-    for slot = 1, source:GetNumSlots() do
-        local item = source:GetItemInSlot(slot)
-        if item ~= nil
-            and identities[GetItemIdentity(item)]
-            and ContainerHasRoomForItem(target, item)
-        then
-            source:MoveItemFromAllOfSlot(slot, target.inst, owner)
-        end
-    end
-end
-
-local function GetPerishablePercent(item)
-    local perishable = item ~= nil
-        and item.components ~= nil
-        and item.components.perishable
-        or nil
-    if perishable ~= nil and perishable.GetPercent ~= nil then
-        return tonumber(perishable:GetPercent()) or 0
-    end
-    return 0
-end
-
-local function SortMiniAliceItems(alice, owner)
-    local slots = {}
-    local items = {}
-    for slot = 1, alice:GetNumSlots() do
-        if MiniAlice.IsSlotAccessible(alice, slot) then
-            slots[#slots + 1] = slot
-            local item = alice:GetItemInSlot(slot)
-            if item ~= nil then
-                items[#items + 1] = {
-                    item = item,
-                    slot = slot,
-                    identity = GetItemIdentity(item) or "",
-                    has_freshness = item.components ~= nil and item.components.perishable ~= nil,
-                    is_stackable = item.components ~= nil and item.components.stackable ~= nil,
-                    freshness = GetPerishablePercent(item),
-                }
-            end
-        end
-    end
-
-    if #items <= 1 then
-        return
-    end
-
-    table.sort(items, function(a, b)
-        if a.has_freshness ~= b.has_freshness then
-            return a.has_freshness
-        elseif a.is_stackable ~= b.is_stackable then
-            return a.is_stackable
-        elseif a.identity ~= b.identity then
-            return a.identity < b.identity
-        elseif a.has_freshness and a.freshness ~= b.freshness then
-            return a.freshness > b.freshness
-        end
-        return a.slot < b.slot
-    end)
-
-    local removed = {}
-    for _, entry in ipairs(items) do
-        removed[entry.slot] = alice:RemoveItemBySlot(entry.slot)
-    end
-
-    local old_ignoresound = alice.ignoresound
-    alice.ignoresound = true
-    for index, entry in ipairs(items) do
-        local item = removed[entry.slot]
-        if item ~= nil and not alice:GiveItem(item, slots[index], nil, false) then
-            -- Keep the item in the original slot if an external container hook
-            -- rejects the sorted destination.
-            alice:GiveItem(item, entry.slot, nil, false)
-        end
-    end
-    alice.ignoresound = old_ignoresound
-end
 
 local function RemoveProtocolContainer(owner, inventory, container)
     if container.components.container ~= nil then
@@ -796,44 +572,7 @@ local KeiProtocolSlots = Class(function(self, inst)
 end)
 
 function KeiProtocolSlots:PerformMiniAliceAction(action)
-    if action ~= MINI_ALICE_ACTION_TAKEOUT
-        and action ~= MINI_ALICE_ACTION_STORE
-        and action ~= MINI_ALICE_ACTION_SORT
-    then
-        return false
-    end
-
-    local alice = MiniAlice.GetContainer(self.inst)
-    if alice == nil or not alice:IsOpenedBy(self.inst) then
-        return false
-    end
-
-    if action == MINI_ALICE_ACTION_SORT then
-        SortMiniAliceItems(alice, self.inst)
-        return true
-    end
-
-    local chests = GetOpenChestContainers(self.inst, alice)
-    if #chests == 0 then
-        return false
-    end
-
-    if action == MINI_ALICE_ACTION_STORE then
-        local alice_items = CollectItemIdentities(alice, true)
-        for _, chest in ipairs(chests) do
-            MoveMatchingItems(chest, alice, alice_items, self.inst)
-        end
-    else
-        local chest_items = {}
-        for _, chest in ipairs(chests) do
-            AddContainerItemIdentities(chest_items, chest)
-        end
-        for _, chest in ipairs(chests) do
-            MoveMatchingItems(alice, chest, chest_items, self.inst)
-        end
-    end
-
-    return true
+    return MiniAliceActions.Perform(self.inst, action)
 end
 
 ----------------------------------------------------------------
@@ -1125,61 +864,7 @@ end
 -- The task book is a client widget, while these components only exist on the
 -- server. Send the settled generic combat values and their calculation steps.
 function KeiProtocolSlots:SyncCombatStatusValues()
-    local combat = self.inst.components ~= nil and self.inst.components.combat or nil
-    local health = self.inst.components ~= nil and self.inst.components.health or nil
-    local modifiers = self.basic_attribute_modifiers or {}
-
-    local base_damage = GetWeaponBaseDamage(self.inst, combat)
-    local base_bonus = self:GetBaseDamageBonus()
-    local combat_multiplier = combat ~= nil and combat.damagemultiplier or 1
-    local external_multiplier = combat ~= nil and combat.externaldamagemultipliers ~= nil
-        and combat.externaldamagemultipliers:Get() or 1
-    local fixed_bonus = modifiers.fixed_damage_bonus or 0
-    local attack = (base_damage + base_bonus) * combat_multiplier * external_multiplier + fixed_bonus
-    local attack_detail = string.format(
-        "(%s + %s) x %s x %s + %s = %s",
-        FormatStatusNumber(base_damage),
-        FormatStatusNumber(base_bonus),
-        FormatStatusNumber(combat_multiplier),
-        FormatStatusNumber(external_multiplier),
-        FormatStatusNumber(fixed_bonus),
-        FormatStatusNumber(attack)
-    )
-
-    local armor_absorb = GetArmorAbsorption(self.inst)
-    local external_absorb = health ~= nil and health.externalabsorbmodifiers ~= nil
-        and health.externalabsorbmodifiers:Get() or 0
-    local combat_reduction = self:GetCombatDamageReduction()
-    local basic_reduction = math.min(
-        TUNING.KEI_BASIC_ATTRIBUTE_MAX_DAMAGE_REDUCTION or 90,
-        math.max(0, modifiers.percent_damage_reduction or 0)
-    ) / 100
-    local remaining_damage = math.max(0, 1 - armor_absorb)
-        * math.max(0, 1 - external_absorb)
-        * math.max(0, 1 - combat_reduction)
-        * math.max(0, 1 - basic_reduction)
-    local defense = (1 - remaining_damage) * 100
-    local defense_detail = string.format(
-        "1 - %s%% x %s%% x %s%% x %s%% = %s%%",
-        FormatStatusNumber((1 - armor_absorb) * 100),
-        FormatStatusNumber((1 - external_absorb) * 100),
-        FormatStatusNumber((1 - combat_reduction) * 100),
-        FormatStatusNumber((1 - basic_reduction) * 100),
-        FormatStatusNumber(defense)
-    )
-
-    if self.inst._kei_status_attack ~= nil then
-        self.inst._kei_status_attack:set(attack)
-    end
-    if self.inst._kei_status_defense ~= nil then
-        self.inst._kei_status_defense:set(defense)
-    end
-    if self.inst._kei_status_attack_detail ~= nil then
-        self.inst._kei_status_attack_detail:set(attack_detail)
-    end
-    if self.inst._kei_status_defense_detail ~= nil then
-        self.inst._kei_status_defense_detail:set(defense_detail)
-    end
+    return StatusSummary.SyncCombatStatusValues(self)
 end
 
 function KeiProtocolSlots:ConfigureProtocolContainer(container, slot)
@@ -1665,122 +1350,7 @@ function KeiProtocolSlots:ClearVirtualEquips(keep)
     return ArmorAnalysisEquipment.Clear(self, keep)
 end
 
--- 解析护甲的唯一查询入口。虚拟护甲是协议组件的私有状态，不能再通过
--- Inventory:GetEquippedItem() 或遍历 inventory.equipslots 间接发现。
-function KeiProtocolSlots:GetVirtualEquipment(slot)
-    local item = self.virtual_equips ~= nil and self.virtual_equips[slot] or nil
-    if item ~= nil and (not item:IsValid() or item.components == nil
-        or item.components.equippable == nil
-        or not item.components.equippable:IsEquipped())
-    then
-        return nil
-    end
-    return item
-end
-
-function KeiProtocolSlots:ForEachVirtualEquipment(fn, ...)
-    if type(fn) ~= "function" then
-        return
-    end
-
-    -- 查询回调可能触发协议刷新，刷新又可能替换 virtual_equips。先建立
-    -- 快照，避免在回调中增删表项时跳过装备、重复调用或污染当前遍历。
-    local snapshot = {}
-    for slot, item in pairs(self.virtual_equips or {}) do
-        if item ~= nil and item:IsValid()
-            and item.components ~= nil
-            and item.components.equippable ~= nil
-            and item.components.equippable:IsEquipped()
-        then
-            snapshot[#snapshot + 1] = { slot = slot, item = item }
-        end
-    end
-
-    for _, entry in ipairs(snapshot) do
-        if entry.item:IsValid()
-            and entry.item.components ~= nil
-            and entry.item.components.equippable ~= nil
-            and entry.item.components.equippable:IsEquipped()
-        then
-            fn(entry.item, entry.slot, ...)
-        end
-    end
-end
-
-function KeiProtocolSlots:GetVirtualArmorAbsorption(attacker, weapon)
-    local absorption = 0
-    self:ForEachVirtualEquipment(function(item)
-        local armor = item.components ~= nil and item.components.armor or nil
-        if armor ~= nil then
-            local value = nil
-            if armor.GetAbsorption ~= nil then
-                local ok, result = pcall(armor.GetAbsorption, armor, attacker, weapon)
-                if ok then
-                    value = result
-                end
-            end
-            value = value ~= nil and value or armor.absorb_percent
-            absorption = math.max(absorption, tonumber(value) or 0)
-        end
-    end)
-    return math.min(math.max(absorption, 0), 1)
-end
-
--- 与原版 Inventory:ApplyDamage 相同，伤害类型抗性会对普通伤害和特殊
--- 伤害同时生效。解析装备不在 inventory.equipslots，因此由这里统一汇总
--- 虚拟装备上的 damagetyperesist 组件。
-function KeiProtocolSlots:GetVirtualDamageTypeMultiplier(attacker, weapon)
-    local multiplier = 1
-    self:ForEachVirtualEquipment(function(item)
-        local resist = item.components ~= nil and item.components.damagetyperesist or nil
-        if resist ~= nil and resist.GetResist ~= nil then
-            local ok, value = pcall(resist.GetResist, resist, attacker, weapon)
-            if ok and type(value) == "number" then
-                multiplier = multiplier * value
-            end
-        end
-    end)
-    return multiplier
-end
-
--- Inventory:ApplyDamage 对每种特殊伤害把所有装备提供的防御值相加后
--- 扣除。虚拟装备没有公共装备槽，所以这里返回等价的总防御值；具体扣除
--- 在 inventory hook 中完成，再交回原版处理真实装备的部分。
-function KeiProtocolSlots:GetVirtualSpDefenseForType(sptype)
-    local defense = 0
-    self:ForEachVirtualEquipment(function(item)
-        local value = SpDamageUtil.GetSpDefenseForType(item, sptype)
-        if type(value) == "number" and value > 0 then
-            defense = defense + value
-        end
-    end)
-    return defense
-end
-
--- 原版 Inventory:ApplyDamage 会先检查装备上的 resistance 组件，再进行护甲
--- 吸收计算。解析护甲已经不在 inventory.equipslots 中，因此必须由协议组件
--- 显式执行同样的短路逻辑；否则 armorskeleton 的充能护盾永远不会拦截攻击。
-function KeiProtocolSlots:TryResistDamage(damage, attacker, weapon)
-    local resisted = false
-    self:ForEachVirtualEquipment(function(item)
-        if resisted then
-            return
-        end
-
-        local resistance = item.components ~= nil and item.components.resistance or nil
-        if resistance ~= nil
-            and resistance.HasResistance ~= nil
-            and resistance:HasResistance(attacker, weapon)
-            and (resistance.ShouldResistDamage == nil or resistance:ShouldResistDamage())
-        then
-            if resistance.ResistDamage ~= nil then
-                resistance:ResistDamage(damage, attacker)
-            end
-            resisted = true
-        end
-    end)
-    return resisted
-end
+VirtualEquipQueries.Attach(KeiProtocolSlots)
 
 function KeiProtocolSlots:RemoveHandVirtualEquip()
     local result = VirtualHandEquipment.Remove(self)

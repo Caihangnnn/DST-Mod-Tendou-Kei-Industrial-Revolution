@@ -1,6 +1,6 @@
 require("prefabutil")
 
-local Power = require("kei/power_system")
+local Power = require("kei/power/system")
 
 local BANK = "kei_genetic_analysis_station"
 local assets = {

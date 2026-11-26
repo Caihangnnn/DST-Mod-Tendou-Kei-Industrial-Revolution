@@ -1,5 +1,5 @@
 local Mutations = require("kei/crops/mutations")
-local Power = require("kei/power_system")
+local Power = require("kei/power/system")
 
 local SeedAnalyzer = Class(function(self, inst)
     self.inst = inst

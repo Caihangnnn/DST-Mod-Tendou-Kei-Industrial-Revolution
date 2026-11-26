@@ -1,4 +1,4 @@
-local TaskBook = require("kei/task_book")
+local TaskBook = require("kei/taskbook/defs")
 
 -- Explicit compatibility path for creature prefabs that intentionally use
 -- custom tags or are never spawned before task generation.

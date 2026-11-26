@@ -1,9 +1,9 @@
 -- Growth recipes consume experience and perform their operation directly.
 
-local ProtocolSlotUnlocks = require("kei/protocol_slot_unlocks")
-local ProtocolContainers = require("kei/protocol_containers")
+local ProtocolSlotUnlocks = require("kei/protocols/slot_unlocks")
+local ProtocolContainers = require("kei/protocols/containers")
 local MiniAlice = require("kei/mini_alice")
-local AnalysisArmorUpgrade = require("kei/analysis_armor_upgrade")
+local AnalysisArmorUpgrade = require("kei/protocols/analysis/armor_upgrade")
 local CombatProtocolDefs = require("kei/protocols/combat")
 
 local KEI_EXPERIENCE_INGREDIENT = "kei_experience"

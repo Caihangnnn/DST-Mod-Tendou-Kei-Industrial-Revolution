@@ -1,5 +1,5 @@
-local Research = require("kei/research")
-local Power = require("kei/power_system")
+local Research = require("kei/research/manager")
+local Power = require("kei/power/system")
 
 local CRAFTING_TECH = { science_bonus = "SCIENCE", magic_bonus = "MAGIC" }
 

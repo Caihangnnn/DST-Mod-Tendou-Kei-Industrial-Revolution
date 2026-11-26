@@ -1,9 +1,9 @@
-local Defs = require("kei/research_defs")
+local Defs = require("kei/research/defs")
 local Skills = require("kei/drone/skills")
 local Upgrades = require("kei/drone/upgrades")
-local Slots = require("kei/protocol_slot_unlocks")
+local Slots = require("kei/protocols/slot_unlocks")
 local Alice = require("kei/mini_alice")
-local Armor = require("kei/analysis_armor_upgrade")
+local Armor = require("kei/protocols/analysis/armor_upgrade")
 local Research = { Defs = Defs, SCAN_REQUIRED = "扫描的不同生物种类不足。" }
 
 function Research.GetState(inst)

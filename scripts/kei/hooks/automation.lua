@@ -1,6 +1,6 @@
-local Signal = require("kei/signal_system")
-local Automation = require("kei/automation")
-local Power = require("kei/power_system")
+local Signal = require("kei/power/signal")
+local Automation = require("kei/power/automation")
+local Power = require("kei/power/system")
 
 local function CanConfigure(player, target)
     return player ~= nil and type(target) == "table" and target.IsValid ~= nil and target:IsValid()

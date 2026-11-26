@@ -1,4 +1,4 @@
-local Generator = require("kei/portable_generators")
+local Generator = require("kei/power/portable_generators")
 local assets = {
     Asset("ANIM", "anim/elec_charged_fx.zip"),
     Asset("ANIM", "anim/kei_generator_discharge.zip"),

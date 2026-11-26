@@ -6,7 +6,7 @@ local Concealment = require("kei/drone/concealment")
 local LifeProtocolDefs = require("kei/protocols/life")
 local RotorSurveyTargets = require("kei/drone/targets")
 local Mutations = require("kei/crops/mutations")
-local TaskBook = require("kei/task_book")
+local TaskBook = require("kei/taskbook/defs")
 
 local KeiRotorBeam = Class(function(self, inst)
     self.inst = inst

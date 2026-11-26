@@ -1,6 +1,6 @@
-local Generator = require("kei/portable_generators")
-local Charging = require("kei/generator_charging")
-local Cores = require("kei/generator_cores")
+local Generator = require("kei/power/portable_generators")
+local Charging = require("kei/power/generator_charging")
+local Cores = require("kei/power/generator_cores")
 
 local BANK = "kei_portable_generator"
 local KIT = BANK .. "_item"

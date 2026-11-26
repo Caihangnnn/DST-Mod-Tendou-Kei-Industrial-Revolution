@@ -1,7 +1,7 @@
 -- Player interaction layer for the electricity prototype.
 -- The server owns the selected endpoint; the client mirrors it for preview.
 
-local Power = require("kei/power_system")
+local Power = require("kei/power/system")
 
 local function SetPreviewWireScale(part, animation, scale)
     scale = scale or 1

@@ -1,5 +1,5 @@
-local TaskBook = require("kei/task_book")
-local TaskSummon = require("kei/task_summon")
+local TaskBook = require("kei/taskbook/defs")
+local TaskSummon = require("kei/taskbook/summon")
 local CombatProtocolDefs = require("kei/protocols/combat")
 
 local TASK_MILESTONE_GIFTS = {

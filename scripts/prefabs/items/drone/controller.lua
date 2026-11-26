@@ -3,7 +3,7 @@ local RotorSurveyRegistry = require("kei/drone/registry")
 local RotorSurveySkills = require("kei/drone/skills")
 local TargetLock = require("kei/drone/target_lock")
 local PilotEquipment = require("kei/drone/pilot_equipment")
-local ResearchDefs = require("kei/research_defs")
+local ResearchDefs = require("kei/research/defs")
 
 local DRONE_CONTROL_WHEEL_RADIUS = 100
 local ROTOR_ICON_ATLAS = "images/inventoryimages/kei_items.xml"

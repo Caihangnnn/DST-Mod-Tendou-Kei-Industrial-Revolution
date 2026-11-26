@@ -1,6 +1,6 @@
 -- Kei experience, activity gains, growth states, and save data.
 
-local ProtocolSlotUnlocks = require("kei/protocol_slot_unlocks")
+local ProtocolSlotUnlocks = require("kei/protocols/slot_unlocks")
 
 local AMPLIFICATION_DAMAGE_KEY = "kei_experience_amplification"
 local AMPLIFICATION_ABSORB_KEY = "kei_experience_amplification"

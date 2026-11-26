@@ -1,5 +1,5 @@
 local Power = require("kei/stats/power")
-local Cores = require("kei/generator_cores")
+local Cores = require("kei/power/generator_cores")
 
 local Charging = {}
 local CHARGE_PERIOD = .5

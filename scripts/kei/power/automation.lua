@@ -1,4 +1,4 @@
-local Signal = require("kei/signal_system")
+local Signal = require("kei/power/signal")
 local Automation = {}
 
 function Automation.InitIndicator(inst)

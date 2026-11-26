@@ -1,6 +1,6 @@
 require("prefabutil")
 local CombatProtocolDefs = require("kei/protocols/combat")
-local TaskSummon = require("kei/task_summon")
+local TaskSummon = require("kei/taskbook/summon")
 local RecorderBoss = require("kei/recorder/boss")
 local RecorderDragonfly = require("kei/recorder/bosses/recorder_dragonfly")
 local RecorderEyeOfTerror = require("kei/recorder/bosses/recorder_eyeofterror")

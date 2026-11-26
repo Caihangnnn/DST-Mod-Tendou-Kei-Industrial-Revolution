@@ -67,7 +67,7 @@ end
 
 function RotorSurveySkills.GetSkillLevel(inst, skill)
     if (skill == "friendly" or skill == "nature") and RotorSurveySkills.HasSkill(inst, skill)
-        and require("kei/research").IsComplete(inst, "kei_rotor_skill_" .. skill .. "_2") then
+        and require("kei/research/manager").IsComplete(inst, "kei_rotor_skill_" .. skill .. "_2") then
         return 2
     end
     if skill == "collect" then

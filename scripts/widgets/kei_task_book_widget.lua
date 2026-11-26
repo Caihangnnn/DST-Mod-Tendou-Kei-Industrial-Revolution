@@ -7,10 +7,10 @@ local Skin = require "widgets/kei_task_book_skin"
 local TrueScrollArea = require "widgets/truescrollarea"
 local TEMPLATES = require "widgets/redux/templates"
 local PlayerAvatarPortrait = require "widgets/redux/playeravatarportrait"
-local TaskBook = require "kei/task_book"
+local TaskBook = require "kei/taskbook/defs"
 local ClientSettings = require "kei/client_settings"
 local MiniAlice = require "kei/mini_alice"
-local ProtocolContainers = require "kei/protocol_containers"
+local ProtocolContainers = require "kei/protocols/containers"
 local MusicAPI = _G.TENDOU_KEI_MUSIC
 
 local ATLAS = Skin.atlas
@@ -1517,8 +1517,8 @@ function DataPage:RefreshEntries()
     self:RefreshDetails()
 end
 
-local Research = require("kei/research")
-local TECH_LEVELS = require("kei/research_defs").LEVELS
+local Research = require("kei/research/manager")
+local TECH_LEVELS = require("kei/research/defs").LEVELS
 local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
 local TECH_DETAILS_Y = -210
 local TECH_DETAILS_HEIGHT = 132

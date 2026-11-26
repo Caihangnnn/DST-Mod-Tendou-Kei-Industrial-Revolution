@@ -1,5 +1,5 @@
-local Cores = require("kei/generator_cores")
-local Charging = require("kei/generator_charging")
+local Cores = require("kei/power/generator_cores")
+local Charging = require("kei/power/generator_charging")
 local Generator = {}
 local BANK = "kei_portable_generator"
 local ATLAS = "images/inventoryimages/kei_portable_generators.xml"

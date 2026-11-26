@@ -1,8 +1,8 @@
 local Widget = require("widgets/widget")
 local Image = require("widgets/image")
 local ImageButton = require("widgets/imagebutton")
-local ProtocolSlotUnlocks = require("kei/protocol_slot_unlocks")
-local ProtocolContainers = require("kei/protocol_containers")
+local ProtocolSlotUnlocks = require("kei/protocols/slot_unlocks")
+local ProtocolContainers = require("kei/protocols/containers")
 local MINI_ALICE_WIDGET = require("containers").params.kei_mini_alice_box.widget
 
 -- Alice and this panel share toprow_inv. Match its rendered 64px slots and

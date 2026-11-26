@@ -60,7 +60,7 @@ local AutomationScreen = Class(Screen, function(self, owner, target)
         end
         if kind ~= "temperature" then a, b = a / 100, b ~= nil and b / 100 or nil end
         -- Reuse validation on a disposable table; only the server changes the device.
-        if not require("kei/signal_system").Configure({ kei_signal_type = kind }, a, b) then
+        if not require("kei/power/signal").Configure({ kei_signal_type = kind }, a, b) then
             self.message:SetString("数值超出范围，或上下限顺序不正确。")
             return
         end

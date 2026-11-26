@@ -1,4 +1,4 @@
-local Research = require("kei/research")
+local Research = require("kei/research/manager")
 
 local KeiResearchStation = Class(function(self, inst)
     self.inst = inst

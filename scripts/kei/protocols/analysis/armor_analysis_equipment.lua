@@ -1,4 +1,4 @@
-local AnalysisArmorUpgrade = require("kei/analysis_armor_upgrade")
+local AnalysisArmorUpgrade = require("kei/protocols/analysis/armor_upgrade")
 local VirtualEquipment = require("kei/protocols/analysis/virtual_equipment")
 local Enchantment = require("kei/integrations/enchantment")
 

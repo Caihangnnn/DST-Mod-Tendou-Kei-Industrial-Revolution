@@ -1,4 +1,4 @@
-local Cores = require("kei/generator_cores")
+local Cores = require("kei/power/generator_cores")
 
 -- 一枚普通宝石可供两天的基础燃料量，只有实际充能才扣除。
 local CAPACITY = TUNING.TOTAL_DAY_TIME * 2

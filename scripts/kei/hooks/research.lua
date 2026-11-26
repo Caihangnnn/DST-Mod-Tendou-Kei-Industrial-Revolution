@@ -1,4 +1,4 @@
-local Research = require("kei/research")
+local Research = require("kei/research/manager")
 
 local function UnlockResearch(caller, scope, user)
     if scope ~= nil and scope ~= "all" and scope ~= "drone" then

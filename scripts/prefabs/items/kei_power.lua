@@ -1,6 +1,6 @@
 require("prefabutil")
 
-local Power = require("kei/power_system")
+local Power = require("kei/power/system")
 
 local IR_ATLAS = "images/inventoryimages/kei_items_ir.xml"
 

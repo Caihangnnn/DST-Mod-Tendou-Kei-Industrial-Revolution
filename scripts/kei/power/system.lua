@@ -6,7 +6,7 @@
 -- the same geometric principle as the vanilla electric fence field.
 
 local Power = {}
-local Signal = require("kei/signal_system")
+local Signal = require("kei/power/signal")
 
 local function Links(inst, kind)
     return inst[kind == "signal" and "kei_signal_links" or "kei_power_links"] or {}
