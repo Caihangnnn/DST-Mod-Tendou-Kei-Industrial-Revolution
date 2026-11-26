@@ -32,8 +32,8 @@ function PilotEquipment.Equip(controller, player)
     return true
 end
 
-function PilotEquipment.Return(controller, player, stow_if_held)
-    local swap = controller._kei_pilot_equipment or (stow_if_held and {})
+function PilotEquipment.Return(controller, player)
+    local swap = controller._kei_pilot_equipment
     local inventory = player.components.inventory
     if not swap or inventory:GetEquippedItem(EQUIPSLOTS.HANDS) ~= controller then return end
     controller._kei_pilot_equipment = nil
@@ -99,12 +99,6 @@ function PilotEquipment.OnLoad(controller, saved)
     local inventory = owner ~= nil and owner.components.inventory or nil
     if inventory == nil or inventory:GetEquippedItem(EQUIPSLOTS.HANDS) ~= controller
         or controller._kei_pilot_active_net:value() then return end
-    if saved == nil then
-        -- 老存档可能还拿着上一次开轮盘时装备的控制器。
-        PilotEquipment.Return(controller, owner, true)
-        return
-    end
-
     local previous
     if saved.slot ~= nil then
         previous = inventory:GetItemInSlot(saved.slot)

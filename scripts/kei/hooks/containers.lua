@@ -1,7 +1,7 @@
 local containers = require("containers")
 local MiniAlice = require("kei/mini_alice")
 
--- 保留所有物理槽位，降低最大页数配置时也不会丢失旧存档后几页的物品。
+-- 物理槽位按配置支持的最大页数分配。
 -- 可见页数和物品访问权限仍按当前配置及已解锁页数限制。
 local mini_alice_max_slots = MiniAlice.HARD_MAX_PAGES * MiniAlice.SLOTS_PER_PAGE
 containers.MAXITEMSLOTS = math.max(containers.MAXITEMSLOTS or 0, mini_alice_max_slots)
@@ -264,21 +264,11 @@ AddComponentPostInit("container", function(self)
     local old_RemoveItemBySlot = self.RemoveItemBySlot
     local old_DropItemBySlot = self.DropItemBySlot
     local old_RemoveItem = self.RemoveItem
-    local old_OnSave = self.OnSave
     local old_OnLoad = self.OnLoad
-
-    function self:OnSave()
-        local data, references = old_OnSave(self)
-        if IsMiniAliceContainer(self) then
-            data.kei_mini_alice_slots_per_page = MiniAlice.SLOTS_PER_PAGE
-        end
-        return data, references
-    end
 
     function self:OnLoad(data, newents)
         local is_mini_alice = IsMiniAliceContainer(self)
         if is_mini_alice then
-            data = MiniAlice.MigrateSaveData(data)
             self._kei_mini_alice_loading = true
         end
 
@@ -971,6 +961,36 @@ if not TheNet:IsDedicated() then
         return container ~= nil and container:HasTag("kei_mini_alice")
     end
 
+    local function SyncMiniAliceVisibility(widget, inventoryshown)
+        if not inventoryshown and widget.shown then
+            widget._kei_hidden_with_inventory = true
+            widget:Hide()
+        elseif inventoryshown and widget._kei_hidden_with_inventory then
+            widget._kei_hidden_with_inventory = nil
+            widget:Show()
+        end
+    end
+
+    -- Mini Alice stays open while the inventory is hidden. Hide its floating panel with the inventory.
+    AddClassPostConstruct("widgets/controls", function(controls)
+        local function SyncOpenAlice()
+            for container, widget in pairs(controls.containers) do
+                if IsMiniAliceWidgetContainer(container) then
+                    SyncMiniAliceVisibility(widget, controls.craftingandinventoryshown)
+                end
+            end
+        end
+        local show, hide = controls.ShowCraftingAndInventory, controls.HideCraftingAndInventory
+        function controls:ShowCraftingAndInventory(...)
+            show(self, ...)
+            SyncOpenAlice()
+        end
+        function controls:HideCraftingAndInventory(...)
+            hide(self, ...)
+            SyncOpenAlice()
+        end
+    end)
+
     local function IsProtocolWidgetContainer(container)
         return container ~= nil and container:HasTag("kei_protocol_slot")
     end
@@ -1436,6 +1456,7 @@ if not TheNet:IsDedicated() then
                     widget._kei_mini_alice_hud = owner.HUD.inst
                     widget._kei_mini_alice_resize_fn = function() widget:RefreshPosition() end
                     widget.inst:ListenForEvent("refreshhudsize", widget._kei_mini_alice_resize_fn, widget._kei_mini_alice_hud)
+                    SyncMiniAliceVisibility(widget, owner.HUD.controls.craftingandinventoryshown)
                 end
             elseif IsProtocolBinderWidgetContainer(container) then
                 PlayContainerAnimationOnce(widget, container, doer, "open")

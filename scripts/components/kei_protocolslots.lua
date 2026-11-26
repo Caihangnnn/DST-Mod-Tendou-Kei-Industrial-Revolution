@@ -1020,25 +1020,6 @@ local function AddBasicAttributeValue(target, data)
     target[data.attribute] = (target[data.attribute] or 0) + data.attribute_value
 end
 
--- 深度植入的基础属性数据在早期版本中没有保存 kind 字段。统一在读档时
--- 补齐该字段，确保旧存档也能被 Refresh 重新汇总并应用。
-local function NormalizeImplantedBasicAttributes(attributes)
-    if type(attributes) ~= "table" then
-        return {}
-    end
-
-    for _, data in ipairs(attributes) do
-        if type(data) == "table"
-            and data.kind == nil
-            and data.protocol ~= nil
-            and BASIC_ATTRIBUTE_PROTOCOLS[data.protocol] ~= nil
-        then
-            data.kind = "basic_attribute"
-        end
-    end
-    return attributes
-end
-
 function KeiProtocolSlots:GetPowerDrainMultiplier()
     local reduction = math.min(
         TUNING.KEI_BASIC_ATTRIBUTE_MAX_POWER_DRAIN_REDUCTION or 90,
@@ -1272,20 +1253,6 @@ function KeiProtocolSlots:EnsureProtocolContainers()
     self.unlocked_slots = ProtocolSlotUnlocks.ClampUnlockedSlots(self.unlocked_slots)
     self:SyncUnlockedSlots()
     self:ApplyStatProgression()
-
-    -- Old saves kept the protocol containers in main inventory slots 1..7.
-    -- Move those same entities (including their CDs) before Alice takes slot 1.
-    for slot = 1, ProtocolSlotUnlocks.GetHardMaxSlots() do
-        local legacy = inventory:GetItemInSlot(slot)
-        if IsProtocolContainer(legacy) then
-            if self:GetProtocolContainer(slot) == nil and slot <= max_slots then
-                inventory:RemoveItem(legacy, true)
-                ProtocolContainers.Set(self, slot, legacy)
-            else
-                RemoveProtocolContainer(self.inst, inventory, legacy)
-            end
-        end
-    end
 
     for slot = 1, max_slots do
         local container = self:GetProtocolContainer(slot)
@@ -2266,9 +2233,7 @@ function KeiProtocolSlots:OnSave()
 end
 
 function KeiProtocolSlots:OnLoad(data, newents)
-    -- Restore during OnLoad so nested entities enter newents before the engine's
-    -- LoadPostPass. The character's legacy OnLoad also invokes us; do this once.
-    if not self._protocol_containers_loaded and data ~= nil and data.protocol_containers ~= nil then
+    if data ~= nil and data.protocol_containers ~= nil then
         ProtocolContainers.Restore(self, data.protocol_containers, newents)
     end
     if data ~= nil and data.unlocked_slots ~= nil then
@@ -2282,9 +2247,7 @@ function KeiProtocolSlots:OnLoad(data, newents)
         self.inst.components.kei_experience:RecalculateMax()
     end
     self.implanted_combat_protocols = data ~= nil and data.implanted_combat_protocols or {}
-    self.implanted_basic_attributes = NormalizeImplantedBasicAttributes(
-        data ~= nil and data.implanted_basic_attributes or {}
-    )
+    self.implanted_basic_attributes = data ~= nil and data.implanted_basic_attributes or {}
     self._implanted_effects_dirty = true
     self.permanent_life_recipes = data ~= nil and data.permanent_life_recipes or {}
     self:SyncUnlockedSlots()

@@ -4,6 +4,7 @@ local easing = require("easing")
 local RotorSurveyRegistry = require("kei/drone/registry")
 local RotorUpgrades = require("kei/drone/upgrades")
 local DroneAnimation = require("kei/drone/animation")
+local TargetLock = require("kei/drone/target_lock")
 local CreateBeamMotes = require("kei/drone/collect_motes")
 local GROUND_PATTERN_BANK = "kei_halo_350"
 
@@ -22,6 +23,7 @@ local prefabs =
     "kei_rotor_surveyor_globalicon",
     "kei_rotor_surveyor_revealableicon",
     "kei_survey_target_fx",
+    "kei_rotor_target_lock_fx",
 }
 
 local FOLLOW_DISTANCE = 2
@@ -124,25 +126,27 @@ local function CreateGroundEffect(decal)
 end
 
 -- 图案是地面贴花，光束是机腹洒下的光。两者按同一技能配对。
+-- motes 决定粒子流向。intake 随地面图案的节拍向上聚拢。
 local PROJECTIONS =
 {
-    resurrection = { animation = "kei_halo_resurrection", colour = RGB(250, 206, 148) },
-    heal = { animation = "kei_halo_heal", colour = RGB(109, 230, 203) },
+    resurrection = { animation = "kei_halo_resurrection", colour = RGB(250, 206, 148), motes = "down" },
+    heal = { animation = "kei_halo_heal", colour = RGB(109, 230, 203), motes = "down" },
+    -- 强化的下行波纹随 shaft_strengthen 的动画帧播放。
     strengthen = { animation = "kei_halo_strengthen", colour = RGB(242, 143, 229) },
-    confinement = { animation = "kei_halo_confinement", colour = RGB(98, 50, 251) },
-    dead = { animation = "kei_halo_dead", colour = RGB(9, 28, 45), accent = RGB(61, 96, 156) },
+    confinement = { animation = "kei_halo_confinement", colour = RGB(98, 50, 251), motes = "up" },
+    dead = { animation = "kei_halo_dead", colour = RGB(9, 28, 45), accent = RGB(61, 96, 156), motes = "up" },
     survey = { animation = "kei_halo_survey", colour = RGB(107, 220, 222) },
-    teleport = { animation = "kei_halo_transmit", colour = RGB(235, 235, 235), accent = RGB(15, 15, 15) },
-    collect = { animation = "kei_halo_collect", colour = RGB(255, 213, 121), rising = true },
-    fishing = { animation = FISHING_ANIMATION, colour = RGB(103, 190, 203), rising = true },
-    nature = { animation = "kei_halo_nature", colour = RGB(132, 234, 185) },
+    teleport = { animation = "kei_halo_transmit", colour = RGB(235, 235, 235), accent = RGB(15, 15, 15), motes = "down" },
+    collect = { animation = "kei_halo_collect", colour = RGB(255, 213, 121), motes = "intake" },
+    fishing = { animation = FISHING_ANIMATION, colour = RGB(103, 190, 203), motes = "intake" },
+    nature = { animation = "kei_halo_nature", colour = RGB(132, 234, 185), motes = "down" },
     friendly = { animation = "kei_halo_friendly", colour = RGB(232, 189, 224) },
 }
 
 -- 原稿的半径是 200 个动画像素。原版放置范围每 150 个动画像素对应一个世界单位。
 local PROJECTION_ART_RADIUS = 200 / 150
 
-local function CreateGroundDecal(sort_order)
+local function CreateGroundDecal(sort_order, bank)
     local decal = CreateEntity()
     decal.entity:SetCanSleep(TheWorld.ismastersim)
     decal.entity:AddTransform()
@@ -152,8 +156,8 @@ local function CreateGroundDecal(sort_order)
     decal.persists = false
 
     -- 独立的贴地实体只跟随机身的位置。OnGround 使用世界朝向。
-    decal.AnimState:SetBank(GROUND_PATTERN_BANK)
-    decal.AnimState:SetBuild(GROUND_PATTERN_BANK)
+    decal.AnimState:SetBank(bank or GROUND_PATTERN_BANK)
+    decal.AnimState:SetBuild(bank or GROUND_PATTERN_BANK)
     decal.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
     decal.AnimState:SetLayer(LAYER_BACKGROUND)
     decal.AnimState:SetSortOrder(sort_order)
@@ -162,13 +166,12 @@ local function CreateGroundDecal(sort_order)
     return decal
 end
 
-local function SurveyMarkerPostUpdate(inst)
+local function TargetMarkerPostUpdate(inst)
     local target = inst.entity:GetParent()
     if target ~= inst.marker_target then
         inst.marker_target = target
         if target ~= nil then
-            -- The contact artwork has a radius of one world unit at scale 1.
-            local radius = math.max(.8, target:GetPhysicsRadius(0) + .55)
+            local radius = math.max(.8, target:GetPhysicsRadius(0) + .55) * inst.marker_scale
             inst.decal.AnimState:SetScale(radius, radius)
             inst.decal:Show()
         else
@@ -176,28 +179,33 @@ local function SurveyMarkerPostUpdate(inst)
         end
     end
     if target ~= nil then
-        GroundEffectPostUpdate(inst)
+        local x, _, z = target.Transform:GetWorldPosition()
+        inst.decal.Transform:SetPosition(x, 0, z)
     end
 end
 
-local function SurveyTargetFX()
-    local inst = CreateEntity()
-    inst.entity:AddTransform()
-    inst.entity:AddNetwork()
-    inst:AddTag("FX")
-    inst:AddTag("NOCLICK")
-    inst.persists = false
-    inst.entity:SetPristine()
+local function MakeTargetMarker(name, bank, animation, scale, sort_order)
+    local function fn()
+        local inst = CreateEntity()
+        inst.entity:AddTransform()
+        inst.entity:AddNetwork()
+        inst:AddTag("FX")
+        inst:AddTag("NOCLICK")
+        inst.persists = false
+        inst.entity:SetPristine()
 
-    if not TheNet:IsDedicated() then
-        inst.decal = CreateGroundDecal(4)
-        inst.decal.AnimState:PlayAnimation("kei_survey_contact", true)
-        inst.decal:Hide()
-        inst:AddComponent("updatelooper")
-        inst.components.updatelooper:AddPostUpdateFn(SurveyMarkerPostUpdate)
-        inst.OnRemoveEntity = GroundEffectOnRemove
+        if not TheNet:IsDedicated() then
+            inst.marker_scale = scale
+            inst.decal = CreateGroundDecal(sort_order, bank)
+            inst.decal.AnimState:PlayAnimation(animation, true)
+            inst.decal:Hide()
+            inst:AddComponent("updatelooper")
+            inst.components.updatelooper:AddPostUpdateFn(TargetMarkerPostUpdate)
+            inst.OnRemoveEntity = GroundEffectOnRemove
+        end
+        return inst
     end
-    return inst
+    return Prefab(name, fn, { Asset("ANIM", "anim/" .. bank .. ".zip") })
 end
 
 local function RemoveSkillBeam(inst)
@@ -266,7 +274,8 @@ local function SetSurveyTarget(inst, target)
         return
     end
     inst._kei_survey_target = target
-    if target == nil and inst._kei_rotor_follow_owner == nil and inst._kei_drone_pilot == nil
+    if target == nil and inst._kei_target_lock == nil
+        and inst._kei_rotor_follow_owner == nil and inst._kei_drone_pilot == nil
         and not inst.components.mapdeliverable:IsDelivering() then
         inst:StopRotorMovement()
     end
@@ -286,7 +295,8 @@ local function UpdateSurveyReturn(inst, distance_sq)
 end
 
 local function CanTrackSurveyTarget(inst)
-    if inst._kei_drone_pilot ~= nil or inst.components.mapdeliverable:IsDelivering() then
+    if inst._kei_target_lock ~= nil or inst._kei_drone_pilot ~= nil
+        or inst.components.mapdeliverable:IsDelivering() then
         return false
     end
     local owner = inst._kei_rotor_follow_owner
@@ -325,6 +335,7 @@ local function CalcDeliveryTime(inst, dest, doer)
 end
 
 local function OnStartDelivery(inst, dest, doer)
+    TargetLock.Clear(inst)
     SetSurveyTarget(inst, nil)
     local _
     inst._x, _, inst._z = inst.Transform:GetWorldPosition()
@@ -448,6 +459,7 @@ local function OnEntitySleep(inst)
 end
 
 local function OnDroneRemoved(inst)
+    TargetLock.Clear(inst)
     local follow_controller = inst._kei_drone_controller
     if follow_controller ~= nil
         and follow_controller:IsValid()
@@ -519,6 +531,14 @@ local function UpdateAutoHeading(inst, x, z)
         return
     end
 
+    if inst._kei_target_lock ~= nil then
+        local destination = TargetLock.GetDestination(inst, FOLLOW_DISTANCE)
+        if destination == nil then return 0 end
+        local tx, _, tz = destination.Transform:GetWorldPosition()
+        local dx, dz = tx - x, tz - z
+        return Approach(inst, inst._kei_drone_owner, dx, dz, dx * dx + dz * dz)
+    end
+
     local owner = inst._kei_rotor_follow_owner
     local dx, dz, distance_sq
     if owner ~= nil then
@@ -561,6 +581,7 @@ local function StartFollowing(inst, owner)
         return false
     end
 
+    TargetLock.Clear(inst)
     inst._kei_rotor_follow_owner = owner
     inst.components.follower:SetLeader(owner)
     return true
@@ -770,4 +791,5 @@ local globalicon, revealableicon = MakeGlobalTrackingIcons("kei_rotor_surveyor",
 })
 
 return Prefab("kei_rotor_surveyor", fn, assets, prefabs), globalicon, revealableicon,
-    Prefab("kei_survey_target_fx", SurveyTargetFX, { Asset("ANIM", "anim/" .. GROUND_PATTERN_BANK .. ".zip") })
+    MakeTargetMarker("kei_survey_target_fx", GROUND_PATTERN_BANK, "kei_survey_contact", 1, 4),
+    MakeTargetMarker("kei_rotor_target_lock_fx", TargetLock.BANK, "locked", 1.6, 5)

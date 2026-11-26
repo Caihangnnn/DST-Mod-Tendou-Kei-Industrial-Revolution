@@ -28,7 +28,6 @@ local KeiTaskBook = Class(function(self, inst)
     -- the last task must not re-enter that initialization path.
     self.waiting_for_task_targets = true
     self.last_blueprint_reward_day = -1
-    self.task_version = TaskBook.TASK_VERSION
     self.completed_task_count = 0
     self.claimed_task_milestones = {}
     self.creature_marks = {}
@@ -197,20 +196,7 @@ function KeiTaskBook:GiveTaskMilestoneGifts()
     for _, milestone in ipairs(TASK_MILESTONE_GIFTS) do
         local interval = math.max(1, tonumber(milestone.count) or 1)
         local earned = math.floor((self.completed_task_count or 0) / interval)
-        local claimed = self.claimed_task_milestones[milestone.count]
-        if claimed == nil then
-            -- Save serializers may restore numeric table keys as strings.
-            claimed = self.claimed_task_milestones[tostring(milestone.count)]
-        end
-
-        -- 旧版本用 true 表示该颜色已经领取过一次；新格式记录已经领取
-        -- 的周期数。旧版本没有记录后续周期，因此从 1 个已领取周期
-        -- 开始，升级后会把已经达到但尚未发放的周期补齐。
-        if claimed == true then
-            claimed = 1
-        else
-            claimed = math.max(0, math.floor(tonumber(claimed) or 0))
-        end
+        local claimed = self.claimed_task_milestones[milestone.count] or 0
 
         while claimed < earned do
             local gift = SpawnPrefab(milestone.prefab)
@@ -222,7 +208,6 @@ function KeiTaskBook:GiveTaskMilestoneGifts()
         end
 
         self.claimed_task_milestones[milestone.count] = claimed
-        self.claimed_task_milestones[tostring(milestone.count)] = nil
     end
 end
 
@@ -511,121 +496,6 @@ function KeiTaskBook:UpdateTaskVisual(prefab)
     return changed
 end
 
-function KeiTaskBook:MigrateTasks(version)
-    local changed = false
-    if version < 3 then
-        for _, task in ipairs(self.tasks) do
-            -- Version 3 replaces pre-generated exchanges with a player
-            -- selected offer. Existing tasks remain, but need a new choice.
-            task.offer = nil
-            task.submit_prefab, task.submit_count = nil, nil
-            task.reward_prefab, task.reward_count = nil, nil
-            task.multiplier = nil
-            changed = true
-        end
-    end
-    if version < 4 then
-        for _, task in ipairs(self.tasks) do
-            task.loot = TaskBook.GetTargetLoot(task.target_prefab)
-            changed = true
-        end
-    end
-    if version < 5 then
-        for _, task in ipairs(self.tasks) do
-            task.offers = TaskBook.BuildTaskOffers(task)
-            task.offer = task.offers ~= nil and task.offers[1] or nil
-            changed = true
-        end
-    end
-    if version < 6 then
-        for _, task in ipairs(self.tasks) do
-            if task.offers == nil or #task.offers == 0 then
-                task.offers = TaskBook.BuildTaskOffers(task)
-                task.offer = task.offers ~= nil and task.offers[1] or nil
-                changed = true
-            end
-        end
-    end
-    if version < 7 then
-        for _, task in ipairs(self.tasks) do
-            task.visual = TaskBook.GetTaskVisual(task.target_prefab, task.visual)
-            changed = true
-        end
-    end
-    if version < 8 then
-        for _, task in ipairs(self.tasks) do
-            if task.visual == nil then task.visual = TaskBook.GetTaskVisual(task.target_prefab) end
-            changed = true
-        end
-    end
-    if version < 9 then
-        for _, task in ipairs(self.tasks) do
-            if #(task.loot or {}) == 1 then
-                task.offers = TaskBook.BuildTaskOffers(task)
-                task.offer = task.offers ~= nil and task.offers[1] or nil
-                changed = true
-            end
-        end
-    end
-    if version < 10 then
-        local unique_tasks, active_targets = {}, {}
-        for _, task in ipairs(self.tasks) do
-            if task.completed or not active_targets[task.target_prefab] then
-                table.insert(unique_tasks, task)
-                if not task.completed then active_targets[task.target_prefab] = true end
-            else
-                changed = true
-            end
-        end
-        self.tasks = unique_tasks
-    end
-    if version < 11 then
-        for _, task in ipairs(self.tasks) do
-            if type(task.visual) == "table" and type(task.visual.facing) ~= "number" then
-                task.visual.facing = 0
-                changed = true
-            end
-        end
-    end
-    if version < 12 then
-        for _, task in ipairs(self.tasks) do
-            local rarity_data = TaskBook.TASK_RARITIES[task.rarity]
-            if rarity_data ~= nil then
-                task.expires_day = (tonumber(task.created_day) or 0) + rarity_data.lifetime_days
-                changed = true
-            end
-        end
-    end
-    if version < 14 then
-        local kept = {}
-        for _, task in ipairs(self.tasks) do
-            if task.completed then
-                table.insert(kept, task)
-            elseif task.offer ~= nil and TaskBook.IsTaskSubmitPrefab(task.offer.submit_prefab) then
-                table.insert(kept, task)
-            else
-                task.offers = TaskBook.BuildTaskOffers(task)
-                task.offer = task.offers ~= nil and task.offers[1] or nil
-                if task.offer ~= nil then table.insert(kept, task) end
-                changed = true
-            end
-        end
-        self.tasks = kept
-    end
-    if version < 15 then
-        local kept = {}
-        for _, task in ipairs(self.tasks) do
-            if task.target_prefab ~= "stagehand" then
-                table.insert(kept, task)
-            else
-                changed = true
-            end
-        end
-        self.tasks = kept
-    end
-    return changed
-end
-
 function KeiTaskBook:RecordProtocolData(data, prefab)
     local entry = TaskBook.NormalizeProtocolData(data, prefab)
     if entry == nil or not TaskBook.IsRecordableKind(entry.kind) or self.records[entry.id] then return false end
@@ -790,7 +660,7 @@ function KeiTaskBook:OnSave()
         task_serial = self.task_serial, last_generated_day = self.last_generated_day,
         waiting_for_task_targets = self.waiting_for_task_targets,
         last_blueprint_reward_day = self.last_blueprint_reward_day,
-        task_version = self.task_version, completed_task_count = self.completed_task_count,
+        completed_task_count = self.completed_task_count,
         claimed_task_milestones = self.claimed_task_milestones,
         creature_marks = self.creature_marks,
     }
@@ -817,36 +687,16 @@ function KeiTaskBook:OnLoad(data)
     self.tasks = data ~= nil and data.tasks or {}
     self.task_serial = tonumber(data ~= nil and data.task_serial) or 0
     self.last_generated_day = tonumber(data ~= nil and data.last_generated_day) or -1
-    if data ~= nil and data.waiting_for_task_targets ~= nil then
-        self.waiting_for_task_targets = data.waiting_for_task_targets == true
-    else
-        -- Older saves did not persist the retry state. An empty book from a
-        -- previous generation is treated as initialized for the current day,
-        -- while an uninitialized/older book remains eligible for discovery.
-        self.waiting_for_task_targets = #self.tasks == 0
-            and self.last_generated_day < GetWorldDay()
-    end
+    self.waiting_for_task_targets = data == nil or data.waiting_for_task_targets ~= false
     self.last_blueprint_reward_day = tonumber(data ~= nil and data.last_blueprint_reward_day) or -1
     self.completed_task_count = math.max(0, tonumber(data ~= nil and data.completed_task_count) or 0)
-    self.claimed_task_milestones = data ~= nil and data.claimed_task_milestones or {}
-    -- 兼容旧存档：旧格式的值是 boolean，只记录每种颜色是否发过一次；
-    -- 新格式记录已经领取的重复奖励周期数。旧的 true 对应第 1 个周期，
-    -- 后续已经达到但旧版本没有发放的周期会在下次提交时补发。
-    for _, milestone in ipairs(TASK_MILESTONE_GIFTS) do
-        local claimed = self.claimed_task_milestones[milestone.count]
-        if claimed == nil then
-            claimed = self.claimed_task_milestones[tostring(milestone.count)]
+    self.claimed_task_milestones = {}
+    for key, count in pairs(data ~= nil and data.claimed_task_milestones or {}) do
+        local interval = tonumber(key)
+        if interval ~= nil and type(count) == "number" then
+            self.claimed_task_milestones[interval] = math.max(0, math.floor(count))
         end
-        if claimed == true then
-            self.claimed_task_milestones[milestone.count] = 1
-        elseif claimed ~= nil then
-            self.claimed_task_milestones[milestone.count] = math.max(0, math.floor(tonumber(claimed) or 0))
-        end
-        self.claimed_task_milestones[tostring(milestone.count)] = nil
     end
-    local task_version = tonumber(data ~= nil and data.task_version) or 1
-    self:MigrateTasks(task_version)
-    self.task_version = TaskBook.TASK_VERSION
     self:SyncNetValues()
 end
 

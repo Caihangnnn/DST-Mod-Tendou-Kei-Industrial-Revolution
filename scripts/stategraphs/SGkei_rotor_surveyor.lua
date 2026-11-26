@@ -55,7 +55,7 @@ local function UpdateHoverMotion(inst, dt)
 
     local vy = (target_height - y) * 15
     local auto_speed
-    if inst._kei_rotor_follow_owner ~= nil or inst._kei_survey_target ~= nil then
+    if inst._kei_rotor_follow_owner ~= nil or inst._kei_survey_target ~= nil or inst._kei_target_lock ~= nil then
         auto_speed = inst:UpdateAutoHeading(x, z)
     end
     local vx, old_vy, vz = inst.Physics:GetMotorVel()
@@ -118,7 +118,7 @@ local function UpdateGround(inst)
 end
 
 local function UpdateProjectionEnd(inst, dt)
-    if inst._kei_rotor_follow_owner ~= nil or inst._kei_survey_target ~= nil then
+    if inst._kei_rotor_follow_owner ~= nil or inst._kei_survey_target ~= nil or inst._kei_target_lock ~= nil then
         UpdateHoverMotion(inst, dt)
     end
     ForceVisible(inst)

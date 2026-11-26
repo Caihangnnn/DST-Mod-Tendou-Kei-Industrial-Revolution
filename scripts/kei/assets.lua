@@ -26,6 +26,7 @@ local ANIM_ASSETS = {
     "anim/wx_chassis.zip",
     "anim/status_meter_wx_shield.zip",
     "anim/kei_dev_generator.zip",
+    "anim/kei_portable_generator.zip",
     "anim/kei_batterysm.zip",
     "anim/kei_electrobank.zip",
     "anim/kei_electrobank_charger_small.zip",
@@ -73,6 +74,7 @@ local ATLAS_ASSETS = {
     "images/hud/kei_research_upgrades",
     "images/hud/kei_vitals",
     "images/hud/kei_vital_reservoir",
+    "images/hud/kei_power_crystal",
     "images/hud/kei_status_details",
     "images/hud/kei_experience_emblem",
     "images/hud/kei_rotor_pilot_overlay",
@@ -80,6 +82,7 @@ local ATLAS_ASSETS = {
     "images/inventoryimages/kei_alice_slot",
     "images/inventoryimages/analysis_cd_slot",
     "images/inventoryimages/kei_items_ir",
+    "images/inventoryimages/kei_portable_generators",
 }
 
 for _, path in ipairs(ANIM_ASSETS) do
@@ -96,6 +99,8 @@ PreloadAssets = {
     Asset("IMAGE", "images/hud/kei_vitals.tex"),
     Asset("ATLAS", "images/hud/kei_vital_reservoir.xml"),
     Asset("IMAGE", "images/hud/kei_vital_reservoir.tex"),
+    Asset("ATLAS", "images/hud/kei_power_crystal.xml"),
+    Asset("IMAGE", "images/hud/kei_power_crystal.tex"),
     Asset("ATLAS", "images/hud/kei_status_details.xml"),
     Asset("IMAGE", "images/hud/kei_status_details.tex"),
     Asset("ATLAS", "images/hud/kei_experience_emblem.xml"),
@@ -105,3 +110,6 @@ PreloadAssets = {
 AddMinimapAtlas("images/map_icons/kei.xml")
 AddMinimapAtlas("images/map_icons/wandering_trader.xml")
 AddMinimapAtlas("images/map_icons/kei_drone.xml")
+AddMinimapAtlas("images/inventoryimages/kei_portable_generators.xml")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_portable_generators.xml", "kei_portable_generator.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_portable_generators.xml", "kei_portable_generator_socketed.tex")

@@ -52,7 +52,6 @@ end
 
 function ProtocolContainers.Restore(slots, records, newents)
     if records == nil then return end
-    slots._protocol_containers_loaded = true
     for slot = 1, TUNING.KEI_PROTOCOL_SLOT_HARD_MAX or 7 do
         local record = records[slot]
         if record ~= nil and record.prefab == "kei_protocol_container" then

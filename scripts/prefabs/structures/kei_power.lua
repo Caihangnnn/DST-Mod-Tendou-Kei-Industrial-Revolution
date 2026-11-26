@@ -1420,9 +1420,7 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
                         SetChargerAnimation(charger, "working_loop")
                         UpdateChargerPowerDemand(charger)
                     else
-                        -- A charger without a battery must always show the
-                        -- empty loop state, even if an old save contained
-                        -- partial charging progress.
+                        -- An empty charger has no progress to display.
                         SetChargerMeter(charger, 0)
                         DisableChargerOpening(charger)
                         SetChargerAnimation(charger, "off")

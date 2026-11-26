@@ -266,50 +266,25 @@ function KeiResearch:OnSave()
         active = self.active, station_key = self.station_key }
 end
 
-local function RestoreLegacyDroneJob(self, data, kind)
-    local old_id = "kei_rotor_upgrade_" .. kind
-    local old_progress = data.progress and data.progress[old_id]
-    if data.active ~= old_id and type(old_progress) ~= "number" then return end
-    -- Character upgrades may load after research. Carry worked seconds to the next stage.
-    self.inst:DoTaskInTime(0, function()
-        local tier = Research.GetUpgradeLevel(self.inst, kind) + 1
-        local id = old_id .. "_" .. tier
-        local def = Research.Defs.NODES[id]
-        if def == nil then return end
-        if type(old_progress) == "number" and old_progress > 0 then
-            self.progress[id] = math.min(old_progress, def.duration)
-        end
-        if data.active == old_id and self.active == nil then
-            self.active = id
-            self.station_key = type(data.station_key) == "string" and data.station_key or nil
-        end
-        self:Sync()
-    end)
-end
-
 function KeiResearch:OnLoad(data)
     if type(data) ~= "table" then return end
     self.completed, self.progress = {}, {}
     for id, value in pairs(data.completed or {}) do
-        id = Research.Defs.MERGED_NODES[id] or id
         if Research.Defs.NODES[id] ~= nil and value == true then self.completed[id] = true end
     end
     for id, value in pairs(data.progress or {}) do
-        id = Research.Defs.MERGED_NODES[id] or id
         local def = Research.Defs.NODES[id]
         if def ~= nil and not self.completed[id] and type(value) == "number" and value == value then
             self.progress[id] = math.max(self.progress[id] or 0, math.min(value, def.duration))
         end
     end
-    local active = Research.Defs.MERGED_NODES[data.active] or data.active
+    local active = data.active
     local active_def = Research.Defs.NODES[active]
     self.active = active_def ~= nil and not self.completed[active] and active or nil
     if active_def ~= nil and active_def.prototyper_tree ~= nil and not Research.CanResearch(self.inst, active) then
         self.active = nil -- Keep any progress until the preceding research is complete.
     end
     self.station_key = self.active ~= nil and type(data.station_key) == "string" and data.station_key or nil
-    RestoreLegacyDroneJob(self, data, "battery")
-    RestoreLegacyDroneJob(self, data, "mobility")
     self:RefreshPrototyping()
     self:Sync("等待研究设备恢复")
     self:SyncUnlocks()

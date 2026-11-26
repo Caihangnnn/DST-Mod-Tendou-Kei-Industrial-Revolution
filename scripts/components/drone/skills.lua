@@ -2,25 +2,6 @@
 -- 解锁进度属于玩家，不属于控制器物品；更换控制器后仍然保留。
 local RotorSurveySkills = require("kei/drone/skills")
 
-local DEFAULT_MASK_BITS = {
-    RotorSurveySkills.SKILLS.enable_drone,
-    RotorSurveySkills.SKILLS.pilot,
-    RotorSurveySkills.SKILLS.survey,
-    RotorSurveySkills.SKILLS.follow,
-}
-
-local function EnsureDefaultMask(mask)
-    -- Old saves may predate some default controls. Merge their bits without
-    -- replacing already-earned low bits such as healing or resurrection.
-    mask = math.clamp(math.floor(mask or 0), 0, 65535)
-    for _, bit in ipairs(DEFAULT_MASK_BITS) do
-        if bit ~= nil and (mask % (bit * 2)) < bit then
-            mask = mask + bit
-        end
-    end
-    return mask
-end
-
 local KeiRotorSkills = Class(function(self, inst)
     self.inst = inst
     self.mask = RotorSurveySkills.DEFAULT_MASK
@@ -125,7 +106,7 @@ end
 
 function KeiRotorSkills:OnLoad(data)
     local mask = data ~= nil and tonumber(data.mask) or nil
-    self.mask = EnsureDefaultMask(mask)
+    self.mask = math.clamp(math.floor(mask or RotorSurveySkills.DEFAULT_MASK), 0, 65535)
     self.collect_harvest_unlocked = data ~= nil
         and data.collect_harvest_unlocked == true
         and (self.mask % (RotorSurveySkills.SKILLS.collect * 2)) >= RotorSurveySkills.SKILLS.collect

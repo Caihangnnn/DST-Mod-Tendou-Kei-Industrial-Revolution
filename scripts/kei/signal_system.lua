@@ -120,7 +120,7 @@ function Signal.Refresh(devices)
             end
         end
     end
-    -- Corrupt or legacy feedback cannot leave machinery enabled by stale state.
+    -- A feedback loop has no valid input order. Disable its outputs.
     for node, state in pairs(nodes) do
         if not state.visited then
             node.kei_power_work_signal = false

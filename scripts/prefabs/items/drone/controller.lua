@@ -1,6 +1,7 @@
 -- 控制器在物品栏内即可操作无人机，驾驶时临时装备到手部。
 local RotorSurveyRegistry = require("kei/drone/registry")
 local RotorSurveySkills = require("kei/drone/skills")
+local TargetLock = require("kei/drone/target_lock")
 local PilotEquipment = require("kei/drone/pilot_equipment")
 local ResearchDefs = require("kei/research_defs")
 
@@ -89,6 +90,7 @@ end
 local function SetBoundDrone(inst, drone, owner)
     local previous_drone = inst.linked_drone
     if previous_drone ~= nil and previous_drone ~= drone and previous_drone:IsValid() then
+        TargetLock.Clear(previous_drone)
         if inst.components ~= nil and inst.components["drone/beam"] ~= nil then
             inst.components["drone/beam"]:Stop()
         end
@@ -269,7 +271,9 @@ local function OnLoad(inst, data)
         inst._kei_controller_owner_userid_net:set(inst._kei_controller_owner_userid or "")
     end
     RotorSurveyRegistry.RegisterController(inst, inst._kei_controller_owner_userid)
-    inst:DoTaskInTime(0, PilotEquipment.OnLoad, data ~= nil and data.kei_pilot_equipment or nil)
+    if data ~= nil and data.kei_pilot_equipment ~= nil then
+        inst:DoTaskInTime(0, PilotEquipment.OnLoad, data.kei_pilot_equipment)
+    end
 end
 
 local function OnRemove(inst)
@@ -463,6 +467,7 @@ local function ToggleBoundDrone(inst, doer)
     if drone._kei_drone_pilot == doer then
         StopPilotForOwner(inst, doer)
     end
+    TargetLock.Clear(drone)
     StopDroneFollow(inst, doer)
     drone.sg:GoToState("landing")
     return true
@@ -507,7 +512,8 @@ local function ToggleDroneFollow(inst, doer)
     end
 
     local drone = FindBoundDrone(inst, doer)
-    if drone == nil or not IsDroneAirborne(drone) then
+    if drone == nil or not (IsDroneAirborne(drone)
+        or (drone._kei_target_lock ~= nil and IsDroneInState(drone, "takeoff"))) then
         return false
     end
 
@@ -561,6 +567,7 @@ local function ToggleDronePilot(inst, doer)
         StopDroneFollow(inst, doer)
     end
 
+    TargetLock.Clear(drone)
     drone:SetSurveyTarget(nil)
     drone._kei_drone_pilot = doer
     doer._kei_rotor_pilot_drone = drone
@@ -568,6 +575,27 @@ local function ToggleDronePilot(inst, doer)
         inst._kei_pilot_active_net:set(true)
     end
     doer.sg:GoToState("kei_rotor_drone_pilot", drone)
+    return true
+end
+
+local function LockDroneTarget(inst, doer, target)
+    if not inst.components.spellbook:CanBeUsedBy(doer) or not TargetLock.IsSelectable(target)
+        or inst.components["drone/power"]:GetPower() <= 0 then
+        return false
+    end
+
+    local drone = FindBoundDrone(inst, doer)
+    if drone ~= nil and drone._kei_drone_pilot ~= nil and drone._kei_drone_pilot ~= doer then
+        return false
+    end
+    drone = PrepareDroneForFlight(inst, doer, drone)
+    if drone == nil then return false end
+    if drone._kei_drone_pilot == doer then
+        StopPilotForOwner(inst, doer)
+    end
+    drone.components.mapdeliverable:Stop()
+    if not TargetLock.Set(drone, target) then return false end
+    StopDroneFollow(inst, doer)
     return true
 end
 
@@ -665,6 +693,30 @@ local function MakeRotorBeamSpell(label, beam_name, ring)
     return spell
 end
 
+local function MakeTargetLockSpell()
+    local spell = MakeDroneControlSpell("目标锁定", "icon_enble_drone", false, "target_lock")
+    spell.postinit = function(button)
+        -- 整块面板都能点击，准星中央的透明区域也能选中技能。
+        local reticle = button:AddChild(require("widgets/uianim")())
+        reticle:SetClickable(false)
+        reticle:SetScale(.58)
+        local anim = reticle:GetAnimState()
+        anim:SetBank(TargetLock.BANK)
+        anim:SetBuild(TargetLock.BANK)
+        anim:PlayAnimation("icon")
+    end
+    spell.onselect = function(inst)
+        inst.components.spellbook:SetSpellAction(nil)
+        if TheWorld.ismastersim then inst.components.spellbook:SetSpellFn(nil) end
+    end
+    spell.execute = function(inst)
+        if ThePlayer ~= nil and ThePlayer.HUD ~= nil then
+            ThePlayer.HUD:StartKeiRotorTargetSelection(inst)
+        end
+    end
+    return spell
+end
+
 local DRONE_CONTROL_WHEEL_ITEMS = {
     {
         label = "起飞/降落",
@@ -685,8 +737,14 @@ local DRONE_CONTROL_WHEEL_ITEMS = {
         },
         widget_scale = 0.4,
         kei_skill = "enable_drone",
-        kei_rotor_ring = 1,
+        kei_rotor_ring = 0,
+        postinit = function(button)
+            local icon = button:AddChild(require("widgets/image")("images/map_icons/kei_drone.xml", "kei_drone.png"))
+            icon:SetSize(112, 112)
+            icon:SetClickable(false)
+        end,
     },
+    MakeTargetLockSpell(),
     MakeDroneControlSpell("驾驶", "icon_pilot", true, "pilot"),
     MakeRotorBeamSpell("苏生光束", "resurrection"),
     MakeRotorBeamSpell("治愈光束", "heal"),
@@ -835,6 +893,7 @@ local function fn()
     inst.RecallBoundDrone = RecallBoundDrone
     inst.ToggleDronePilot = ToggleDronePilot
     inst.ToggleDroneFollow = ToggleDroneFollow
+    inst.LockDroneTarget = LockDroneTarget
     inst.StopDroneFollow = StopDroneFollow
     inst.StopPilotForOwner = StopPilotForOwner
     inst.ReturnPilotEquipment = PilotEquipment.Return
@@ -861,6 +920,7 @@ return Prefab("kei_rotor_survey_controller", fn, {
     -- 不与自定义地面和手持遥控器 build 合并，避免破坏 KAnim 索引。
     Asset("ANIM", "anim/kei_drone_zap_remote_actions.zip"),
     Asset("ANIM", "anim/drone_icons_kei.zip"),
+    Asset("ANIM", "anim/" .. TargetLock.BANK .. ".zip"),
     Asset("ATLAS", ROTOR_ICON_ATLAS),
     Asset("IMAGE", ROTOR_ICON_ATLAS:gsub("%.xml$", ".tex")),
 })

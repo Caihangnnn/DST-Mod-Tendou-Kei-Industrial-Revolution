@@ -1008,13 +1008,10 @@ function Power.LoadConnections(inst, newents, data)
     for _, connection in ipairs(data ~= nil and data.kei_power_connections or {}) do
         local saved = newents and newents[connection.target]
         local target = saved and saved.entity
-        local kind = connection.wire_kind or "power"
-        -- Either endpoint may be the only resolvable reference in a legacy save.
-        if IsValid(target) and Links(inst, kind)[target.GUID] == nil then
+        local kind = connection.wire_kind
+        if type(connection.outgoing) == "boolean" and IsValid(target) and Links(inst, kind)[target.GUID] == nil then
             local source, dest = inst, target
-            if connection.outgoing == false or (connection.outgoing == nil and inst.GUID > target.GUID) then
-                source, dest = target, inst
-            end
+            if not connection.outgoing then source, dest = target, inst end
             Power.ConnectNodes(source, dest, connection.grade, kind)
         end
     end

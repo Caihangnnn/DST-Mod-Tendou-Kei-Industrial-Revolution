@@ -36,8 +36,7 @@ end
 local function SetBackupBodyPose(inst)
     PlayerCommonExtensions.SetupBaseSymbolVisibility(inst)
     inst.AnimState:SetBank("wilson")
-    -- Use Kei's own body build, then apply the same chassis override as the
-    -- real dormant state. This keeps the final pose different from WX-78's.
+    -- The spare chassis uses the owner's appearance in its powered-down pose.
     inst.AnimState:SetBuild("kei")
     inst.AnimState:AddOverrideBuild("wx_chassis")
     inst.AnimState:PlayAnimation("wx_chassis_poweroff")
@@ -220,8 +219,7 @@ function BackupBody.OnPlayerRespawned(inst)
     RestoreSkeletonPrefab(inst)
     RemoveBackupBody(body)
 
-    -- 复活流程会先进入原版 WX 电源启动状态，随后切换到 Kei 可操作实体的
-    -- 唤醒状态，保持 Kei 自己的复活动画与休眠系统一致。
+    -- 备用机体复活沿用原版 WX 的启动动作。
     if revived_from_backup and inst.sg ~= nil then
         inst.sg:GoToState("wx_poweron", false)
     end

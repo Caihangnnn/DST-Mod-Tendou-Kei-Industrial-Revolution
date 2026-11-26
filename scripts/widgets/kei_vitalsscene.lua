@@ -4,6 +4,7 @@ local Reservoir = require "widgets/kei_vitalreservoir"
 
 local ATLAS = "images/hud/kei_vitals.xml"
 local INKS = "images/hud/kei_vital_reservoir.xml"
+local POWER_ATLAS = "images/hud/kei_power_crystal.xml"
 local sin = math.sin
 local function clamp(value)
     return math.max(0, math.min(1, value))
@@ -91,32 +92,67 @@ function Vital:OnUpdate(dt)
     end
 end
 
-local Lantern = Class(Vital, function(self, badge)
-    Vital._ctor(self, badge, "KeiPaperLantern")
+local POWER_SIZE = 74
+local POWER_SPARKS = {
+    { x = -13, phase = 0.00, size = 12 },
+    { x = 14,  phase = 0.38, size = 10 },
+    { x = -3,  phase = 0.72, size = 9  },
+}
+
+local PowerCrystal = Class(Vital, function(self, badge)
+    Vital._ctor(self, badge, "KeiPowerCrystal")
     self.idlemotion = true
-    self.feedback = sprite(self, "lamp_paper", 54, 70, 0, 0, INKS)
-    sprite(self, "lamp_window", 49, 65, 0, 0, INKS)
-    self.paper = sprite(self, "lamp_paper", 49, 65, 0, 0, INKS)
-    -- Both stencils follow the paper folds and the opening between them.
-    self.reservoir = self:AddChild(Reservoir(-21.7, 10.0))
-    sprite(self.reservoir.liquid, "lamp_ink", 49, 65, 0, 0, INKS)
-    sprite(self.reservoir.surface, "lamp_edge", 49, 65, 0, 0, INKS)
-    self.light = sprite(self, "light", 28, 21, 0, -6)
-    self.fire = sprite(self, "flame", 12, 20)
+    self.feedback = sprite(self, "power_shell", POWER_SIZE + 6, POWER_SIZE + 6, 0, 0, POWER_ATLAS)
     self.feedback:Hide()
+
+    self.body = self:AddChild(Widget("PowerBody"))
+    self.ring_back = sprite(self.body, "power_ring_back", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
+    self.shell = sprite(self.body, "power_shell", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
+    self.reservoir = self.body:AddChild(Reservoir(-25.2, 25.2))
+    sprite(self.reservoir.liquid, "power_ink", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
+    sprite(self.reservoir.surface, "power_edge", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
+    self.ring_front = sprite(self.body, "power_ring_front", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
+
+    self.sparks = {}
+    for i, spec in ipairs(POWER_SPARKS) do
+        self.sparks[i] = sprite(self.body, "power_spark", spec.size, spec.size, spec.x, 0, POWER_ATLAS)
+        self.sparks[i]:Hide()
+    end
 end)
 
-function Lantern:Paint(level)
-    local wave = sin(self.time * 7) * .6 + sin(self.time * 11.3) * .4
-    local heat = math.sqrt(level)
-    local height = 1.6 + (17.4 + 1.0 * wave) * level
-    self.fire:SetSize(2.8 + 10.8 * heat, height)
-    self.fire:SetPosition(.75 * heat * wave, -15.2 + height * .47)
-    self.fire:SetRotation(heat * 4 * wave)
-    self.fire:SetTint(1, .72 + .28 * heat, .68 + .32 * heat, .72 + .28 * heat)
-    self.light:SetSize(7 + 23 * heat, 4 + 18 * heat)
-    self.light:SetTint(1, .61, .28, math.min(.93, (.10 + .44 * level + self.bonus * .2) * (1 + .04 * wave)))
-    self.paper:SetTint(.56 + .44 * heat, .49 + .51 * heat, .67 + .33 * heat, 1)
+function PowerCrystal:Paint(level)
+    local t = self.time
+    local bob = 1.6 * sin(t * 2.4)
+    self.body:SetPosition(0, bob)
+    self.feedback:SetPosition(0, bob)
+
+    local ring_rot = 4.0 * sin(t * 2.4 + .5) * (.35 + .65 * level)
+    local ring_alpha = .35 + .65 * level
+    local ring_r, ring_g, ring_b = 1, .55 + .45 * level, .72 + .28 * level
+    if level > 0 and level <= .20 then
+        local pulse = .5 + .5 * sin(t * 7.2)
+        ring_r, ring_g, ring_b = 1, .35 + .30 * pulse, .55 + .20 * pulse
+        ring_alpha = .65 + .35 * pulse
+    end
+    self.ring_back:SetRotation(ring_rot)
+    self.ring_front:SetRotation(ring_rot)
+    self.ring_back:SetTint(ring_r, ring_g, ring_b, ring_alpha)
+    self.ring_front:SetTint(ring_r, ring_g, ring_b, ring_alpha)
+
+    local speed = .36 + (self.bonus > 0 and .22 or 0)
+    local show_sparks = level > .15
+    for i, spec in ipairs(POWER_SPARKS) do
+        local spark = self.sparks[i]
+        if show_sparks then
+            local p = (t * speed + spec.phase) % 1
+            local alpha = (p < .2 and p / .2 or (p > .7 and (1 - p) / .3 or 1)) * math.min(1, level * 1.4)
+            spark:SetPosition(spec.x + 1.5 * sin(p * 6.28), -16 + 34 * p)
+            spark:SetTint(1, 1, 1, alpha)
+            if not spark.shown then spark:Show() end
+        elseif spark.shown then
+            spark:Hide()
+        end
+    end
 end
 
 local Reflection = Class(Vital, function(self, badge)
@@ -294,7 +330,7 @@ function Blossom:Paint(level, dt)
     end
 end
 
-local scenes = { power = Lantern, stability = Reflection, integrity = Blossom }
+local scenes = { power = PowerCrystal, stability = Reflection, integrity = Blossom }
 
 return function(badge, kind)
     badge.backing:Hide()

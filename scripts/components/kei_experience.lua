@@ -404,13 +404,6 @@ function KeiExperience:OnLoad(data)
     self.survival_start_cycle = tonumber(data.survival_start_cycle) or current_cycle
 
     self.progressive_gains = CopyNumberTable(data.progressive_gains)
-    -- Older saves only tracked the current day's gains. Preserve those values
-    -- as the best available starting point when upgrading to lifetime caps.
-    if data.progressive_gains == nil then
-        for category in pairs(PROGRESSIVE_CATEGORIES) do
-            self.progressive_gains[category] = tonumber(data.daily_gains ~= nil and data.daily_gains[category]) or 0
-        end
-    end
 
     local saved_cycle = tonumber(data.current_cycle)
     if saved_cycle ~= nil and saved_cycle == current_cycle then

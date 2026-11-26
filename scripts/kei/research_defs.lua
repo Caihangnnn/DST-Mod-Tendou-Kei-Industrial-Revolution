@@ -298,7 +298,6 @@ local TECH_LEVELS = {
 }
 
 local Defs = { LEVELS = TECH_LEVELS, NODES = {}, ORDERED_NODES = {}, SKILL_NODES = {}, RECIPES = {}, RADIUS = 8 }
-Defs.MERGED_NODES = {}
 Defs.STATIONS = {
     kei_research_center = { tier = 1, power = 400 },
     kei_research_center2 = { tier = 2, power = 800 },
@@ -378,7 +377,6 @@ local function Register(node, tier)
         elseif node.merged_recipes ~= nil then
             for _, recipe in ipairs(node.merged_recipes) do
                 Defs.RECIPES[recipe] = { id = node.id }
-                Defs.MERGED_NODES[recipe] = node.id
             end
         elseif node.prototyper_tree == nil then
             local recipe = prefab

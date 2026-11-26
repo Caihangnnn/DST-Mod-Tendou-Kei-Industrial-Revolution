@@ -12,18 +12,12 @@ local RotorSurveySkills = {
         confinement = 32,
         dead = 64,
         survey = 128,
-        -- pending_3 used this bit in older saves. Keep it as an alias so an
-        -- old unlock also unlocks the replacement skill.
         collect = 1024,
-        -- The second collect rank is a separate persistent flag because
-        -- all 16 bits of the legacy skill mask are already assigned.
+        -- 采集二级使用独立的持久标志。
         collect_harvest = nil,
         friendly = 2048,
         fishing = 16384,
         nature = 32768,
-        pending_1 = 256,
-        pending_2 = 512,
-        pending_3 = 1024,
         pending_5 = 4096,
         pending_6 = 8192,
     },
@@ -32,6 +26,7 @@ local RotorSurveySkills = {
 
 local DEFAULT_SKILLS = {
     enable_drone = true,
+    target_lock = true,
     pilot = true,
     survey = true,
     follow = true,

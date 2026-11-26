@@ -29,7 +29,9 @@ local function SetRotorRingPositions(dataset, radius, focus_radius)
         local ring_radius = radius
         local ring_focus_radius = focus_radius
 
-        if ring == 2 then
+        if ring == 0 then
+            ring_radius, ring_focus_radius = 0, 0
+        elseif ring == 2 then
             ring_radius = radius + OUTER_RING_OFFSET
             ring_focus_radius = focus_radius + OUTER_RING_OFFSET
         end

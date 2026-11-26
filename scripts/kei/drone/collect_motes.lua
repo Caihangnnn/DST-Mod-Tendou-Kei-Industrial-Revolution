@@ -62,10 +62,10 @@ local function EmitMote(field, aperture_height)
     mote.life = GetRandomMinMax(1.20, 1.55)
     mote.age = 0
     local size = GetRandomMinMax(.72, 1.22)
-    mote.AnimState:SetScale(size, field.projection.rising and size or -size)
+    mote.AnimState:SetScale(size, field.rising and size or -size)
     mote.AnimState:SetDeltaTimeMultiplier(MOTE_ANIMATION_TIME / mote.life)
     mote.AnimState:PlayAnimation("beam_mote")
-    PositionMote(mote, field.projection.rising and 1 or 0, aperture_height)
+    PositionMote(mote, field.rising and 1 or 0, aperture_height)
     mote:Show()
     table.insert(field.active, mote)
 end
@@ -82,12 +82,12 @@ local function UpdateMotes(field, dt)
             table.remove(field.active, i)
             table.insert(field.idle, mote)
         else
-            PositionMote(mote, field.projection.rising and 1 - t or t, aperture_height)
+            PositionMote(mote, field.rising and 1 - t or t, aperture_height)
         end
     end
 
     local rate = 15
-    if field.projection.rising then
+    if field.projection.motes == "intake" then
         field.intake_phase = (field.intake_phase + dt) % INTAKE_PERIOD
         rate = field.intake_phase >= INTAKE_SURGE and 21 or 9
     end
@@ -99,9 +99,11 @@ local function UpdateMotes(field, dt)
 end
 
 return function(decal, drone, projection)
+    if projection.motes == nil then return end
     local field = CreateLocalFX(decal)
     field.drone = drone
     field.projection = projection
+    field.rising = projection.motes ~= "down"
     field.intake_phase = 0
     field.active = {}
     field.idle = {}

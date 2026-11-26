@@ -3,6 +3,7 @@ local PlayerCommonExtensions = require("prefabs/player_common_extensions")
 local EyeOfTerrorDash = require("kei/protocols/combat/effects/beast/_eyeofterror_dash")
 local DaywalkerLeap = require("kei/protocols/combat/effects/beast/_daywalker_leap")
 local RookGuard = require("kei/protocols/combat/effects/biome/rook")
+local PortableGenerator = require("kei/portable_generators")
 local PowerStat = require("kei/stats/power")
 local StabilityStat = require("kei/stats/stability")
 local IntegrityStat = require("kei/stats/integrity")
@@ -22,6 +23,7 @@ local assets = {
     Asset("ANIM", "anim/kei.zip"),
     Asset("ANIM", "anim/ghost_kei_build.zip"),
     Asset("ANIM", "anim/player_idles_kei.zip"),
+    Asset("ANIM", "anim/kei_dormant_cradle.zip"),
     Asset("ANIM", "anim/wx_chassis.zip"),
     Asset("ATLAS", "images/hud/kei_vitals.xml"),
     Asset("IMAGE", "images/hud/kei_vitals.tex"),
@@ -451,7 +453,7 @@ local function DaywalkerAimRightClickPicker(inst, target, position)
         return inst.components.playeractionpicker:SortActionList({ ACTIONS.KEI_DAYWALKER_CANCEL_AIM }, position or inst:GetPosition())
     end
     local useitem = inst.replica.inventory ~= nil and inst.replica.inventory:GetActiveItem() or nil
-    if useitem == nil then
+    if useitem == nil and not PortableGenerator.CanPackUp(target, inst) then
         for _, action in ipairs(ClientSettings:GetRightClickPriority()) do
             if action == "guard" and CanUseRookGuard(inst) then
                 return inst.components.playeractionpicker:SortActionList({ ACTIONS.KEI_ROOK_GUARD }, position or inst:GetPosition())
@@ -489,6 +491,16 @@ local function OnSetOwner(inst)
             inst._kei_daywalker_picker_wrapped = true
         end
         inst.components.playeractionpicker.pointspecialactionsfn = GetPointSpecialActions
+    end
+end
+
+local function SetupDormantCradle(anim)
+    -- The cradle build contains only projection effects. Body symbols come from Kei's current skin.
+    anim:AddOverrideBuild("kei_dormant_cradle")
+    anim:SetSymbolLightOverride("kei_cradle_cradle_back", .35)
+    for _, name in ipairs({ "ground_holo_ring", "upward_light_pool", "cradle_front",
+        "holo_panel_left", "holo_panel_right", "sleep_spark", "boot_ripple" }) do
+        anim:SetSymbolLightOverride("kei_cradle_" .. name, .8)
     end
 end
 
@@ -711,6 +723,7 @@ local function common_postinit(inst)
 
     PatchKeiChannelCastingFns(inst)
     ConfigureVisuals(inst)
+    SetupDormantCradle(inst.AnimState)
 end
 
 local function HandleKeiDeviceEat(inst, food)
@@ -813,29 +826,6 @@ local function RemoveDormantVisual(inst)
     end
 end
 
-local DORMANT_FACE_SYMBOLS = { "face", "swap_face", "cheeks" }
-
-local function HideDormantFaceSymbols(visual)
-    for _, symbol in ipairs(DORMANT_FACE_SYMBOLS) do
-        visual.AnimState:HideSymbol(symbol)
-    end
-end
-
-local function SetDormantChassisPose(visual)
-    visual.AnimState:AddOverrideBuild("wx_chassis")
-    visual.AnimState:PlayAnimation("wx_chassis_poweroff")
-    visual.AnimState:SetPercent("wx_chassis_poweroff", 1)
-    visual.AnimState:Pause()
-    HideDormantFaceSymbols(visual)
-end
-
-local function CopyDormantVisualAppearance(owner, visual)
-    if visual.components.skinner ~= nil and owner.components.skinner ~= nil then
-        visual.components.skinner:CopySkinsFromPlayer(owner, true)
-        SetDormantChassisPose(visual)
-    end
-end
-
 local function SpawnDormantVisual(inst)
     RemoveDormantVisual(inst)
 
@@ -846,9 +836,10 @@ local function SpawnDormantVisual(inst)
 
     visual.entity:SetParent(inst.entity)
     visual.Transform:SetPosition(0, 0, 0)
-    visual.Transform:SetRotation(0)
-    visual.Transform:SetScale(1, 1, 1)
-    CopyDormantVisualAppearance(inst, visual)
+    visual.components.highlightchild:SetOwner(inst)
+    if inst.components.skinner ~= nil then
+        visual.components.skinner:CopySkinsFromPlayer(inst, true)
+    end
     inst.kei_dormant_visual = visual
 end
 
@@ -894,8 +885,9 @@ local function ScheduleDormantZeroPowerExit(inst)
             and inst.components ~= nil
             and inst.components.hunger ~= nil
             and inst.components.hunger.current <= 0
+            and inst.sg.currentstate.name ~= "kei_dormant_poweron"
         then
-            inst:StopKeiDormant()
+            inst.sg:GoToState("kei_dormant_poweron", true)
         end
     end)
 end
@@ -956,66 +948,21 @@ local function FindDormantChargeBattery(inst)
     return selected, selected_multiplier
 end
 
-local function CreateDormantChargeNode(inst)
-    local node = CreateEntity()
-
-    node.entity:SetCanSleep(false)
-    node.persists = false
-
-    node.entity:AddTransform()
-    node:AddTag("CLASSIFIED")
-    node:AddTag("NOCLICK")
-    node:AddTag("engineeringbatterypowered")
-
-    node:AddComponent("circuitnode")
-    node.components.circuitnode:SetFootprint(0)
-    node.components.circuitnode.connectsacrossplatforms = false
-    node.components.circuitnode:ConnectTo(nil)
-
-    node:AddComponent("powerload")
-    node.components.powerload:SetLoad(3)
-    node.kei_dormant_charge_multiplier = 1
-
-    node.kei_owner = inst
-    node.AddBatteryPower = function(node)
-        local owner = node.kei_owner
-        if owner == nil
-            or not owner:IsValid()
-            or not owner.kei_dormant_active
-            or owner.components == nil
-            or owner.components.hunger == nil
-        then
-            if owner ~= nil and owner.StopDormantBatteryCharge ~= nil then
-                owner:StopDormantBatteryCharge()
-            elseif node:IsValid() then
-                node:Remove()
-            end
-            return
-        end
-
-        local hunger = owner.components.hunger
-        local max_power = hunger.max or TUNING.KEI_MAX_POWER or 120
-        if hunger.current >= max_power then
-            owner:StopDormantBatteryCharge()
-            return
-        end
-
-        local multiplier = node.kei_dormant_charge_multiplier or 1
-        local delta = math.min(
-            max_power - hunger.current,
-            (TUNING.KEI_DORMANT_BATTERY_CHARGE_RATE or 3) * multiplier * 0.5
-        )
-        if delta > 0 then
-            Recovery.ApplyHungerDelta(owner, delta, nil, true)
-            if hunger.current > 0 then
-                CancelDormantZeroPowerExit(owner)
-            end
-        end
-        if hunger.current >= max_power then
-            owner:StopDormantBatteryCharge()
-        end
+local function AddDormantBatteryPower(node)
+    local owner = node.kei_owner
+    if not owner:IsValid() or not owner.kei_dormant_active or owner.components.hunger == nil then
+        if owner:IsValid() then owner:StopDormantBatteryCharge() else node:Remove() end
+        return
     end
+    local full = PowerStat.ApplyGeneratorPower(owner, node.kei_dormant_charge_multiplier)
+    if owner.components.hunger.current > 0 then CancelDormantZeroPowerExit(owner) end
+    if full then owner:StopDormantBatteryCharge() end
+end
 
+local function CreateDormantChargeNode(inst)
+    local node = PowerStat.MakeGeneratorLoad(AddDormantBatteryPower)
+    node.kei_owner = inst
+    node.kei_dormant_charge_multiplier = 1
     inst.kei_dormant_charge_node = node
     return node
 end
@@ -1246,18 +1193,6 @@ local function UpdateResourceState(inst)
 end
 
 local function OnSave(inst, data)
-    if inst.components.kei_protocolslots ~= nil then
-        data.kei_protocolslots = inst.components.kei_protocolslots:OnSave()
-    end
-    if inst.components.kei_experience ~= nil then
-        data.kei_experience = inst.components.kei_experience:OnSave()
-    end
-    if inst.components["drone/skills"] ~= nil then
-        data.kei_rotor_skills = inst.components["drone/skills"]:OnSave()
-    end
-    if inst.components["drone/upgrades"] ~= nil then
-        data.kei_rotor_upgrades = inst.components["drone/upgrades"]:OnSave()
-    end
     local controller_power = inst._kei_rotor_controller_power
     if controller_power == nil and inst.userid ~= nil then
         local controller = RotorSurveyRegistry.FindController(inst.userid)
@@ -1272,51 +1207,12 @@ local function OnSave(inst, data)
     if controller_power ~= nil then
         data.kei_rotor_controller_power = controller_power
     end
-    if inst.components.kei_taskbook ~= nil then
-        data.kei_taskbook = inst.components.kei_taskbook:OnSave()
-    end
-end
-
-local function OnPreLoad(inst, data)
-    -- 旧存档可能仍在使用已移除的皮肤，在 skinner 读取前恢复默认外观。
-    local skin = data ~= nil and data.skinner or nil
-    if skin ~= nil and skin.skin_name == "kei_skin_hmaid" then
-        skin.skin_name = "kei_none"
-    end
 end
 
 local function OnLoad(inst, data)
-    if data ~= nil and data.kei_protocolslots ~= nil and inst.components.kei_protocolslots ~= nil then
-        inst.components.kei_protocolslots:OnLoad(data.kei_protocolslots)
-    end
-    if data ~= nil and data.kei_experience ~= nil and inst.components.kei_experience ~= nil then
-        inst.components.kei_experience:OnLoad(data.kei_experience)
-    end
-    if data ~= nil and data.kei_rotor_skills ~= nil and inst.components["drone/skills"] ~= nil then
-        inst.components["drone/skills"]:OnLoad(data.kei_rotor_skills)
-    end
-    if data ~= nil and data.kei_rotor_upgrades ~= nil and inst.components["drone/upgrades"] ~= nil then
-        inst.components["drone/upgrades"]:OnLoad(data.kei_rotor_upgrades)
-    end
     if data ~= nil and data.kei_rotor_controller_power ~= nil then
         inst._kei_rotor_controller_power = tonumber(data.kei_rotor_controller_power)
     end
-    if data ~= nil and data.kei_taskbook ~= nil and inst.components.kei_taskbook ~= nil then
-        inst.components.kei_taskbook:OnLoad(data.kei_taskbook)
-    end
-
-    inst:DoTaskInTime(.1, function()
-        local slots = inst.components.kei_protocolslots
-        local taskbook = inst.components.kei_taskbook
-        if slots ~= nil and taskbook ~= nil then
-            for protocol in pairs(slots.implanted_combat_protocols or {}) do
-                taskbook:MarkImplanted({ kind = "combat", protocol = protocol })
-            end
-            for _, protocol_data in ipairs(slots.implanted_basic_attributes or {}) do
-                taskbook:MarkImplanted({ kind = "basic_attribute", protocol = protocol_data.protocol })
-            end
-        end
-    end)
 
     ScheduleOpenMiniAlice(inst, 0.1)
     inst:DoTaskInTime(0, EnsureRotorSurveyController)
@@ -1392,7 +1288,6 @@ local function master_postinit(inst)
     inst:ListenForEvent("ms_playerjoined", inst._kei_mini_alice_player_joined_fn, TheWorld)
     inst:ListenForEvent("ms_respawnedfromghost", OnKeiRespawnedFromGhost)
 
-    inst.OnPreLoad = OnPreLoad
     -- MakePlayerCharacter 会调用角色实例上的 OnSave / OnLoad 字段。
     inst._OnSave = OnSave
     inst._OnLoad = OnLoad
@@ -1403,26 +1298,20 @@ local function dormant_chassis_fn()
 
     inst.entity:AddTransform()
     inst.entity:AddAnimState()
-    inst.entity:AddDynamicShadow()
     inst.entity:AddNetwork()
 
     inst:AddTag("equipmentmodel")
-    inst:AddTag("FX")
-    inst:AddTag("NOCLICK")
+    inst:AddTag("NOBLOCK")
+    inst:AddTag("client_forward_action_target")
+    inst:AddComponent("highlightchild"):SetOnChangeOwnerFn(function(cradle, owner)
+        cradle.client_forward_target = owner
+    end)
 
     PlayerCommonExtensions.SetupBaseSymbolVisibility(inst)
     inst.AnimState:SetBank("wilson")
-    inst.AnimState:SetBuild("wx78")
-    SetDormantChassisPose(inst)
-    inst.DynamicShadow:SetSize(1.3, 0.6)
-
-    inst.AnimState:Hide("shad_veins")
-    inst.AnimState:Hide("mimic1")
-    inst.AnimState:Hide("mimic2")
-    inst.AnimState:Hide("mimic3")
-    inst.AnimState:Hide("trapper")
-    inst.AnimState:Hide("gestalt_die")
-    inst.AnimState:Hide("gestalt_flee")
+    inst.AnimState:SetBuild("kei")
+    SetupDormantCradle(inst.AnimState)
+    inst.AnimState:PlayAnimation("kei_cradle_idle", true)
 
     inst.entity:SetPristine()
 

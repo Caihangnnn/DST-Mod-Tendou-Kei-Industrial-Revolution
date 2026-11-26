@@ -3,6 +3,8 @@ local EyeOfTerrorDash = require("kei/protocols/combat/effects/beast/_eyeofterror
 local DaywalkerLeap = require("kei/protocols/combat/effects/beast/_daywalker_leap")
 local RookGuard = require("kei/protocols/combat/effects/biome/rook")
 local PowerStat = require("kei/stats/power")
+local GeneratorCharging = require("kei/generator_charging")
+local PortableGenerator = require("kei/portable_generators")
 local IntegrityStat = require("kei/stats/integrity")
 local SpDamageUtil = require("components/spdamageutil")
 local SlowSources = require("kei/slow_sources")
@@ -878,6 +880,31 @@ rotor_recharge_action.priority = 2
 rotor_recharge_action.invalid_hold_action = true
 AddKeiActionHandler(ACTIONS.KEI_RECHARGE_ROTOR, "give")
 
+local startchanneling_strfn = ACTIONS.STARTCHANNELING.strfn
+ACTIONS.STARTCHANNELING.strfn = function(act)
+    if GeneratorCharging.IsGenerator(act.target) then
+        return "KEI_GENERATOR"
+    end
+    return startchanneling_strfn ~= nil and startchanneling_strfn(act) or nil
+end
+
+local pack_generator = AddAction("KEI_PACKUP_GENERATOR", "收回", function(act)
+    if not PortableGenerator.CanPackUp(act.target, act.doer) then return false end
+    return ACTIONS.DISMANTLE.fn(act)
+end)
+pack_generator.rmb = true
+pack_generator.priority = ACTIONS.DISMANTLE.priority + 1
+pack_generator.invalid_hold_action = true
+AddKeiActionHandler(pack_generator, "doshortaction")
+
+local remove_core = AddAction("KEI_REMOVE_GENERATOR_CORE", "取出核心", function(act)
+    return PortableGenerator.RemoveCore(act.target, act.doer)
+end)
+remove_core.rmb = true
+remove_core.priority = pack_generator.priority + 1
+remove_core.invalid_hold_action = true
+AddKeiActionHandler(remove_core, "doshortaction")
+
 -- Kei 用修复工具恢复生机，对应 health 组件。
 local repair_action = AddAction("KEI_REPAIR", "修复", function(act)
     if not IsKei(act.doer) or act.invobject == nil then
@@ -941,7 +968,7 @@ AddKeiActionHandler(ACTIONS.KEI_MAP_TELEPORT, "kei_map_teleport_pre")
 
 local function SetKeiDormantControls(inst, enabled)
     if inst.components.inventory ~= nil then
-        if enabled then
+        if enabled and not inst:HasTag("kei_dormant") then
             inst.components.inventory:Show()
         else
             inst.components.inventory:Hide()
@@ -956,18 +983,6 @@ local function SetKeiDormantControls(inst, enabled)
             inst.components.playercontroller:RemotePausePrediction()
         end
     end
-end
-
-local function AddKeiChassisBuild(inst)
-    if not inst.sg.mem.kei_chassis_build then
-        inst.sg.mem.kei_chassis_build = true
-        inst.AnimState:AddOverrideBuild("wx_chassis")
-    end
-end
-
-local function ClearKeiChassisBuild(inst)
-    inst.sg.mem.kei_chassis_build = nil
-    inst.AnimState:ClearOverrideBuild("wx_chassis")
 end
 
 AddStategraphState("wilson", State{
@@ -1134,8 +1149,7 @@ AddStategraphState("wilson", State{
         inst.components.locomotor:Stop()
         inst.Transform:SetNoFaced()
         inst:AddTag("notarget")
-        AddKeiChassisBuild(inst)
-        inst.AnimState:PlayAnimation("wx_chassis_poweroff")
+        inst.AnimState:PlayAnimation("kei_cradle_enter")
         SetKeiDormantControls(inst, false)
         if inst.components.talker ~= nil then
             inst.components.talker:ShutUp()
@@ -1146,7 +1160,7 @@ AddStategraphState("wilson", State{
     timeline =
     {
         FrameEvent(0, function(inst) inst.SoundEmitter:PlaySound("WX_rework/chassis/internal_rumble") end),
-        FrameEvent(16, function(inst) inst.SoundEmitter:PlaySound("rifts5/generic_metal/ratchet") end),
+        FrameEvent(10, function(inst) inst.SoundEmitter:PlaySound("rifts5/generic_metal/ratchet") end),
         FrameEvent(19, function(inst)
             inst.sg:AddStateTag("nointerrupt")
             if inst.components.health ~= nil then
@@ -1157,113 +1171,114 @@ AddStategraphState("wilson", State{
                 inst.components.health:SetInvincible(true)
             end
         end),
-        FrameEvent(22, function(inst) inst.SoundEmitter:PlaySound("rifts5/generic_metal/clunk") end),
-        FrameEvent(28, function(inst)
+        FrameEvent(25, function(inst)
             inst.SoundEmitter:PlaySound("WX_rework/chassis/chassis_clunk")
         end),
-        FrameEvent(60, function(inst)
+    },
+
+    events = {
+        EventHandler("animover", function(inst)
             inst.sg.statemem.dormant_success = inst:PerformBufferedAction()
-            if inst.sg.statemem.dormant_success and inst.SnapCamera ~= nil then
-                inst:SnapCamera()
-            end
             inst.sg:GoToState("idle")
         end),
     },
 
     onexit = function(inst)
         inst.Transform:SetFourFaced()
-        ClearKeiChassisBuild(inst)
         if not inst.sg.statemem.dormant_success then
             inst:RemoveTag("notarget")
-            if inst.components.health ~= nil then
+            if inst.kei_dormant_old_invincible_saved and inst.components.health ~= nil then
                 inst.components.health:SetInvincible(inst.kei_dormant_old_invincible == true)
             end
             inst.kei_dormant_old_invincible = nil
             inst.kei_dormant_old_invincible_saved = nil
-            SetKeiDormantControls(inst, true)
-        else
-            inst:ShowActions(true)
-            if inst.components.playercontroller ~= nil then
-                inst.components.playercontroller:EnableMapControls(true)
-                inst.components.playercontroller:Enable(true)
-            end
-            if inst.components.inventory ~= nil then
-                inst.components.inventory:Hide()
-                inst.components.inventory:CloseAllChestContainers()
-            end
         end
+        SetKeiDormantControls(inst, true)
         if inst.components.talker ~= nil then
             inst.components.talker:StopIgnoringAll("kei_dormant")
         end
     end,
 })
 
-AddStategraphState("wilson_client", State{
-    name = "kei_dormant_poweroff",
-    tags = { "busy", "pausepredict", "notalking", "noattack" },
-    server_states = { "kei_dormant_poweroff" },
+-- The 84-frame idle has a matching wake clip every seven frames.
+local CRADLE_WAKE_PHASES = 12
 
-    onenter = function(inst)
-        inst.components.locomotor:Stop()
-        inst.Transform:SetNoFaced()
-        AddKeiChassisBuild(inst)
-        inst.AnimState:PlayAnimation("wx_chassis_poweroff")
-        inst:PerformPreviewBufferedAction()
-        inst.sg:SetTimeout(3)
-    end,
-
-    onupdate = function(inst)
-        if inst.sg:ServerStateMatches() then
-            if inst.entity:FlattenMovementPrediction() then
-                inst.sg:GoToState("idle", "noanim")
-            end
-        elseif inst.bufferedaction == nil then
-            inst.sg:GoToState("idle")
-        end
-    end,
-
-    ontimeout = function(inst)
-        inst:ClearBufferedAction()
-        inst.sg:GoToState("idle")
-    end,
-
-    onexit = function(inst)
-        inst.Transform:SetFourFaced()
-        ClearKeiChassisBuild(inst)
-    end,
-})
+local function FinishCradleWake(inst)
+    if inst.sg.statemem.forced then
+        inst:StopKeiDormant(false)
+    else
+        inst:PerformBufferedAction()
+    end
+    inst.sg:GoToState("idle")
+end
 
 AddStategraphState("wilson", State{
     name = "kei_dormant_poweron",
-    tags = { "busy", "nopredict", "notalking", "noattack", "nointerrupt" },
+    tags = { "busy", "pausepredict", "notalking", "noattack", "nointerrupt" },
 
-    onenter = function(inst)
+    onenter = function(inst, forced)
         inst.components.locomotor:Stop()
-        inst.Transform:SetNoFaced()
-        inst:AddTag("notarget")
-        if not inst:PerformBufferedAction() then
-            inst.sg:GoToState("idle")
+        inst.sg.statemem.forced = forced
+        local cradle = inst.kei_dormant_visual
+        if cradle == nil or not cradle:IsValid() then
+            FinishCradleWake(inst)
             return
         end
-        -- The standard wx_poweron state is the controllable player-body
-        -- reboot animation used after transferring consciousness into a
-        -- backup chassis. It is different from wx78_possessedbody.spawn.
-        inst.sg:GoToState("wx_poweron", false)
+        SetKeiDormantControls(inst, false)
+        local anim = cradle.AnimState
+        local phase = anim:GetCurrentAnimationTime() / anim:GetCurrentAnimationLength()
+        local wake_phase = math.floor(phase * CRADLE_WAKE_PHASES + .5) % CRADLE_WAKE_PHASES
+        anim:PlayAnimation("kei_cradle_wake_" .. wake_phase)
+        inst.SoundEmitter:PlaySound("rifts5/generic_metal/ratchet")
+        inst.sg:SetTimeout(anim:GetCurrentAnimationLength())
+    end,
+
+    ontimeout = FinishCradleWake,
+
+    onexit = function(inst)
+        if inst:HasTag("kei_dormant") then
+            local cradle = inst.kei_dormant_visual
+            if cradle ~= nil and cradle:IsValid() then
+                cradle.AnimState:PlayAnimation("kei_cradle_idle", true)
+            end
+            SetKeiDormantControls(inst, true)
+        end
     end,
 })
 
-AddStategraphState("wilson_client", State{
-    name = "kei_dormant_poweron",
-    tags = { "busy", "nopredict", "notalking", "noattack", "nointerrupt" },
-    server_states = { "kei_dormant_poweron", "wx_poweron" },
+local function AddDormantPreviewState(name, entering)
+    AddStategraphState("wilson_client", State{
+        name = name,
+        tags = { "busy", "pausepredict", "notalking", "noattack" },
+        server_states = { name },
+        onenter = function(inst)
+            inst.components.locomotor:Stop()
+            if entering then
+                inst.Transform:SetNoFaced()
+                inst.AnimState:PlayAnimation("kei_cradle_enter")
+            end
+            inst:PerformPreviewBufferedAction()
+            inst.sg:SetTimeout(3)
+        end,
+        onupdate = function(inst)
+            if inst.sg:ServerStateMatches() then
+                if inst.entity:FlattenMovementPrediction() then
+                    inst.sg:GoToState("idle", "noanim")
+                end
+            elseif inst.bufferedaction == nil then
+                inst.sg:GoToState("idle")
+            end
+        end,
+        ontimeout = function(inst)
+            inst:ClearBufferedAction()
+            inst.sg:GoToState("idle")
+        end,
+        onexit = entering and function(inst) inst.Transform:SetFourFaced() end or nil,
+    })
+end
 
-    onenter = function(inst)
-        inst.components.locomotor:Stop()
-        inst.Transform:SetNoFaced()
-        inst:PerformPreviewBufferedAction()
-        inst.sg:GoToState("wx_poweron", false)
-    end,
-})
+AddDormantPreviewState("kei_dormant_poweroff", true)
+AddDormantPreviewState("kei_dormant_poweron", false)
 
 local EYEOFTERROR_DASH_POST_ANIM_SPEED = 1
 
@@ -1929,6 +1944,12 @@ AddComponentAction("USEITEM", "inventoryitem", function(inst, doer, target, acti
     then
         table.insert(actions, ACTIONS.KEI_CHARGER_INSERT)
     end
+    if GeneratorCharging.IsGenerator(target) then
+        table.removearrayvalue(actions, ACTIONS.GIVE)
+        if PortableGenerator.CanInsert(target, inst) and (doer.replica.rider == nil or not doer.replica.rider:IsRiding()) then
+            table.insert(actions, ACTIONS.GIVE)
+        end
+    end
     -- Boards and portable cells have no vanilla GIVE action of their own.
     if ((inst.prefab == "boards" and target.prefab == "kei_generator_wood")
             or (inst.prefab == "kei_electrobank" and target.prefab == "kei_electrobank_discharger_large"))
@@ -2064,10 +2085,23 @@ AddComponentAction("SCENE", "workable", function(inst, doer, actions, right)
 end)
 
 AddComponentAction("SCENE", "portablestructure", function(inst, doer, actions, right)
-    if not right
-        or not IsKei(doer)
+    if not right then
+        if GeneratorCharging.CanStart(inst, doer) and doer.replica.inventory:GetActiveItem() == nil then
+            table.insert(actions, ACTIONS.STARTCHANNELING)
+        end
+        return
+    end
+    if PortableGenerator.CanPackUp(inst, doer) then
+        table.removearrayvalue(actions, ACTIONS.DISMANTLE)
+        local controller = doer.components.playercontroller
+        table.insert(actions, PortableGenerator.CanRemoveCore(inst, doer) and controller ~= nil
+            and controller:IsControlPressed(CONTROL_FORCE_STACK) and remove_core or pack_generator)
+        return
+    end
+    if not IsKei(doer)
         or not inst:HasTag("engineering")
-        or inst:HasTag("burnt")
+        or inst:HasTag("engineeringbattery")
+        or inst:HasAnyTag("burnt", "NOCLICK")
         or (inst:HasTag("fire") and not inst:HasTag("campfire"))
     then
         return

@@ -123,22 +123,7 @@ if not TheNet:IsDedicated() then
         function self:TradeItem(stack_mod)
             local item = self.container ~= nil
                 and self.container:GetItemInSlot(self.num) or nil
-            if IsController(item) then
-                local owner = self.owner
-                local inventory = owner ~= nil and owner.replica ~= nil
-                    and owner.replica.inventory or nil
-                -- 控制器不能从主物品栏交易到容器；保留旧存档中
-                -- Alice 控制器向主物品栏单向取出的机会。
-                local source_is_alice = self.container ~= nil
-                    and self.container.inst ~= nil
-                    and self.container.inst:HasTag("kei_mini_alice")
-                if self.container ~= inventory and not source_is_alice then
-                    return
-                end
-                if self.container == inventory then
-                    return
-                end
-            end
+            if IsController(item) then return end
             return old_TradeItem(self, stack_mod)
         end
     end)

@@ -9,7 +9,6 @@ TaskBook.TASK_RARITIES = {
     [2] = { lifetime_days = 6, min_count = 3, max_count = 6, active_limit = 9 },
     [3] = { lifetime_days = 9, min_count = 1, max_count = 3, active_limit = 4 },
 }
-TaskBook.TASK_VERSION = 15
 
 TaskBook.CREATURE_MARK_BITS = {
     encountered = 1,
@@ -841,19 +840,6 @@ function TaskBook.DecodeTasks(encoded)
         local rarity, created_day, expires_day = tonumber(values[3]), tonumber(values[4]), tonumber(values[5])
         if #values == 14 and rarity ~= nil and created_day ~= nil and expires_day ~= nil
         then
-            local shares, submit_count, reward_count = tonumber(values[7]), tonumber(values[9]), tonumber(values[11])
-            local offers = TaskBook.DecodeOffers(values[13])
-            table.insert(tasks, {
-                id = values[1], target_prefab = values[2], rarity = rarity,
-                created_day = created_day, expires_day = expires_day,
-                completed = values[6] == "1",
-                offer = shares ~= nil and offers[shares] or nil,
-                offers = offers,
-                loot = TaskBook.DecodeLoot(values[12]),
-                visual = TaskBook.DecodeVisual(values[14]),
-            })
-        elseif #values == 13 and rarity ~= nil and created_day ~= nil and expires_day ~= nil
-        then
             local shares = tonumber(values[7])
             local offers = TaskBook.DecodeOffers(values[13])
             table.insert(tasks, {
@@ -863,37 +849,7 @@ function TaskBook.DecodeTasks(encoded)
                 offer = shares ~= nil and offers[shares] or nil,
                 offers = offers,
                 loot = TaskBook.DecodeLoot(values[12]),
-            })
-        elseif #values == 12 and rarity ~= nil and created_day ~= nil and expires_day ~= nil
-        then
-            local shares, submit_count, reward_count = tonumber(values[7]), tonumber(values[9]), tonumber(values[11])
-            table.insert(tasks, {
-                id = values[1], target_prefab = values[2], rarity = rarity,
-                created_day = created_day, expires_day = expires_day,
-                completed = values[6] == "1",
-                offer = shares ~= nil and shares > 0 and {
-                    shares = shares, submit_prefab = values[8], submit_count = submit_count,
-                    reward_prefab = values[10], reward_count = reward_count,
-                } or nil,
-                loot = TaskBook.DecodeLoot(values[12]),
-            })
-        elseif #values == 11 then
-            table.insert(tasks, {
-                id = values[1], target_prefab = values[2], rarity = tonumber(values[3]) or 1,
-                created_day = tonumber(values[4]) or 0, expires_day = tonumber(values[5]) or 0,
-                completed = values[6] == "1",
-                offer = tonumber(values[7]) ~= nil and tonumber(values[7]) > 0 and {
-                    shares = tonumber(values[7]), submit_prefab = values[8], submit_count = tonumber(values[9]),
-                    reward_prefab = values[10], reward_count = tonumber(values[11]),
-                } or nil,
-            })
-        elseif #values == 10 then
-            -- Legacy net values are retained as target-only tasks until the
-            -- server reload performs the version-3 migration.
-            table.insert(tasks, {
-                id = values[1], target_prefab = values[2], rarity = tonumber(values[3]) or 1,
-                created_day = tonumber(values[8]) or 0, expires_day = tonumber(values[9]) or 0,
-                completed = values[10] == "1",
+                visual = TaskBook.DecodeVisual(values[14]),
             })
         end
     end

@@ -1,6 +1,7 @@
 -- 旋翼调查仪控制器的电量组件。
 
 local RotorUpgrades = require("kei/drone/upgrades")
+local TargetLock = require("kei/drone/target_lock")
 
 local KeiRotorPower = Class(function(self, inst)
     self.inst = inst
@@ -160,14 +161,17 @@ function KeiRotorPower:Update(dt)
     end
     self:RefreshMaxPower(owner)
     local drone = self.inst.linked_drone
+    local locked = false
     local delta = TUNING.KEI_ROTOR_CONTROLLER_REGEN_RATE or 1
     if drone ~= nil and drone:IsValid() then
         local pilot = drone._kei_drone_pilot
         local beam = self.inst.components["drone/beam"]
         local route = drone.components.mapdeliverable
-        if pilot ~= nil or drone._kei_rotor_follow_owner ~= nil
+        locked = drone._kei_target_lock ~= nil and drone._kei_target_lock.target ~= nil
+        if pilot ~= nil or drone._kei_rotor_follow_owner ~= nil or locked
             or (beam ~= nil and beam.beam_name ~= nil) or (route ~= nil and route:IsDelivering()) then
-            delta = -self.skill_drain_rate - self.follow_drain_rate
+            local movement_drain = locked and TUNING.KEI_ROTOR_TARGET_LOCK_DRAIN_RATE or self.follow_drain_rate
+            delta = -self.skill_drain_rate - movement_drain
             if pilot ~= nil then
                 local rate = TUNING.KEI_ROTOR_CONTROLLER_DRAIN_RATE or 1
                 delta = delta - math.max(0, rate - RotorUpgrades.GetControllerDrainReduction(pilot))
@@ -177,6 +181,9 @@ function KeiRotorPower:Update(dt)
     self:SetPower(self.power + delta * dt)
 
     if self.power <= 0 then
+        if locked then
+            TargetLock.Clear(drone, true)
+        end
         if self.inst.components ~= nil
             and self.inst.components["drone/beam"] ~= nil
         then
@@ -220,13 +227,7 @@ function KeiRotorPower:OnSave()
 end
 
 function KeiRotorPower:OnLoad(data)
-    -- 兼容旧版本错误地把电量直接保存为数字的存档格式。
-    local power = nil
-    if type(data) == "number" then
-        power = data
-    elseif type(data) == "table" then
-        power = data.power or data.kei_rotor_power
-    end
+    local power = type(data) == "table" and data.power or nil
     if power ~= nil then
         power = math.max(0, tonumber(power) or 0)
         self._loaded_power = power

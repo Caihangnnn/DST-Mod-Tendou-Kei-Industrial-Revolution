@@ -453,103 +453,32 @@ AddRecipe2(
     }),
     filters
 )
--- Kei can build Winona's portable engineering chain without inheriting Winona's tags.
-local winona_recipes = {
-    {
-        name = "kei_sewing_tape",
-        ingredients = { Ingredient("silk", 1), Ingredient("cutgrass", 3) },
-        tech = TECH.NONE,
-        config = {
-            atlas = GetInventoryItemAtlas("sewing_tape.tex"),
-            image = "sewing_tape.tex",
-            product = "sewing_tape",
-            nameoverride = "sewing_tape",
-            description = "sewing_tape",
-        },
-    },
-    {
-        name = "kei_winona_catapult_item",
-        ingredients = { Ingredient("sewing_tape", 1), Ingredient("twigs", 3), Ingredient("rocks", 15) },
-        tech = TECH.NONE,
-        config = {
-            atlas = GetInventoryItemAtlas("winona_catapult.tex"),
-            image = "winona_catapult.tex",
-            product = "winona_catapult_item",
-            nameoverride = "winona_catapult",
-            description = "winona_catapult",
-        },
-    },
-    {
-        name = "kei_winona_spotlight_item",
-        ingredients = { Ingredient("sewing_tape", 1), Ingredient("goldnugget", 2), Ingredient("fireflies", 1) },
-        tech = TECH.NONE,
-        config = {
-            atlas = GetInventoryItemAtlas("winona_spotlight.tex"),
-            image = "winona_spotlight.tex",
-            product = "winona_spotlight_item",
-            nameoverride = "winona_spotlight",
-            description = "winona_spotlight",
-        },
-    },
-    {
-        name = "kei_winona_battery_low_item",
-        ingredients = { Ingredient("sewing_tape", 1), Ingredient("log", 2), Ingredient("nitre", 2) },
-        tech = TECH.NONE,
-        config = {
-            atlas = GetInventoryItemAtlas("winona_battery_low.tex"),
-            image = "winona_battery_low.tex",
-            product = "winona_battery_low_item",
-            nameoverride = "winona_battery_low",
-            description = "winona_battery_low",
-        },
-    },
-    {
-        name = "kei_winona_battery_high_item",
-        ingredients = { Ingredient("sewing_tape", 1), Ingredient("boards", 2), Ingredient("transistor", 2) },
-        tech = TECH.NONE,
-        config = {
-            atlas = GetInventoryItemAtlas("winona_battery_high.tex"),
-            image = "winona_battery_high.tex",
-            product = "winona_battery_high_item",
-            nameoverride = "winona_battery_high",
-            description = "winona_battery_high",
-        },
-    },
-    {
-        name = "kei_winona_storage_robot",
-        ingredients = { Ingredient("wagpunk_bits", 8), Ingredient("transistor", 4) },
-        tech = TECH.NONE,
-        config = {
-            atlas = GetInventoryItemAtlas("winona_storage_robot.tex"),
-            image = "winona_storage_robot.tex",
-            product = "winona_storage_robot",
-            nameoverride = "winona_storage_robot",
-            description = "winona_storage_robot",
-        },
-    },
-    {
-        name = "kei_winona_remote",
-        ingredients = { Ingredient("transistor", 1) },
-        tech = TECH.NONE,
-        config = {
-            atlas = GetInventoryItemAtlas("winona_remote.tex"),
-            image = "winona_remote.tex",
-            product = "winona_remote",
-            nameoverride = "winona_remote",
-            description = "winona_remote",
-        },
-    },
-}
+-- 凯伊单独制作胶带和便携发电机。
+AddCharacterRecipe(
+    "kei_sewing_tape",
+    { Ingredient("silk", 1), Ingredient("cutgrass", 3) },
+    TECH.NONE,
+    kei_config({
+        atlas = GetInventoryItemAtlas("sewing_tape.tex"),
+        image = "sewing_tape.tex",
+        product = "sewing_tape",
+        nameoverride = "sewing_tape",
+        description = "sewing_tape",
+    }),
+    filters
+)
 
-for _, data in ipairs(winona_recipes) do
-    AddCharacterRecipe(
-        data.name,
-        data.ingredients,
-        data.tech,
-        kei_config(data.config),
-        filters
-    )
-end
+AddCharacterRecipe(
+    "kei_portable_generator",
+    { Ingredient("sewing_tape", 1), Ingredient("boards", 2), Ingredient("transistor", 2) },
+    TECH.NONE,
+    kei_config({
+        atlas = "images/inventoryimages/kei_portable_generators.xml",
+        image = "kei_portable_generator.tex",
+        product = "kei_portable_generator_item",
+    }),
+    filters
+)
 
 -- Growth recipes consume the current full experience value.
 AddRecipe2(
