@@ -22,7 +22,6 @@ local assets = {
     Asset("SOUND", "sound/kei_carol_a01.fsb"),
     Asset("ANIM", "anim/kei.zip"),
     Asset("ANIM", "anim/ghost_kei_build.zip"),
-    Asset("ANIM", "anim/player_idles_kei.zip"),
     Asset("ANIM", "anim/kei_dormant_cradle.zip"),
     Asset("ANIM", "anim/wx_chassis.zip"),
     Asset("ATLAS", "images/hud/kei_vitals.xml"),
