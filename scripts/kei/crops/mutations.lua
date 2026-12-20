@@ -57,7 +57,7 @@ end
 function M.IsCandidate(inst)
     return inst:HasTag("farm_plant") or inst:HasTag("deployedfarmplant")
         or inst:HasTag("oversized_veggie")
-        or inst:HasTag("edible_SEEDS") or crops[inst.prefab] ~= nil or items[inst.prefab] ~= nil
+        or crops[inst.prefab] ~= nil or items[inst.prefab] ~= nil
 end
 
 function M.IsPlant(inst)

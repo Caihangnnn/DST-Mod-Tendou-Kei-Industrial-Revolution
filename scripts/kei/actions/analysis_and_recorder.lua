@@ -2,6 +2,7 @@
 local Common = require("kei/actions/common")
 local CombatProtocolDefs = require("kei/protocols/combat")
 local Enchantment = require("kei/integrations/enchantment")
+local FunctionalMedal = require("kei/integrations/functional_medal")
 
 local IsKei = Common.IsKei
 local ConsumeOne = Common.ConsumeOne
@@ -10,6 +11,7 @@ local Say = Common.Say
 local GetCombatProtocolFromItem = Common.GetCombatProtocolFromItem
 local IsBlankCDReadyForNewBinding = Common.IsBlankCDReadyForNewBinding
 local IsAnalysisBlacklisted = Common.IsAnalysisBlacklisted
+local HIGH_ACTION_PRIORITY = Common.HIGH_ACTION_PRIORITY
 
 local function AddKeiActionHandler(action, state)
     AddStategraphActionHandler("wilson", ActionHandler(action, state))
@@ -273,6 +275,8 @@ local function AnalyzeEquipment(tool, target, doer)
         skin_build = GetTargetSkinBuild(target),
         full_equipment = true,
         enchantments = Enchantment.Capture(target),
+        enchantment_gems = Enchantment.CaptureGems(target),
+        medal_data = FunctionalMedal.Capture(target),
     }
 
     -- 头部和身体装备提取护甲吸收率；手部装备提取武器、移速和平面伤害信息。

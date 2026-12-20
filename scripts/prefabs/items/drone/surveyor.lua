@@ -6,7 +6,12 @@ local RotorUpgrades = require("kei/drone/upgrades")
 local DroneAnimation = require("kei/drone/animation")
 local TargetLock = require("kei/drone/target_lock")
 local CreateBeamMotes = require("kei/drone/collect_motes")
+local WIPE_SHADER = "shaders/kei_projection_wipe.ksh"
+local WIPE_DURATION = .65
 local GROUND_PATTERN_BANK = "kei_halo_350"
+local PILOT_SHIELD_BANK = "kei_pilot_shield"
+local PILOT_SHIELD_SHADER = "shaders/kei_recorder_grid.ksh"
+local PilotBody = require("kei/drone/pilot_body")
 
 local assets =
 {
@@ -14,6 +19,7 @@ local assets =
     Asset("ANIM", "anim/wx78_map_marker.zip"),
     Asset("ANIM", "anim/" .. GROUND_PATTERN_BANK .. ".zip"),
     Asset("ANIM", "anim/kei_projector_beams.zip"),
+    Asset("SHADER", WIPE_SHADER),
     Asset("ATLAS", "images/map_icons/kei_drone.xml"),
     Asset("IMAGE", "images/map_icons/kei_drone.tex"),
 }
@@ -22,6 +28,7 @@ local prefabs =
 {
     "kei_rotor_surveyor_globalicon",
     "kei_rotor_surveyor_revealableicon",
+    "kei_rotor_pilot_body",
     "kei_survey_target_fx",
     "kei_rotor_target_lock_fx",
 }
@@ -64,8 +71,8 @@ local function RefreshProjectionState(inst)
 
     local state_name = inst.sg.currentstate.name
     if HasProjectionRequest(inst) then
-        if state_name == "flight" or state_name == "projection_pst" then
-            inst.sg:GoToState("projection")
+        if state_name == "landing_wait" then
+            inst.sg:GoToState("flight")
         elseif state_name == "dormant" or state_name == "land_pst" or state_name == "landing" then
             inst.sg:GoToState("takeoff")
         end
@@ -92,37 +99,6 @@ local function UpdateFishingNetView(effect, x, z)
         anim:SetTime(time)
         effect.fishing_view = view
     end
-end
-
-local function GroundEffectPostUpdate(inst)
-    local x, _, z = inst.Transform:GetWorldPosition()
-    inst.decal.Transform:SetPosition(x, 0, z)
-    if inst.animation == FISHING_ANIMATION then
-        UpdateFishingNetView(inst, x, z)
-    end
-end
-
-local function GroundEffectOnRemove(inst)
-    if inst.decal ~= nil and inst.decal:IsValid() then
-        inst.decal:Remove()
-    end
-end
-
-local function CreateGroundEffect(decal)
-    local inst = CreateEntity()
-
-    inst:AddTag("DECOR")
-    inst:AddTag("NOCLICK")
-    inst.persists = false
-
-    inst.entity:AddTransform()
-    inst.decal = decal
-
-    inst:AddComponent("updatelooper")
-    inst.components.updatelooper:AddPostUpdateFn(GroundEffectPostUpdate)
-    inst.OnRemoveEntity = GroundEffectOnRemove
-
-    return inst
 end
 
 -- 图案是地面贴花，光束是机腹洒下的光。两者按同一技能配对。
@@ -164,6 +140,12 @@ local function CreateGroundDecal(sort_order, bank)
     decal.AnimState:SetLightOverride(1)
     decal.AnimState:SetMultColour(1, 1, 1, .94)
     return decal
+end
+
+local function GroundEffectOnRemove(inst)
+    if inst.decal ~= nil and inst.decal:IsValid() then
+        inst.decal:Remove()
+    end
 end
 
 local function TargetMarkerPostUpdate(inst)
@@ -217,33 +199,105 @@ local function RemoveSkillBeam(inst)
     end
 end
 
-local function RefreshProjectionArt(inst)
-    local projection = PROJECTIONS[inst.projected_mode:value()]
-    if projection == nil then
-        RemoveSkillBeam(inst)
-        return
+local function SetProjectionMode(effect, name)
+    local art = PROJECTIONS[name]
+    if effect.motes ~= nil then effect.motes:Remove() end
+    effect.motes = CreateBeamMotes(effect.decal, effect.entity:GetParent(), art)
+    effect.mode = name
+    effect.animation = art.animation
+    effect.fishing_view = nil
+    effect.decal.AnimState:PlayAnimation(art.animation, true)
+    effect.shaft.AnimState:OverrideSymbol("beam", "kei_projector_beams", "shaft_" .. name)
+    effect.shaft.AnimState:SetSymbolMultColour("beam", unpack(art.colour))
+end
+
+local function UpdateProjectionArt(effect)
+    local drone = effect.entity:GetParent()
+    if drone == nil then return end
+    local desired = drone.projected_mode:value()
+    local now = GetTime()
+    local step = (now - effect.last_time) / WIPE_DURATION
+    effect.last_time = now
+    if desired ~= effect.mode then
+        effect.progress = math.max(0, effect.progress - step)
+        if effect.progress == 0 then
+            if PROJECTIONS[desired] == nil then
+                effect.decal:Hide()
+                effect.shaft:Hide()
+                -- 离开 PostUpdate 的遍历后再移除实体。期间重新开束则继续使用它。
+                if effect.cleanup_task == nil then
+                    effect.cleanup_task = effect:DoTaskInTime(0, function()
+                        effect.cleanup_task = nil
+                        if drone:IsValid() and drone.projected_mode:value() == "" then
+                            RemoveSkillBeam(drone)
+                        end
+                    end)
+                end
+                return
+            end
+            SetProjectionMode(effect, desired)
+        end
+    else
+        effect.progress = math.min(1, effect.progress + step)
     end
 
-    local effect = inst.skill_beam
-    if effect == nil or not effect:IsValid() then
-        local decal = CreateGroundDecal(3)
-        local scale = TUNING.KEI_ROTOR_BEAM_RADIUS / PROJECTION_ART_RADIUS
-        decal.AnimState:SetScale(scale, scale)
-        effect = CreateGroundEffect(decal)
-        inst:AddChild(effect)
-        GroundEffectPostUpdate(effect)
-        inst.skill_beam = effect
+    local x, y, z = drone.Transform:GetWorldPosition()
+    effect.decal.Transform:SetPosition(x, 0, z)
+    if effect.animation == FISHING_ANIMATION then
+        UpdateFishingNetView(effect, x, z)
     end
-    local animation = projection.animation
-    if effect.animation ~= animation then
-        effect.animation = animation
-        effect.fishing_view = nil
-        effect.decal.AnimState:PlayAnimation(animation, true)
-        if effect.motes ~= nil then
-            effect.motes:Remove()
-        end
-        effect.motes = CreateBeamMotes(effect.decal, inst, projection)
+    local t = effect.progress
+    local extent = t * t * (3 - 2 * t)
+    -- 贴花固定尺寸，只移动显影边界。以世界坐标随无人机更新圆心。
+    effect.decal.AnimState:SetFloatParams(x, z, extent * (TUNING.KEI_ROTOR_BEAM_RADIUS * 1.2))
+    local cutoff = y + .5 - extent * 5.3
+    effect.shaft.AnimState:SetFloatParams(cutoff, 0, -1)
+    if effect.motes ~= nil then effect.motes.cutoff = cutoff end
+    if t == 0 then
+        effect.decal:Hide()
+        effect.shaft:Hide()
+    else
+        effect.decal:Show()
+        effect.shaft:Show()
     end
+end
+
+local function RefreshProjectionArt(inst)
+    local desired = inst.projected_mode:value()
+    if inst.skill_beam ~= nil or PROJECTIONS[desired] == nil then return end
+
+    local effect = CreateEntity()
+    effect.entity:AddTransform()
+    effect:AddTag("FX")
+    effect:AddTag("NOCLICK")
+    effect.persists = false
+    inst:AddChild(effect)
+    effect.decal = CreateGroundDecal(3)
+    local scale = TUNING.KEI_ROTOR_BEAM_RADIUS / PROJECTION_ART_RADIUS
+    effect.decal.AnimState:SetScale(scale, scale)
+    effect.decal.AnimState:SetDefaultEffectHandle(resolvefilepath(WIPE_SHADER))
+    local shaft = CreateEntity()
+    shaft.entity:AddTransform()
+    shaft.entity:AddAnimState()
+    shaft:AddTag("FX")
+    shaft:AddTag("NOCLICK")
+    shaft.persists = false
+    effect:AddChild(shaft)
+    shaft.Transform:SetEightFaced()
+    shaft.AnimState:SetBank("kei_projector_beams")
+    shaft.AnimState:SetBuild("kei_drone")
+    shaft.AnimState:SetSymbolLightOverride("beam", .78)
+    shaft.AnimState:SetDefaultEffectHandle(resolvefilepath(WIPE_SHADER))
+    shaft.AnimState:PlayAnimation("shaft_loop", true)
+    effect.shaft = shaft
+    effect.progress = 0
+    effect.last_time = GetTime()
+    effect.OnRemoveEntity = GroundEffectOnRemove
+    inst.skill_beam = effect
+    SetProjectionMode(effect, desired)
+    UpdateProjectionArt(effect)
+    effect:AddComponent("updatelooper")
+    effect.components.updatelooper:AddPostUpdateFn(UpdateProjectionArt)
 end
 
 local function SyncProjector(inst)
@@ -251,21 +305,12 @@ local function SyncProjector(inst)
     if PROJECTIONS[mode] == nil then
         mode = inst.scanning:value() and "survey" or ""
     end
-    local projection = PROJECTIONS[mode]
-    if projection ~= nil and inst._projector_mode ~= mode then
-        inst.AnimState:OverrideSymbol("beam", "kei_projector_beams", "shaft_" .. mode)
-        inst.AnimState:SetSymbolMultColour("beam", unpack(projection.colour))
-        inst._projector_mode = mode
-    end
-
-    -- 技能选择可以发生在地面。只把已经完成升空、展开的图案同步给客户端。
     local state = inst.sg ~= nil and inst.sg.currentstate or nil
-    local visible = state ~= nil and state.name == "projection_loop" and mode or ""
+    local visible = state ~= nil and state.name == "flight" and mode or ""
     if inst.projected_mode:value() ~= visible then
+        if visible == "" then inst.projection_close_at = GetTime() + WIPE_DURATION end
         inst.projected_mode:set(visible)
-        if not TheNet:IsDedicated() then
-            RefreshProjectionArt(inst)
-        end
+        if not TheNet:IsDedicated() then RefreshProjectionArt(inst) end
     end
 end
 
@@ -551,7 +596,8 @@ local function UpdateAutoHeading(inst, x, z)
             end
             return
         end
-        local ox, _, oz = owner.Transform:GetWorldPosition()
+        local origin = PilotBody.GetOperator(owner)
+        local ox, _, oz = origin.Transform:GetWorldPosition()
         dx, dz = ox - x, oz - z
         distance_sq = dx * dx + dz * dz
         if inst._kei_rotor_beam_controller ~= nil and inst:GetSkillBeam() == "survey" then
@@ -790,6 +836,99 @@ local globalicon, revealableicon = MakeGlobalTrackingIcons("kei_rotor_surveyor",
     end,
 })
 
-return Prefab("kei_rotor_surveyor", fn, assets, prefabs), globalicon, revealableicon,
+-- 护罩始终保持原尺寸。固定网格的下边界，只让显影线从底部升起或从顶部落下。
+local function SetShieldOpening(progress, shield)
+    shield.opening = progress
+    local _, world_y = shield.Transform:GetWorldPosition()
+    local _, ymin, _, ymax = shield.AnimState:GetVisualBB()
+    local bottom = world_y - math.max(.5, ymax or 0)
+    local top = world_y - math.min(-2.55, ymin or 0)
+    local band = (top - bottom) * .09
+    local edge = bottom + (top - bottom + band) * progress
+    shield.AnimState:SetFloatParams(edge, bottom, band)
+end
+
+local function FinishShieldOpening(shield)
+    shield.AnimState:ClearDefaultEffectHandle()
+    shield.AnimState:SetFloatParams(0, 0, 0)
+end
+
+local function ClosePilotShield(body, shield)
+    if not shield:IsValid() or body:IsAsleep() or shield.opening <= 0 then return end
+
+    -- 本体立即移除，只有特效留在原地播放收尾。船上的护罩继续跟船移动。
+    local x, y, z = body.Transform:GetWorldPosition()
+    local platform = body.entity:GetParent()
+    body:RemoveChild(shield)
+    if platform and platform:IsValid() then
+        x, y, z = platform.entity:WorldToLocalSpace(x, y, z)
+        shield.entity:SetParent(platform.entity)
+    end
+    shield.Transform:SetPosition(x, y, z)
+    shield.entity:SetCanSleep(false)
+
+    -- 快速退出时从当前进度反向收起，避免跳到完全展开的一帧。
+    local progress = shield.opening
+    local fader = shield.components.fader
+    fader:StopAll()
+    shield.AnimState:SetDefaultEffectHandle(resolvefilepath(PILOT_SHIELD_SHADER))
+    SetShieldOpening(progress, shield)
+    fader:Fade(progress, 0, 22 * FRAMES * progress, SetShieldOpening, shield.Remove)
+end
+
+local function AddPilotShield(body)
+    local shield = CreateEntity()
+    shield.entity:AddTransform()
+    shield.entity:AddAnimState()
+    shield.entity:SetCanSleep(TheWorld.ismastersim)
+    shield:AddTag("FX")
+    shield:AddTag("NOCLICK")
+    shield.persists = false
+    body:AddChild(shield)
+    shield.AnimState:SetBank(PILOT_SHIELD_BANK)
+    shield.AnimState:SetBuild(PILOT_SHIELD_BANK)
+    shield.AnimState:SetLightOverride(1)
+    shield.AnimState:SetFinalOffset(2)
+    shield.AnimState:PlayAnimation("idle", true)
+    shield:AddComponent("fader")
+    shield.AnimState:SetDefaultEffectHandle(resolvefilepath(PILOT_SHIELD_SHADER))
+    SetShieldOpening(0, shield)
+    shield.components.fader:Fade(0, 1, 25 * FRAMES, SetShieldOpening, FinishShieldOpening)
+    body:ListenForEvent("onremove", function()
+        ClosePilotShield(body, shield)
+    end)
+end
+
+local function MakePilotBody()
+    local inst = CreateEntity()
+    inst.entity:AddTransform()
+    inst.entity:AddAnimState()
+    inst.entity:AddNetwork()
+    inst.Transform:SetFourFaced()
+    inst.AnimState:SetBank("wilson")
+    inst.AnimState:SetBuild("kei")
+    inst.AnimState:OverrideSymbol("swap_object", "kei_drone_zap_remote", "swap_drone_zap_remote")
+    inst.AnimState:OverrideSymbol("drone_zap_remote_parts", "kei_drone_zap_remote", "drone_zap_remote_parts")
+    inst.AnimState:Show("ARM_carry")
+    inst.AnimState:Hide("ARM_normal")
+    inst.AnimState:PlayAnimation("drone_zap_remote_use_loop", true)
+    inst:AddTag("notarget")
+    inst:AddTag("noattack")
+    inst:AddTag("NOCLICK")
+    inst:AddTag("NOBLOCK")
+    inst.entity:SetPristine()
+    inst.persists = false
+    if not TheNet:IsDedicated() then
+        AddPilotShield(inst)
+    end
+    return inst
+end
+
+return Prefab("kei_rotor_surveyor", fn, assets, prefabs),
+    Prefab("kei_rotor_pilot_body", MakePilotBody, {
+        Asset("ANIM", "anim/" .. PILOT_SHIELD_BANK .. ".zip"),
+        Asset("SHADER", PILOT_SHIELD_SHADER),
+    }),
+    globalicon, revealableicon,
     MakeTargetMarker("kei_survey_target_fx", GROUND_PATTERN_BANK, "kei_survey_contact", 1, 4),
     MakeTargetMarker("kei_rotor_target_lock_fx", TargetLock.BANK, "locked", 1.6, 5)

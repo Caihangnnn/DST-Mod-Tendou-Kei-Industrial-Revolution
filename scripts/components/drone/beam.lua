@@ -1,6 +1,7 @@
 -- 旋翼调查仪光束的服务器端效果。
 local SlowSources = require("kei/slow_sources")
 local MiniAlice = require("kei/mini_alice")
+local PilotBody = require("kei/drone/pilot_body")
 local RotorSurveySkills = require("kei/drone/skills")
 local Concealment = require("kei/drone/concealment")
 local LifeProtocolDefs = require("kei/protocols/life")
@@ -391,7 +392,7 @@ local function GiveLifeProtocolCD(owner, protocol)
         return false
     end
 
-    local x, y, z = owner.Transform:GetWorldPosition()
+    local x, y, z = PilotBody.GetOperator(owner).Transform:GetWorldPosition()
     local position = Vector3(x, y, z)
     if inventory ~= nil and inventory:GiveItem(cd, nil, position) then
         return true
@@ -1163,7 +1164,7 @@ local function LaunchFishAtOwner(target, owner)
     complexprojectile:SetGravity(-30)
     complexprojectile:SetLaunchOffset(Vector3(0, 0.5, 0))
     complexprojectile:SetTargetOffset(Vector3(0, 0.5, 0))
-    complexprojectile:Launch(owner:GetPosition(), projectile, complexprojectile.owningweapon)
+    complexprojectile:Launch(PilotBody.GetOperator(owner):GetPosition(), projectile, complexprojectile.owningweapon)
     return true
 end
 
@@ -1326,6 +1327,21 @@ function KeiRotorBeam:_ClearEnemy(target)
     self.enemies[target] = nil
 end
 
+local function SpawnBeamRift()
+    local portal = SpawnPrefab("pocketwatch_portal_entrance")
+    if portal == nil then return nil end
+    if portal.components.teleporter == nil then
+        portal:Remove()
+        return nil
+    end
+    for _, layer in pairs({ portal, portal.overlay, portal.underlay }) do
+        if layer.AnimState ~= nil then
+            layer.AnimState:SetSaturation(0)
+        end
+    end
+    return portal
+end
+
 function KeiRotorBeam:_EnsureTeleportPortal()
     if self.teleport_portal ~= nil and self.teleport_portal:IsValid() then
         if self.teleport_portal_follow_task == nil then
@@ -1345,28 +1361,15 @@ function KeiRotorBeam:_EnsureTeleportPortal()
         return nil
     end
 
-    local portal = SpawnPrefab("pocketwatch_portal_entrance")
-    if portal == nil
-        or portal.components == nil
-        or portal.components.teleporter == nil
-    then
-        if portal ~= nil and portal:IsValid() then
-            portal:Remove()
-        end
-        return nil
-    end
+    local portal = SpawnBeamRift()
+    if portal == nil then return nil end
 
     local x, _, z = self.drone.Transform:GetWorldPosition()
-    local owner_x, _, owner_z = self.owner.Transform:GetWorldPosition()
-    -- Colour only the rift opened by this drone, including its front and ground layers.
-    for _, layer in pairs({ portal, portal.overlay, portal.underlay }) do
-        if layer.AnimState ~= nil then
-            layer.AnimState:SetSaturation(0)
-        end
-    end
+    local owner_x, _, owner_z = PilotBody.GetOperator(self.owner).Transform:GetWorldPosition()
     portal.Transform:SetPosition(x, 0, z)
     portal:SpawnExit(TheShard:GetShardId(), owner_x, 0, owner_z)
     self.teleport_portal = portal
+    self.inst._kei_teleport_portal:set(portal)
 
     -- The beam's range scan runs at a lower frequency. Keep the portal's
     -- visual/teleport position independent from that scan so it follows a
@@ -1413,7 +1416,7 @@ function KeiRotorBeam:_RefreshTeleportPortal()
     local teleporter = portal.components ~= nil and portal.components.teleporter or nil
     local exit = teleporter ~= nil and teleporter.targetTeleporter or nil
     if exit ~= nil and exit:IsValid() then
-        local owner_x, _, owner_z = self.owner.Transform:GetWorldPosition()
+        local owner_x, _, owner_z = PilotBody.GetOperator(self.owner).Transform:GetWorldPosition()
         exit.Transform:SetPosition(owner_x, 0, owner_z)
     end
 
@@ -1429,6 +1432,7 @@ end
 function KeiRotorBeam:_CloseTeleportPortal()
     local portal = self.teleport_portal
     self.teleport_portal = nil
+    self.inst._kei_teleport_portal:set(nil)
 
     if self.teleport_portal_follow_task ~= nil then
         self.teleport_portal_follow_task:Cancel()
@@ -1449,6 +1453,59 @@ function KeiRotorBeam:_CloseTeleportPortal()
     else
         portal:Remove()
     end
+end
+
+function KeiRotorBeam:TransportPilot(owner, portal)
+    if self.beam_name ~= "teleport" or self.owner ~= owner or not IsValid(portal)
+        or self.teleport_portal ~= portal or not IsValid(self.drone)
+        or self.drone._kei_drone_pilot ~= owner or not owner.sg:HasStateTag("kei_remote_pilot") then
+        return false
+    end
+
+    local entrance = SpawnBeamRift()
+    if entrance == nil then return false end
+    -- Use a private pair so a teammate already jumping through the public gate
+    -- keeps their destination, and losing beam power cannot strand the pilot.
+    entrance.persists = false
+    entrance:AddTag("NOCLICK")
+    local destination = portal:GetPosition()
+    self.inst:StopPilotForOwner(owner)
+    local pos = owner:GetPosition()
+    local offset = FindWalkableOffset(pos, owner.Transform:GetRotation() * DEGREES, 1.5, 8, true, false, nil, false, true)
+    if offset ~= nil then pos = pos + offset end
+    entrance.Transform:SetPosition(pos:Get())
+    owner:ForceFacePoint(pos:Get())
+    -- Keep the pilot and camera at the entrance until it closes. ReceivePlayer
+    -- runs before the vanilla teleporter moves followers, so they use the exit.
+    entrance:SpawnExit(TheShard:GetShardId(), pos:Get())
+    local arrival = entrance.components.teleporter:GetTarget().components.teleporter
+    arrival.offset = 0
+    arrival.overrideteleportarrivestate = "jumpout"
+    arrival.stopcamerafades = true
+    arrival.travelarrivetime = 1
+    arrival.onActivateByOther = function(exit, source, pilot)
+        if self.teleport_portal == portal and IsValid(portal) then destination = portal:GetPosition() end
+        exit.Transform:SetPosition(destination:Get())
+        source.components.timer:SetTimeLeft("closeportal", 0)
+        local jump = pilot.sg.statemem
+        exit:DoTaskInTime(.8, function()
+            if pilot:IsValid() and pilot.sg.statemem == jump then
+                pilot.Physics:Teleport(destination:Get())
+                pilot:SnapCamera()
+            end
+        end)
+    end
+    -- Let the camera return to the operator and the entrance unfold before takeoff.
+    local stopstate = owner.sg.statemem
+    entrance:DoTaskInTime(9 * FRAMES, function(rift)
+        if owner:IsValid() and owner.sg.statemem == stopstate then
+            owner:SnapCamera()
+            owner.sg:GoToState("jumpin", { teleporter = rift })
+        else
+            rift.components.timer:SetTimeLeft("closeportal", 0)
+        end
+    end)
+    return true
 end
 
 function KeiRotorBeam:_ClearEffects()

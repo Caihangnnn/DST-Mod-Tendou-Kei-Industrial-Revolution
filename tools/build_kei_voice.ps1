@@ -2,7 +2,8 @@ param(
     [string]$ExtractionDir = (Join-Path $PSScriptRoot "..\..\kei_voice_extract"),
     [string]$Ffmpeg = "",
     [string]$FsBankEx = "",
-    [switch]$PruneExtraction
+    [switch]$PruneExtraction,
+    [switch]$ExportIndividual
 )
 
 $ErrorActionPreference = "Stop"
@@ -82,39 +83,28 @@ $mapping = @(
     @{ Name = "yawn"; Index = 86 }
 )
 
-# The hit reactions use an independent FEV/FSB pair. Keep the complete
-# reference slot order so the event indices in the reused FEV remain valid.
+# Keep all 20 FEV slots in main-bank order. Only the first two events
+# play hit reactions. The rest use short PCM silence, as in the music bank.
 $hitMapping = @(
     @{ Name = "attacked_1"; Index = 42 },
-    @{ Name = "attacked_2"; Index = 43 },
-    @{ Name = "attacked_3"; Index = 51 },
-    @{ Name = "christmas_carol"; Index = 57 },
-    @{ Name = "death"; Index = 58 },
-    @{ Name = "do_emote"; Index = 85 },
-    @{ Name = "drown_in_water"; Index = 53 },
-    @{ Name = "feel_sleepy"; Index = 54 },
-    @{ Name = "ghost_1"; Index = 18 },
-    @{ Name = "ghost_2"; Index = 19 },
-    @{ Name = "ghost_3"; Index = 24 },
-    @{ Name = "ghost_4"; Index = 71 },
-    @{ Name = "ghost_5"; Index = 25 },
-    @{ Name = "pose"; Index = 55 },
-    @{ Name = "talk_1"; Index = 4 },
-    @{ Name = "talk_2"; Index = 10 },
-    @{ Name = "talk_3"; Index = 13 },
-    @{ Name = "talk_4"; Index = 16 },
-    @{ Name = "talk_5"; Index = 17 },
-    @{ Name = "yawn"; Index = 86 }
+    @{ Name = "attacked_2"; Index = 43 }
 )
+$hitSlots = @($mapping | ForEach-Object { $_.Name })
+$hitByName = @{}
+foreach ($entry in $hitMapping) {
+    $hitByName[$entry.Name] = $entry.Index
+}
 
 if (Test-Path -LiteralPath $tempRoot) {
     Remove-Item -LiteralPath $tempRoot -Recurse -Force
 }
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $soundRoot -Force | Out-Null
-New-Item -ItemType Directory -Path $individualRoot -Force | Out-Null
-
-$expectedIndividualFiles = @()
+# Optional listening copies are not loaded by the game.
+if ($ExportIndividual) {
+    [IO.Directory]::CreateDirectory($individualRoot) | Out-Null
+    $expectedIndividualFiles = @()
+}
 
 $listEntries = @()
 foreach ($entry in $mapping) {
@@ -128,19 +118,15 @@ foreach ($entry in $mapping) {
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $wavPath -PathType Leaf)) {
         throw "FFmpeg failed for $($source.filename)"
     }
-    $individualPath = Join-Path $individualRoot ($entry.Name + ".ogg")
-    & $ffmpegPath -hide_banner -loglevel error -y -i $wavPath -c:a libvorbis -q:a 6 $individualPath
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $individualPath -PathType Leaf)) {
-        throw "FFmpeg failed to export individual voice $($entry.Name)"
+    if ($ExportIndividual) {
+        $individualPath = Join-Path $individualRoot ($entry.Name + ".ogg")
+        & $ffmpegPath -hide_banner -loglevel error -y -i $wavPath -c:a libvorbis -q:a 6 $individualPath
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $individualPath -PathType Leaf)) {
+            throw "FFmpeg failed to export individual voice $($entry.Name)"
+        }
+        $expectedIndividualFiles += [IO.Path]::GetFileName($individualPath)
     }
-    $expectedIndividualFiles += [IO.Path]::GetFileName($individualPath)
     $listEntries += ($entry.Name + ".wav")
-}
-
-Get-ChildItem -LiteralPath $individualRoot -File -Filter "*.ogg" | ForEach-Object {
-    if ($expectedIndividualFiles -notcontains $_.Name) {
-        Remove-Item -LiteralPath $_.FullName -Force
-    }
 }
 
 $listPath = Join-Path $tempRoot "kei_voice.lst"
@@ -184,32 +170,43 @@ for ($i = 0; $i -le $fevBytes.Length - $oldNamespace.Length; $i++) {
 $hitTempRoot = Join-Path $tempRoot "hit"
 New-Item -ItemType Directory -Path $hitTempRoot -Force | Out-Null
 $hitListEntries = @()
-$hitIndividualSources = @(
-    @{ Name = "hit_1"; SampleName = "attacked_1"; Index = 42 },
-    @{ Name = "hit_2"; SampleName = "attacked_2"; Index = 43 }
-)
-foreach ($entry in $hitMapping) {
-    $source = $itemsByIndex[$entry.Index]
-    if ($source -eq $null) {
-        throw "Voice index $($entry.Index) is missing from manifest.json"
+$silentPath = Join-Path $tempRoot "unused-hit-slot.wav"
+& $ffmpegPath -hide_banner -loglevel error -y -f lavfi -i anullsrc=r=44100:cl=mono -t 0.05 -c:a pcm_s16le $silentPath
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $silentPath -PathType Leaf)) {
+    throw "FFmpeg failed to create the unused hit slot."
+}
+foreach ($slot in $hitSlots) {
+    $wavPath = Join-Path $hitTempRoot ($slot + ".wav")
+    if ($hitByName.ContainsKey($slot)) {
+        $source = $itemsByIndex[$hitByName[$slot]]
+        if ($null -eq $source) {
+            throw "Missing hit voice for $slot in manifest.json"
+        }
+        $sourcePath = Join-Path $extractionRoot $source.filename
+        & $ffmpegPath -hide_banner -loglevel error -y -i $sourcePath -ac 1 -ar 44100 -c:a pcm_s16le $wavPath
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $wavPath -PathType Leaf)) {
+            throw "FFmpeg failed for hit-bank sample $($source.filename)"
+        }
+    } else {
+        Copy-Item -LiteralPath $silentPath -Destination $wavPath -Force
     }
-    $sourcePath = Join-Path $extractionRoot $source.filename
-    $wavPath = Join-Path $hitTempRoot ($entry.Name + ".wav")
-    & $ffmpegPath -hide_banner -loglevel error -y -i $sourcePath -ac 1 -ar 44100 -c:a pcm_s16le $wavPath
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $wavPath -PathType Leaf)) {
-        throw "FFmpeg failed for hit-bank sample $($source.filename)"
-    }
-    $hitListEntries += ($entry.Name + ".wav")
+    $hitListEntries += ($slot + ".wav")
 }
 
-foreach ($entry in $hitIndividualSources) {
-    $source = $itemsByIndex[$entry.Index]
-    $sourcePath = Join-Path $extractionRoot $source.filename
-    $wavPath = Join-Path $hitTempRoot ($entry.SampleName + ".wav")
-    $individualPath = Join-Path $individualRoot ($entry.Name + ".ogg")
-    & $ffmpegPath -hide_banner -loglevel error -y -i $wavPath -c:a libvorbis -q:a 6 $individualPath
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $individualPath -PathType Leaf)) {
-        throw "FFmpeg failed to export individual voice $($entry.Name)"
+if ($ExportIndividual) {
+    for ($i = 0; $i -lt $hitMapping.Count; $i++) {
+        $wavPath = Join-Path $hitTempRoot ($hitMapping[$i].Name + ".wav")
+        $individualPath = Join-Path $individualRoot ("hit_{0}.ogg" -f ($i + 1))
+        & $ffmpegPath -hide_banner -loglevel error -y -i $wavPath -c:a libvorbis -q:a 6 $individualPath
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $individualPath -PathType Leaf)) {
+            throw "FFmpeg failed to export individual voice $($hitMapping[$i].Name)"
+        }
+        $expectedIndividualFiles += [IO.Path]::GetFileName($individualPath)
+    }
+    Get-ChildItem -LiteralPath $individualRoot -File -Filter "*.ogg" | ForEach-Object {
+        if ($expectedIndividualFiles -notcontains $_.Name) {
+            Remove-Item -LiteralPath $_.FullName -Force
+        }
     }
 }
 $hitListPath = Join-Path $hitTempRoot "kei_hit_sound.lst"
@@ -249,13 +246,16 @@ $sourceManifest = @{
     format = "FSB5 PCM16, source normalized to mono 44100 Hz"
     bank = "sound/tendou_kei_vc.fsb"
     fev = "sound/tendou_kei_vc.fev"
-    individual_directory = "sound/kei_voice_individual"
     namespace = "tendou_kei_vc/tendou_kei_vc"
     mapping = $mapping
     hit_bank = "sound/kei_hit_sound.fsb"
     hit_fev = "sound/kei_hit_sound.fev"
     hit_namespace = "kei_hit_sound/kei_hit_sound"
     hit_mapping = $hitMapping
+    hit_slot_names = $hitSlots
+}
+if ($ExportIndividual) {
+    $sourceManifest.individual_directory = "sound/kei_voice_individual"
 }
 $sourceManifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $soundRoot "kei_voice_manifest.json") -Encoding utf8
 

@@ -2,6 +2,7 @@
 -- the native shared craftingstation path.
 
 local RECIPE_PREFIX = "kei_wanderingtradershop_"
+local LifeProtocolDefs = require("kei/protocols/life")
 local REFRESH_INTERVAL_DAYS = 5
 local REFRESH_DELAY = 15
 local EXPERIENCE_ATLAS = "images/inventoryimages/kei_exp.xml"
@@ -52,7 +53,7 @@ SHOP_ITEMS_BY_RECIPE[TRADE_BOOST_RECIPE] = {
     description = "三种 CD 商品全部售空后解锁，仅可购买一次。",
     stock = 1,
     experience = TRADE_BOOST_EXPERIENCE,
-    image = "kei_life_cd.tex",
+    image = TRADE_BOOST_PRODUCT .. ".tex",
     is_trade_boost = true,
 }
 
@@ -218,7 +219,7 @@ local function AddShopRecipe(item)
             nameoverride = item.recipe,
             description = item.recipe,
             atlas = item.is_trade_boost
-                and "images/inventoryimages/kei_life_cd_item.xml"
+                and LifeProtocolDefs.ICON_ATLAS
                 or "images/inventoryimages/kei_items.xml",
             image = item.image,
         }

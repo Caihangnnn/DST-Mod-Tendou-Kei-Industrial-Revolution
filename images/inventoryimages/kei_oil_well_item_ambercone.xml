@@ -1,0 +1,7 @@
+<Atlas>
+    <Texture filename="kei_oil_well_item_ambercone.tex"/>
+    <Elements>
+        <Element name="kei_oil_well_item_ambercone.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+        <Element name="kei_oil_well_ambercone.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+    </Elements>
+</Atlas>

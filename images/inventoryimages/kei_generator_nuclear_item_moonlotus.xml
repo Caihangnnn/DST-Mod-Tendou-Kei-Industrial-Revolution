@@ -1,0 +1,7 @@
+<Atlas>
+    <Texture filename="kei_generator_nuclear_item_moonlotus.tex"/>
+    <Elements>
+        <Element name="kei_generator_nuclear_item_moonlotus.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+        <Element name="kei_generator_nuclear_moonlotus.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+    </Elements>
+</Atlas>

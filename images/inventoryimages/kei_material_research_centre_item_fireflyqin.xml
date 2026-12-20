@@ -1,0 +1,7 @@
+<Atlas>
+    <Texture filename="kei_material_research_centre_item_fireflyqin.tex"/>
+    <Elements>
+        <Element name="kei_material_research_centre_item_fireflyqin.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+        <Element name="kei_material_research_centre_fireflyqin.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+    </Elements>
+</Atlas>

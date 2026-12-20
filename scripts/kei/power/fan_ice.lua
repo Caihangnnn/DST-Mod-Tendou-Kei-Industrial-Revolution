@@ -71,74 +71,68 @@ local function UpdateFanIcePowerDemand(inst)
     inst.kei_power_consumption = has_fuel and (inst.kei_fan_power or 200) or 0
 end
 
-local function StopFanIceTask(inst)
-    if inst.kei_fan_task ~= nil then
-        inst.kei_fan_task:Cancel()
-        inst.kei_fan_task = nil
-    end
-end
-
 local FAN_NOTAGS = { "playerghost", "INLIMBO", "flight", "invisible" }
 local FAN_FREEZETARGET_ONEOF_TAGS = { "heatrock", "freezable", "fire", "smolder", "inventoryitemtemperature" }
 
 local SetFanIcePowered
 
-local function StartFanIceTask(inst)
-    StopFanIceTask(inst)
-    inst.kei_fan_task = inst:DoPeriodicTask(1, function(entity)
-        if not entity:IsValid() or not entity.kei_fan_working then
-            StopFanIceTask(entity)
-            return
-        end
+local function RunFanSecond(entity)
+    if entity.components.temperatureoverrider ~= nil and TheWorld ~= nil and TheWorld.state ~= nil then
+        entity.components.temperatureoverrider:SetTemperature(math.min(5, TheWorld.state.temperature))
+    end
 
-        if entity.components.temperatureoverrider ~= nil and TheWorld ~= nil and TheWorld.state ~= nil then
-            entity.components.temperatureoverrider:SetTemperature(math.min(5, TheWorld.state.temperature))
-        end
-
-        local x, y, z = entity.Transform:GetWorldPosition()
-        for _, v in ipairs(TheSim:FindEntities(x, 0, z, FAN_RADIUS, nil, FAN_NOTAGS, FAN_FREEZETARGET_ONEOF_TAGS)) do
-            if v:IsValid() and not (v.components.health ~= nil and v.components.health:IsDead()) then
-                if v.components.burnable ~= nil and v.components.fueled == nil then
-                    v.components.burnable:Extinguish()
-                end
-                if v.components.inventoryitemtemperature ~= nil then
-                    local ent_temp = GetEntityTemperature(v)
-                    if ent_temp ~= nil and ent_temp > 5 then
-                        SetEntityTemperature(v, math.max(5, ent_temp - 2))
-                    end
+    local x, y, z = entity.Transform:GetWorldPosition()
+    for _, v in ipairs(TheSim:FindEntities(x, 0, z, FAN_RADIUS, nil, FAN_NOTAGS, FAN_FREEZETARGET_ONEOF_TAGS)) do
+        if v:IsValid() and not (v.components.health ~= nil and v.components.health:IsDead()) then
+            if v.components.burnable ~= nil and v.components.fueled == nil then
+                v.components.burnable:Extinguish()
+            end
+            if v.components.inventoryitemtemperature ~= nil then
+                local ent_temp = GetEntityTemperature(v)
+                if ent_temp ~= nil and ent_temp > 5 then
+                    SetEntityTemperature(v, math.max(5, ent_temp - 2))
                 end
             end
         end
+    end
 
-        if HasFanIceFish(entity) then
-            return
+    if HasFanIceFish(entity) then
+        return
+    end
+
+    if not HasFanIceBlock(entity) then
+        entity.kei_fan_ice_time_left = 0
+        UpdateFanIcePowerDemand(entity)
+        Power.RefreshAll(0)
+        if entity.SetFanIcePowered ~= nil then
+            entity:SetFanIcePowered(false)
         end
+        return
+    end
 
-        if not HasFanIceBlock(entity) then
+    entity.kei_fan_ice_time_left = (entity.kei_fan_ice_time_left or FAN_ICE_PER_BLOCK_DURATION) - 1
+    if entity.kei_fan_ice_time_left <= 0 then
+        ConsumeFanIceBlock(entity)
+        if HasFanIceBlock(entity) then
+            entity.kei_fan_ice_time_left = FAN_ICE_PER_BLOCK_DURATION
+        else
             entity.kei_fan_ice_time_left = 0
             UpdateFanIcePowerDemand(entity)
             Power.RefreshAll(0)
             if entity.SetFanIcePowered ~= nil then
                 entity:SetFanIcePowered(false)
             end
-            return
         end
+    end
+end
 
-        entity.kei_fan_ice_time_left = (entity.kei_fan_ice_time_left or FAN_ICE_PER_BLOCK_DURATION) - 1
-        if entity.kei_fan_ice_time_left <= 0 then
-            ConsumeFanIceBlock(entity)
-            if HasFanIceBlock(entity) then
-                entity.kei_fan_ice_time_left = FAN_ICE_PER_BLOCK_DURATION
-            else
-                entity.kei_fan_ice_time_left = 0
-                UpdateFanIcePowerDemand(entity)
-                Power.RefreshAll(0)
-                if entity.SetFanIcePowered ~= nil then
-                    entity:SetFanIcePowered(false)
-                end
-            end
-        end
-    end)
+local function FanPowerTick(inst, dt)
+    inst.kei_fan_elapsed = inst.kei_fan_elapsed + dt
+    while inst.kei_fan_working and inst.kei_fan_elapsed >= 1 - 1e-8 do
+        inst.kei_fan_elapsed = math.max(0, inst.kei_fan_elapsed - 1)
+        RunFanSecond(inst)
+    end
+    if not inst.kei_fan_working then inst.kei_fan_elapsed = 0 end
 end
 
 SetFanIcePowered = function(inst, powered)
@@ -172,7 +166,6 @@ SetFanIcePowered = function(inst, powered)
             inst.components.heater:SetThermics(false, true)
             inst.components.heater.heat = 5
         end
-        StartFanIceTask(inst)
     else
         if inst.SoundEmitter ~= nil then
             inst.SoundEmitter:KillSound("fan_loop")
@@ -184,7 +177,6 @@ SetFanIcePowered = function(inst, powered)
             inst.components.heater:SetThermics(false, false)
             inst.components.heater.heat = 0
         end
-        StopFanIceTask(inst)
     end
 end
 
@@ -220,7 +212,7 @@ return {
     HasFanIceBlock = HasFanIceBlock,
     HasFanIceFuel = HasFanIceFuel,
     UpdateFanIcePowerDemand = UpdateFanIcePowerDemand,
-    StopFanIceTask = StopFanIceTask,
+    OnPowerTick = FanPowerTick,
     SetFanIcePowered = SetFanIcePowered,
     OnFanIceItemChanged = OnFanIceItemChanged,
 }

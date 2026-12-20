@@ -28,7 +28,7 @@ local Vital = Class(Widget, function(self, badge, name)
     self.bonus = 0
     self:UpdateWhilePaused(false)
 
-    -- Keep a steady mouse target, including the gaps between petals and ripples.
+    -- Keep a steady mouse target, including the gaps between the moving layers.
     local hit = self:AddChild(Image("images/global.xml", "square.tex"))
     hit:SetSize(62, 62)
     hit:SetTint(1, 1, 1, 0)
@@ -42,13 +42,9 @@ function Vital:SetReading(value, penalty, bonus)
     if self.hasreading and value == self.target and penalty == self.penalty and bonus == self.bonus then
         return
     end
-    self.reservoir:SetLevel(value, penalty)
+    if self.reservoir then self.reservoir:SetLevel(value, penalty) end
     self.penalty, self.bonus = penalty, bonus
-    if self.hasreading then
-        if self.OnLoss and value < self.target then
-            self:OnLoss(self.target, value)
-        end
-    else
+    if not self.hasreading then
         self.hasreading = true
         self.level = value
     end
@@ -69,9 +65,10 @@ function Vital:OnUpdate(dt)
         return
     end
     self.time = self.time + dt
-    local step = math.min(dt * 3.5, math.abs(self.target - self.level))
+    local rate = self.target < self.level and self.lossrate or 3.5
+    local step = math.min(dt * rate, math.abs(self.target - self.level))
     self.level = self.level + (self.target >= self.level and step or -step)
-    if self.idlemotion or step > 0 or self.dropping then
+    if self.idlemotion or step > 0 then
         self:Paint(self.level, dt)
     end
 
@@ -93,61 +90,176 @@ function Vital:OnUpdate(dt)
 end
 
 local POWER_SIZE = 74
-local POWER_SPARKS = {
-    { x = -13, phase = 0.00, size = 12 },
-    { x = 14,  phase = 0.38, size = 10 },
-    { x = -3,  phase = 0.72, size = 9  },
+-- Half-axes and tilt in the 74-unit atlas coordinate system.
+local POWER_ORBITS = {
+    { rx = 32, ry = 10.6, tilt = -27, period = 4.8, phase = .28, size = 1, direction = 1 },
+    { rx = 31, ry = 10.5, tilt =  27, period = 5.6, phase = .32, size = .8, direction = -1 },
 }
+
+-- The waterline mask is a plain hexagon. Its left half shares the same atlas
+-- pixels so the empty and filled facets line up at every energy level.
+local CRYSTAL_WIDTH = 84
+local FRAME_WIDTH, FRAME_HEIGHT = CRYSTAL_WIDTH + 22, POWER_SIZE + 9
+-- Match the full blossom's height without stretching the orbits or their stars.
+local CRYSTAL_SCALE_X, CRYSTAL_SCALE_Y = 1.08, 1.15
+local FRAME_HALF_SPAN = FRAME_WIDTH * CRYSTAL_SCALE_X * 17 / 159 -- 34 visible texels across the mask
+
+-- Within the rings, alternate between the open sides, bevels and crystal face.
+local MOTES = {
+    { x = -12.4, sway = 1.6, bottom = -12.0, top = 12.0, size = 5.8, period = 3.2, offset = .47 },
+    { x = -16.6, sway =  .9, bottom = -14.0, top = 14.0, size = 3.6, period = 3.2, offset = .82 },
+    { x =  -4.5, sway = 1.9, bottom = -10.6, top = 11.0, size = 2.8, period = 3.2, offset = .14 },
+    { x =  13.1, sway = 1.6, bottom = -12.0, top = 12.0, size = 5.6, period = 3.6, offset = .69 },
+    { x =  16.6, sway =  .9, bottom = -14.0, top = 14.0, size = 3.6, period = 3.6, offset = .36 },
+    { x =   6.5, sway = 2.1, bottom = -11.0, top = 11.6, size = 2.8, period = 3.6, offset = .03 },
+}
+-- Local to the blue panes so the bubbles stay within the moving pink frame.
+local BUBBLES = {
+    { x = -15.0, bottom =  -7, top =  8, size = 4.1, period = 2.8, offset = .34 },
+    { x = -11.5, bottom =  -7, top =  8, size = 2.6, period = 2.8, offset = .79 },
+    { x =   7.1, bottom = -12, top =  0, size = 2.9, period = 2.4, offset = .61 },
+    { x =  13.6, bottom = -13, top =  0, size = 4.4, period = 2.4, offset = .27 },
+    { x =  11.5, bottom = -13, top =  0, size = 2.2, period = 2.4, offset = .85 },
+    { x =   8.2, bottom = 9.8, top = 15, size = 2.4, period = 1.6, offset = .46 },
+}
+
+local function makeMote(parent, size)
+    local glow = sprite(parent, "light", size * 2.1, size * 2.1)
+    glow:SetTint(.78, .43, 1, .74)
+    local side = size / math.sqrt(2)
+    local diamond = sprite(glow, "square", side, side, 0, 0, "images/global.xml")
+    diamond:SetRotation(45)
+    diamond:SetTint(.92, .70, 1, 1)
+    sprite(diamond, "square", side * .63, side * .63, 0, 0, "images/global.xml"):SetTint(1, .94, 1, 1)
+    return glow
+end
+
+local function makeBubble(parent, size)
+    local rim = sprite(parent, "ink_wash", size, size)
+    rim:SetTint(.80, 1, 1, .95)
+    sprite(rim, "ink_wash", size * .68, size * .68, 0, -size * .05):SetTint(.22, .66, .78, .95)
+    sprite(rim, "ink_wash", size * .32, size * .28, -size * .19, size * .21)
+    return rim
+end
+
+local function makeFlow(parent, paths, make, count)
+    local flow = { paths = paths, count = count, time = 0 }
+    for i, path in ipairs(paths) do
+        flow[i] = make(parent, path.size)
+    end
+    return flow
+end
+
+local function rise(flow, dt, level, reservoir, tilt)
+    -- Integrate speed so adding or removing a CD never teleports a particle.
+    local count = flow.count and flow.count:value() or 0
+    flow.time = flow.time + dt * (1 + .30 * count)
+    -- The liquid is clipped horizontally even while the halo's glass tilts.
+    local surface, c, s
+    if reservoir then
+        surface = reservoir.bottom + reservoir.travel * level - 1.3
+        local angle = math.rad(tilt)
+        c, s = math.cos(angle), sin(angle)
+    end
+    for i, path in ipairs(flow.paths) do
+        local p = (flow.time / path.period + path.offset) % 1
+        local x = path.x + (path.sway or .8) * sin(2 * math.pi * p + i)
+        local top = surface and math.min(path.top, (surface + x * s) / c) or path.top
+        local height = top - path.bottom
+        local alpha = math.min(1, level * 5, p * 6, (1 - p) * 5, height / (path.size * 2.5))
+        local particle = flow[i]
+        if alpha > 0 then
+            particle:SetPosition(x, path.bottom + height * p)
+            particle:SetFadeAlpha(alpha)
+            if not particle.shown then particle:Show() end
+        elseif particle.shown then
+            particle:Hide()
+        end
+    end
+end
+
+local function crystalFacets(parent, filled)
+    local right = sprite(parent, "power_edge", CRYSTAL_WIDTH, POWER_SIZE, 0, 0, POWER_ATLAS)
+    local left = sprite(parent, "power_left", CRYSTAL_WIDTH / 2, POWER_SIZE, -CRYSTAL_WIDTH / 4, 0, POWER_ATLAS)
+    local centre = sprite(parent, "power_edge", CRYSTAL_WIDTH / 2, 52, 0, 0, POWER_ATLAS)
+    if filled then
+        right:SetTint(.55, .355, .94, 1)
+        left:SetTint(.70, .53, 1, 1)
+        centre:SetTint(.635, .445, 1, 1)
+    else
+        right:SetTint(.16, .11, .265, 1)
+        left:SetTint(.24, .19, .37, 1)
+        centre:SetTint(.19, .14, .33, 1)
+    end
+
+    local glint = sprite(parent, "power_edge", 7, 11.4, -4.6, 16.5, POWER_ATLAS)
+    glint:SetRotation(50)
+    glint:SetTint(.95, .84, 1, filled and .50 or .30)
+end
 
 local PowerCrystal = Class(Vital, function(self, badge)
     Vital._ctor(self, badge, "KeiPowerCrystal")
     self.idlemotion = true
-    self.feedback = sprite(self, "power_shell", POWER_SIZE + 6, POWER_SIZE + 6, 0, 0, POWER_ATLAS)
+    self.feedback = sprite(self, "power_edge", FRAME_WIDTH + 14, FRAME_HEIGHT + 5, 0, 0, POWER_ATLAS)
+    self.feedback:SetScale(CRYSTAL_SCALE_X, CRYSTAL_SCALE_Y, 1)
     self.feedback:Hide()
 
+    self.ring_back = sprite(self, "power_ring_back", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
     self.body = self:AddChild(Widget("PowerBody"))
-    self.ring_back = sprite(self.body, "power_ring_back", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
-    self.shell = sprite(self.body, "power_shell", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
-    self.reservoir = self.body:AddChild(Reservoir(-25.2, 25.2))
-    sprite(self.reservoir.liquid, "power_ink", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
-    sprite(self.reservoir.surface, "power_edge", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
-    self.ring_front = sprite(self.body, "power_ring_front", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
+    self.body:SetScale(CRYSTAL_SCALE_X, CRYSTAL_SCALE_Y, 1)
+    self.shell = sprite(self.body, "power_edge", FRAME_WIDTH, FRAME_HEIGHT, 0, 0, POWER_ATLAS)
+    self.shell:SetTint(.14, .09, .21, 1)
+    sprite(self.body, "power_edge", CRYSTAL_WIDTH + 11, POWER_SIZE + 4.5, 0, 0, POWER_ATLAS):SetTint(.82, .69, .96, 1)
+    crystalFacets(self.body, false)
+    self.reservoir = self.body:AddChild(Reservoir(-22.8, 22.8))
+    crystalFacets(self.reservoir.liquid, true)
+    sprite(self.reservoir.surface, "power_edge", CRYSTAL_WIDTH, POWER_SIZE, 0, 0, POWER_ATLAS):SetTint(.86, .73, 1, 1)
+    self.ring_front = sprite(self, "power_ring_front", POWER_SIZE, POWER_SIZE, 0, 0, POWER_ATLAS)
+    self.motes = makeFlow(self.ring_front, MOTES, makeMote, badge.owner and badge.owner._kei_power_drain_count)
 
     self.sparks = {}
-    for i, spec in ipairs(POWER_SPARKS) do
-        self.sparks[i] = sprite(self.body, "power_spark", spec.size, spec.size, spec.x, 0, POWER_ATLAS)
+    for i in ipairs(POWER_ORBITS) do
+        self.sparks[i] = sprite(self, "power_spark", 10, 10, 0, 0, POWER_ATLAS)
         self.sparks[i]:Hide()
     end
 end)
 
-function PowerCrystal:Paint(level)
+function PowerCrystal:Paint(level, dt)
+    if self.target == 1 and self.reservoir.surface.shown then self.reservoir.surface:Hide() end
+    rise(self.motes, dt, self.target)
     local t = self.time
-    local bob = 1.6 * sin(t * 2.4)
-    self.body:SetPosition(0, bob)
-    self.feedback:SetPosition(0, bob)
-
-    local ring_rot = 4.0 * sin(t * 2.4 + .5) * (.35 + .65 * level)
-    local ring_alpha = .35 + .65 * level
-    local ring_r, ring_g, ring_b = 1, .55 + .45 * level, .72 + .28 * level
+    local alpha, g, b = .48 + .52 * level, 1, 1
     if level > 0 and level <= .20 then
         local pulse = .5 + .5 * sin(t * 7.2)
-        ring_r, ring_g, ring_b = 1, .35 + .30 * pulse, .55 + .20 * pulse
-        ring_alpha = .65 + .35 * pulse
+        alpha, g, b = .66 + .32 * pulse, .44 + .46 * pulse, .67 + .25 * pulse
     end
-    self.ring_back:SetRotation(ring_rot)
-    self.ring_front:SetRotation(ring_rot)
-    self.ring_back:SetTint(ring_r, ring_g, ring_b, ring_alpha)
-    self.ring_front:SetTint(ring_r, ring_g, ring_b, ring_alpha)
+    -- Both textures contain arcs from both rings. A quarter-cycle offset
+    -- between lift and roll lets the two sides rise in turn without gaps.
+    local phase = t * (2 * math.pi / 3.36)
+    local lift, roll = 1.8 * sin(phase), 3.4 * math.cos(phase)
+    self.ring_back:SetPosition(0, lift)
+    self.ring_front:SetPosition(0, lift)
+    self.ring_back:SetRotation(roll)
+    self.ring_front:SetRotation(roll)
+    self.ring_back:SetTint(1, g, b, alpha)
+    self.ring_front:SetTint(1, g, b, alpha)
 
-    local speed = .36 + (self.bonus > 0 and .22 or 0)
-    local show_sparks = level > .15
-    for i, spec in ipairs(POWER_SPARKS) do
+    -- Keep the crystal fixed. Fade stars on the far side as they pass behind it.
+    self.orbit_time = (self.orbit_time or 0) + dt * (self.bonus > 0 and 1.6 or 1)
+    local glow = (.85 + .15 * math.cos(t * math.pi / 1.2)) * math.min(1, level * 2)
+    for i, orbit in ipairs(POWER_ORBITS) do
         local spark = self.sparks[i]
-        if show_sparks then
-            local p = (t * speed + spec.phase) % 1
-            local alpha = (p < .2 and p / .2 or (p > .7 and (1 - p) / .3 or 1)) * math.min(1, level * 1.4)
-            spark:SetPosition(spec.x + 1.5 * sin(p * 6.28), -16 + 34 * p)
-            spark:SetTint(1, 1, 1, alpha)
+        local angle = (self.orbit_time / orbit.period + orbit.phase) * 2 * math.pi * orbit.direction
+        local u, v = orbit.rx * math.cos(angle), orbit.ry * sin(angle)
+        local tilt = math.rad(orbit.tilt + roll)
+        local c, s = math.cos(tilt), sin(tilt)
+        local x = u * c - v * s
+        local light = v < 0 and glow * clamp((math.abs(x) - FRAME_HALF_SPAN) / 5) or glow
+        if light > 0 then
+            local size = (6 + 6.5 * light) * orbit.size
+            spark:SetPosition(x, lift - u * s - v * c)
+            spark:SetSize(size, size)
+            spark:SetTint(1, 1, 1, light)
             if not spark.shown then spark:Show() end
         elseif spark.shown then
             spark:Hide()
@@ -174,9 +286,10 @@ local Reflection = Class(Vital, function(self, badge)
     local dry = sprite(halo_root, "halo_glass", 50, 40, 0, 0, INKS)
     self.reservoir = halo_root:AddChild(Reservoir(-16.5, 16.2))
     self.halo = sprite(halo_root, "halo", 50, 40)
+    local ink = sprite(self.reservoir.liquid, "halo_ink", 50, 40, 0, 0, INKS)
+    self.bubbles = makeFlow(ink, BUBBLES, makeBubble, badge.owner and badge.owner._kei_stability_drain_count)
     self.panes = {
-        dry, self.halo,
-        sprite(self.reservoir.liquid, "halo_ink", 50, 40, 0, 0, INKS),
+        dry, self.halo, ink,
         sprite(self.reservoir.surface, "halo_edge", 50, 40, 0, 0, INKS),
         sprite(self.reservoir.limit, "halo_limit", 50, 40, 0, 0, INKS),
     }
@@ -191,6 +304,7 @@ function Reflection:Paint(level, dt)
     self.phase = (self.phase + dt * (1.2 + 2.9 * unrest)) % (2 * math.pi)
     local phase = self.phase
     local tilt = unrest * (5 + sin(phase) * 3)
+    rise(self.bubbles, dt, self.target, self.reservoir, tilt)
     -- The glass can tilt while the waterline stays horizontal.
     for _, pane in ipairs(self.panes) do pane:SetRotation(tilt) end
     self.feedback:SetRotation(tilt)
@@ -221,113 +335,98 @@ function Reflection:Paint(level, dt)
     end
 end
 
--- The lowest petal holds the last drop. The remaining petals open on alternating sides.
-local PETAL_ANGLES = { 172, 28, -116, 100, -44 }
-local HUB_Y = 9
+-- Fill from bottom to top so damage sheds the highest remaining petal first.
+local PETAL_ANGLES = { 152, -136, 80, -64, 8 }
 
-local function petalJoint(parent, texture, atlas)
-    local joint = parent:AddChild(Widget("PetalJoint"))
-    joint:SetPosition(0, HUB_Y)
-    return { joint = joint, blade = sprite(joint, texture or "petal", 19, 24, 0, 0, atlas) }
+local function petal(parent, angle, texture, atlas)
+    local pivot = parent:AddChild(Widget("PetalPivot"))
+    pivot:SetRotation(angle)
+    return sprite(pivot, texture or "petal", 26, 32, 0, 14, atlas)
 end
 
 local Blossom = Class(Vital, function(self, badge)
     Vital._ctor(self, badge, "KeiBlossom")
-    self.feedback = sprite(self, "sprig", 38, 51, -3.1, -11.5)
+    -- Leave 1/8 second between petals when a single hit takes several.
+    self.lossrate = 1.6
+    -- Sway the artwork together, leaving the mouse target and readout fixed.
+    self.flower = self:AddChild(Widget("BlossomSway"))
+    local backdrop = self.flower:AddChild(Widget("PetalBackdrop"))
+    self.feedback = self.flower:AddChild(Widget("PetalPulse"))
+    self.feedback:SetScale(1.05)
     self.feedback:Hide()
-    self.stem = sprite(self, "sprig", 32, 46, -3.1, -11.5)
+
     self.petals = {}
-    for i = 1, #PETAL_ANGLES do
-        self.petals[i] = petalJoint(self, "petal_dry", INKS)
+    local outlines = {}
+    for i, angle in ipairs(PETAL_ANGLES) do
+        local blade = petal(self.flower, angle)
+        self.petals[i] = {
+            base = petal(backdrop, angle),
+            blade = blade,
+            pivot = blade.parent,
+            angle = angle,
+            direction = angle > 0 and 1 or -1,
+        }
+        outlines[i] = petal(self.feedback, angle, "petal_trace", INKS)
     end
-    self.reservoir = self:AddChild(Reservoir(-13, 31))
-    for _, petal in ipairs(self.petals) do
-        petal.ink = petalJoint(self.reservoir.liquid, "petal_ink", INKS)
-        petal.edge = petalJoint(self.reservoir.surface, "petal_edge", INKS)
-        petal.limit = petalJoint(self.reservoir.limit, "petal_limit", INKS)
+    function self.feedback:SetTint(...)
+        for _, outline in ipairs(outlines) do outline:SetTint(...) end
     end
-    sprite(self, "pollen", 8, 8, 0, HUB_Y)
-    self.falling = {}
-    for i = 1, 2 do
-        self.falling[i] = petalJoint(self)
-        self.falling[i].joint:Hide()
-    end
-    self.nextdrop = 1
 end)
 
-local function openPetal(petal, index, opening)
-    local width = 6 + 13 * opening
-    local length = 7 + 17 * opening
-    petal.blade:SetSize(width, length)
-    petal.blade:SetPosition(0, length * .44)
-    petal.joint:SetRotation(PETAL_ANGLES[index] + (1 - opening) * 14)
+function Blossom:OnUpdate(dt)
+    local previous = self.time
+    Vital.OnUpdate(self, dt)
+    if self.time == previous then return end
+
+    -- The flower leans slightly behind its sideways drift.
+    local phase = self.time * (2 * math.pi / 4.2)
+    self.flower:SetPosition(.6 * sin(phase + .35), 0)
+    self.flower:SetRotation(2.5 * sin(phase))
 end
 
-local function showPetal(petal, show)
-    if petal.joint.shown ~= show then
-        if show then petal.joint:Show() else petal.joint:Hide() end
+local function updatePetal(p, opening, dt)
+    if opening > 0 then
+        if p.fall or not p.blade.shown then
+            p.fall = nil
+            p.pivot:SetPosition(0, 0)
+            p.pivot:SetRotation(p.angle)
+            p.blade:SetTint(1, 1, 1, 1)
+            p.blade:Show()
+        end
+        p.pivot:SetScale(.48 + .52 * opening)
+    elseif p.blade.shown then
+        -- Loading a wounded character places the petals without playing a hit.
+        if not p.fall and dt == 0 then
+            p.blade:Hide()
+            return
+        end
+        local t = (p.fall or 0) + dt / .76
+        if t >= 1 then
+            p.fall = nil
+            p.blade:Hide()
+        else
+            p.fall = t
+            p.pivot:SetPosition(p.direction * (7 * t + 4 * sin(t * 4)), -19 * t * t)
+            p.pivot:SetRotation(p.angle + p.direction * 85 * t)
+            p.pivot:SetScale(.52 - .16 * t)
+            p.blade:SetTint(1, .94, .96, 1 - t * t)
+        end
     end
-end
-
-function Blossom:OnLoss(previous, value)
-    local count = math.ceil(previous * 5)
-    if count <= math.ceil(value * 5) then return end
-    local fall = self.falling[self.nextdrop]
-    self.nextdrop = 3 - self.nextdrop
-    self.dropping = true
-    fall.age = 0
-    fall.angle = PETAL_ANGLES[count]
-    fall.joint:Show()
-    fall.joint:SetPosition(0, HUB_Y)
-    openPetal(fall, count, clamp(previous * 5 - count + 1) * .55 + .45)
 end
 
 function Blossom:Paint(level, dt)
-    for i, petal in ipairs(self.petals) do
-        local opening = clamp(level * #PETAL_ANGLES - i + 1)
-        local alive = opening > 0
-        local spread = (i == 1 or not alive) and 1 or .42 + .58 * opening
-        if petal.spread ~= spread or petal.alive ~= alive then
-            if petal.alive ~= alive then
-                petal.blade:SetTexture(INKS, alive and "petal_dry.tex" or "petal_trace.tex")
-            end
-            petal.spread, petal.alive = spread, alive
-            -- The dry paper, pigment, surface and veins must move as one petal.
-            openPetal(petal, i, spread)
-            openPetal(petal.ink, i, spread)
-            openPetal(petal.edge, i, spread)
-            openPetal(petal.limit, i, spread)
+    local count = #self.petals
+    self.idlemotion = false
+    for i, p in ipairs(self.petals) do
+        if self.lastpenalty ~= self.penalty then
+            -- An empty petal keeps its entire pale silhouette, even at zero health.
+            local locked = clamp(self.penalty * count - (count - i))
+            p.base:SetTint(.96 - .32 * locked, .89 - .35 * locked, 1 - .20 * locked, .28 + .16 * locked)
         end
-        showPetal(petal.ink, alive)
-        showPetal(petal.edge, alive)
-        local wilt = clamp(self.penalty * 5 - (5 - i))
-        if alive then
-            petal.blade:SetTint(1, 1, 1, .84 + .16 * opening)
-            petal.ink.blade:SetTint(1, .65 + .35 * level, .82 + .18 * level, 1)
-        elseif wilt > 0 then
-            petal.blade:SetTint(.77, .67, .79, .46 + .30 * wilt)
-        else
-            -- A shed petal leaves a faint vein tracing around the empty part.
-            petal.blade:SetTint(.91, .88, .96, math.min(.46, level * 3))
-        end
+        updatePetal(p, clamp(level * count - i + 1), dt)
+        if p.fall then self.idlemotion = true end
     end
-    self.stem:SetTint(.66 + .34 * level, .62 + .38 * level, .72 + .28 * level, 1)
-    self.dropping = false
-    for _, fall in ipairs(self.falling) do
-        if fall.age then
-            fall.age = fall.age + dt
-            local p = fall.age / .88
-            if p >= 1 then
-                fall.age = nil
-                fall.joint:Hide()
-            else
-                self.dropping = true
-                fall.joint:SetPosition(9 * sin(p * 3.7) + 7 * p, HUB_Y - 39 * p * p)
-                fall.joint:SetRotation(fall.angle + 93 * p)
-                fall.blade:SetTint(1, .94, .96, 1 - p * p)
-            end
-        end
-    end
+    self.lastpenalty = self.penalty
 end
 
 local scenes = { power = PowerCrystal, stability = Reflection, integrity = Blossom }

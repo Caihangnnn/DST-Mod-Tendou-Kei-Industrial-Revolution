@@ -1,6 +1,8 @@
 -- 动作系统共享辅助函数（供 scripts/kei/actions/* 模块复用）。
 local CombatProtocolDefs = require("kei/protocols/combat")
 
+local BatterySlots = require("kei/power/battery_slots")
+
 local M = {}
 
 local function IsCharger(inst)
@@ -22,14 +24,16 @@ local function GetChargerContentsState(charger)
 
     local container = charger ~= nil and charger.replica ~= nil
         and charger.replica.container or nil
-    local item = container ~= nil and container:GetItemInSlot(1) or nil
-    return IsFullElectrobank(item) and 2 or (IsEmptyElectrobank(item) and 1 or 0)
+    local input = container and container:GetItemInSlot(1)
+    return container and ((input and input.replica.stackable:IsFull() and 1 or 0)
+        + (container:GetItemInSlot(2) and 2 or 0)) or 0
 end
 
-local function ChargerCanReceiveEmptyBattery(charger, item)
-    return IsCharger(charger)
-        and IsEmptyElectrobank(item)
-        and GetChargerContentsState(charger) == 0
+local function CanDepositElectrobank(charger, item)
+    local device = charger and BatterySlots.devices[charger.prefab]
+    return device ~= nil and item ~= nil and item.prefab == device.input
+        and not item.replica.inventoryitem:IsLockedInSlot()
+        and GetChargerContentsState(charger) % 2 == 0
 end
 
 local ANALYSIS_BLACKLIST = {
@@ -44,6 +48,8 @@ local ANALYSIS_BLACKLIST = {
 -- SpawnPrefab 或查询其他模组的物品定义。
 local ANALYSIS_MOD_ITEM_BLACKLIST = {
     tbat_eq_shake_cup = true,
+    blank_certificate = true,
+    copy_blank_certificate = true,
 }
 
 local RECORDER_STATE = {
@@ -192,11 +198,22 @@ local function IsPotentialAnalyzableEquipment(target)
         and target.replica.stackable == nil
 end
 
+-- 原版 actions.lua 中的 HIGH_ACTION_PRIORITY / ArriveAnywhere 均为 local，这里显式提供等价定义。
+local HIGH_ACTION_PRIORITY = 10
+local function ArriveAnywhere()
+    return true
+end
+
+M.HIGH_ACTION_PRIORITY = HIGH_ACTION_PRIORITY
+M.ArriveAnywhere = ArriveAnywhere
 M.IsCharger = IsCharger
 M.IsEmptyElectrobank = IsEmptyElectrobank
 M.IsFullElectrobank = IsFullElectrobank
 M.GetChargerContentsState = GetChargerContentsState
-M.ChargerCanReceiveEmptyBattery = ChargerCanReceiveEmptyBattery
+M.CanDepositElectrobank = CanDepositElectrobank
+M.ChargerCanReceiveEmptyBattery = function(inst, item)
+    return IsCharger(inst) and CanDepositElectrobank(inst, item)
+end
 M.RECORDER_STATE = RECORDER_STATE
 M.GetRecorderState = GetRecorderState
 M.ConsumeOne = ConsumeOne

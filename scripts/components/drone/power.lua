@@ -170,11 +170,13 @@ function KeiRotorPower:Update(dt)
         locked = drone._kei_target_lock ~= nil and drone._kei_target_lock.target ~= nil
         if pilot ~= nil or drone._kei_rotor_follow_owner ~= nil or locked
             or (beam ~= nil and beam.beam_name ~= nil) or (route ~= nil and route:IsDelivering()) then
-            local movement_drain = locked and TUNING.KEI_ROTOR_TARGET_LOCK_DRAIN_RATE or self.follow_drain_rate
-            delta = -self.skill_drain_rate - movement_drain
-            if pilot ~= nil then
-                local rate = TUNING.KEI_ROTOR_CONTROLLER_DRAIN_RATE or 1
-                delta = delta - math.max(0, rate - RotorUpgrades.GetControllerDrainReduction(pilot))
+            delta = -self.skill_drain_rate
+            if RotorUpgrades.GetLevel(pilot or owner, "power_reduction") == 0 then
+                local movement_drain = locked and TUNING.KEI_ROTOR_TARGET_LOCK_DRAIN_RATE or self.follow_drain_rate
+                delta = delta - movement_drain
+                if pilot ~= nil then
+                    delta = delta - (TUNING.KEI_ROTOR_CONTROLLER_DRAIN_RATE or 1)
+                end
             end
         end
     end

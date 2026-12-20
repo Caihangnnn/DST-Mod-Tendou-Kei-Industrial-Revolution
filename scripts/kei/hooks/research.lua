@@ -39,7 +39,7 @@ GLOBAL.c_kei_unlockall = function(scope, user)
     print(UnlockResearch(ThePlayer, scope, user))
 end
 
-AddModRPCHandler("TendouKei", "Research", function(player, id, pause)
+AddModRPCHandler("TendouKei", "Research", function(player, id, pause, use_disk)
     local component = player ~= nil and player.components.kei_research
     if component == nil then return end
     if type(id) ~= "string" or #id > 120 then return end
@@ -50,7 +50,7 @@ AddModRPCHandler("TendouKei", "Research", function(player, id, pause)
         if component.active == id then component:Pause() end
         return
     end
-    local ok, reason = component:Start(id)
+    local ok, reason = component:Start(id, use_disk == true)
     if not ok then
         component.notice_id, component.notice, component.notice_expires = id, reason, now + 5
         component:Sync()

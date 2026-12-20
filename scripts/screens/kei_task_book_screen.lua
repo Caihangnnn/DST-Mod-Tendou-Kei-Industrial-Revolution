@@ -1,8 +1,6 @@
 local Screen = require "widgets/screen"
 local Widget = require "widgets/widget"
-local ImageButton = require "widgets/imagebutton"
 local KeiTaskBookWidget = require "widgets/kei_task_book_widget"
-local Skin = require "widgets/kei_task_book_skin"
 
 local TASK_BOOK_UI_SAVE_KEY = "tendou_kei_task_book_ui"
 
@@ -28,66 +26,87 @@ local function LoadSavedTab(screen)
     end)
 end
 
-local KeiTaskBookScreen = Class(Screen, function(self, owner)
+local KeiTaskBookScreen = Class(Screen, function(self, owner, embedded)
     self.owner = owner
     -- The live selection is newer than an asynchronous disk read. Only load
     -- persisted history when this player has no in-memory selection yet.
     local has_saved_tab = owner ~= nil and owner._kei_taskbook_selected_tab ~= nil
     Screen._ctor(self, "KeiTaskBookScreen")
 
-    local black = self:AddChild(ImageButton(Skin.atlas, "pixel.tex"))
-    black.scale_on_focus = false
-    black.move_on_click = false
-    black.image:SetVRegPoint(ANCHOR_MIDDLE)
-    black.image:SetHRegPoint(ANCHOR_MIDDLE)
-    black.image:SetVAnchor(ANCHOR_MIDDLE)
-    black.image:SetHAnchor(ANCHOR_MIDDLE)
-    black.image:SetScaleMode(SCALEMODE_FILLSCREEN)
-    black.image:SetTint(.05, .12, .20, .67)
-    black:SetOnClick(function() TheFrontEnd:PopScreen() end)
-    black:SetHelpTextMessage("")
+    self.embedded = embedded
+    self.is_screen = not embedded
 
     local root = self:AddChild(Widget("root"))
     root:SetScaleMode(SCALEMODE_PROPORTIONAL)
     root:SetHAnchor(ANCHOR_MIDDLE)
     root:SetVAnchor(ANCHOR_MIDDLE)
     root:SetPosition(0, -14)
-    self.book = root:AddChild(KeiTaskBookWidget(owner, GetSavedTab(owner)))
+    self.book = root:AddChild(KeiTaskBookWidget(owner, GetSavedTab(owner), function() self:Close() end))
     self.default_focus = self.book
-    -- Keep the live research clock running on the technology page.
-    self.book_autopaused = false
-    self.book.on_tab_selected = function(index)
-        local pause = index ~= 4
-        if pause ~= self.book_autopaused then
-            self.book_autopaused = pause
-            SetAutopaused(pause)
-        end
-    end
-    self.book.on_tab_selected(self.book.selected_tab)
     if not has_saved_tab then LoadSavedTab(self) end
 end)
 
-function KeiTaskBookScreen:OnDestroy()
-    if self.book_autopaused then SetAutopaused(false) end
-    local selected_tab = self.book ~= nil and self.book.selected_tab or GetSavedTab(self.owner)
-    TheSim:SetPersistentString(TASK_BOOK_UI_SAVE_KEY, json.encode({ tab = selected_tab }), false)
-    POPUPS.KEI_TASK_BOOK:Close(self.owner)
-    KeiTaskBookScreen._base.OnDestroy(self)
+function KeiTaskBookScreen:Close()
+    if self.embedded then
+        self:Kill()
+    else
+        TheFrontEnd:PopScreen(self)
+    end
 end
 
-function KeiTaskBookScreen:OnControl(control, down)
-    if KeiTaskBookScreen._base.OnControl(self, control, down) then return true end
-    if not down and (control == CONTROL_MENU_BACK or control == CONTROL_CANCEL) then
-        TheFrontEnd:GetSound():PlaySound("dontstarve/HUD/click_move")
-        if self.book.panel ~= nil and self.book.panel.music_list_open then
-            self.book.panel:CloseMusicList()
-            self.book.panel.music_track_button:SetFocus()
+function KeiTaskBookScreen:Kill()
+    local owner = self.owner
+    if owner ~= nil and owner.HUD ~= nil and owner.HUD.kei_taskbookscreen == self then
+        owner.HUD.kei_taskbookscreen = nil
+    end
+    TheSim:SetPersistentString(TASK_BOOK_UI_SAVE_KEY, json.encode({ tab = self.book.selected_tab }), false)
+    if owner ~= nil and owner:IsValid() then POPUPS.KEI_TASK_BOOK:Close(owner) end
+    KeiTaskBookScreen._base.Kill(self)
+end
+
+-- Called by the HUD even when the pointer is outside the book.
+function KeiTaskBookScreen:HandleDismissControl(control, down)
+    if TheFrontEnd.isprimary then
+        if down then
+            self.pressed_outside = not self.book.focus
+        end
+        if self.pressed_outside then
+            if not down then
+                self.pressed_outside = false
+                if not self.book.focus then self:Close() end
+            end
             return true
         end
-        TheFrontEnd:PopScreen()
+    elseif (self.embedded and control == CONTROL_PAUSE)
+        or (not self.embedded and (control == CONTROL_MENU_BACK or control == CONTROL_CANCEL)) then
+        if not down then
+            TheFrontEnd:GetSound():PlaySound("dontstarve/HUD/click_move")
+            local panel = self.book.panel
+            if panel ~= nil and panel.music_list_open then
+                panel:CloseMusicList()
+                panel.music_track_button:SetFocus()
+            else
+                self:Close()
+            end
+        end
         return true
     end
     return false
+end
+
+function KeiTaskBookScreen:OnControl(control, down)
+    if not self.embedded then
+        if self:HandleDismissControl(control, down) then return true end
+    elseif not TheFrontEnd.isprimary and control ~= CONTROL_SCROLLFWD and control ~= CONTROL_SCROLLBACK then
+        return false
+    end
+    return KeiTaskBookScreen._base.OnControl(self, control, down) or (TheFrontEnd.isprimary and self.book.focus)
+end
+
+function KeiTaskBookScreen:OnFocusMove(dir, down)
+    -- The front end also uses held movement keys to navigate focused widgets.
+    if self.embedded then return false end
+    return KeiTaskBookScreen._base.OnFocusMove(self, dir, down)
 end
 
 return KeiTaskBookScreen

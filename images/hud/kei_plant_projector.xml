@@ -1,0 +1,10 @@
+<Atlas>
+    <Texture filename="kei_plant_projector.tex" />
+    <Elements>
+        <Element name="panel.tex" u1="0.0126953125" u2="0.9873046875" v1="0.5126953125" v2="0.9873046875" />
+        <Element name="port.tex" u1="0.0166015625" u2="0.1396484375" v1="0.3564453125" v2="0.4794921875" />
+        <Element name="start.tex" u1="0.1884765625" u2="0.4873046875" v1="0.3681640625" v2="0.4951171875" />
+        <Element name="hover.tex" u1="0.1884765625" u2="0.4873046875" v1="0.2158203125" v2="0.3427734375" />
+        <Element name="disabled.tex" u1="0.1884765625" u2="0.4873046875" v1="0.0634765625" v2="0.1904296875" />
+    </Elements>
+</Atlas>

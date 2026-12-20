@@ -1,6 +1,7 @@
 local AnalysisArmorUpgrade = require("kei/protocols/analysis/armor_upgrade")
 local VirtualEquipment = require("kei/protocols/analysis/virtual_equipment")
 local Enchantment = require("kei/integrations/enchantment")
+local FunctionalMedal = require("kei/integrations/functional_medal")
 
 local ArmorAnalysisEquipment = {}
 
@@ -145,45 +146,88 @@ function ArmorAnalysisEquipment.Remove(protocolslots, slot)
     protocolslots.virtual_equips[slot] = nil
 end
 
+-- 判断槽位上已有的虚拟护甲是否与目标协议条目一致，用于刷新前识别需要重建的槽位。
+function ArmorAnalysisEquipment.Matches(current, entry)
+    local data = entry ~= nil and entry.data or nil
+    if current == nil
+        or data == nil
+        or data.source == nil
+        or not current:IsValid()
+        or current.components == nil
+        or current.components.equippable == nil
+        or not current.components.equippable:IsEquipped()
+    then
+        return false
+    end
+
+    return current.kei_source_prefab == data.source
+        and current.kei_enchantment_key == Enchantment.GetKey(data.enchantments, data.enchantment_gems)
+        and current.kei_medal_key == FunctionalMedal.GetKey(data.medal_data)
+end
+
 -- 根据协议数据生成并挂载指定槽位的虚拟护甲。
 -- 这里的“挂载”是 Kei 私有协议状态，不是 DST Inventory 的装备槽。
 -- 如果同源虚拟护甲已经存在，则只更新吸收率而不重复生成
-function ArmorAnalysisEquipment.Apply(protocolslots, entry)
+function ArmorAnalysisEquipment.Apply(protocolslots, entry, active_medal_groups)
     local data = entry.data
     local slot = entry.slot
 
     if data.source == nil then
         ArmorAnalysisEquipment.Remove(protocolslots, slot)
-        return
+        return false
     end
 
     local current = protocolslots.virtual_equips[slot]
-    local enchantment_key = Enchantment.GetKey(data.enchantments)
-    if current ~= nil
-        and current:IsValid()
-        and current.kei_source_prefab == data.source
-        and current.kei_enchantment_key == enchantment_key
-        and current.components ~= nil
-        and current.components.equippable ~= nil
-        and current.components.equippable:IsEquipped()
-    then
+    local enchantment_key = Enchantment.GetKey(data.enchantments, data.enchantment_gems)
+    local medal_key = FunctionalMedal.GetKey(data.medal_data)
+    if ArmorAnalysisEquipment.Matches(current, entry) then
+        if FunctionalMedal.IsMedal(current) and active_medal_groups ~= nil then
+            local group = FunctionalMedal.GetGroupTag(current)
+            if group ~= nil then
+                if active_medal_groups[group] then
+                    ArmorAnalysisEquipment.Remove(protocolslots, slot)
+                    return false
+                end
+                active_medal_groups[group] = true
+            end
+        end
         ApplyArmorAbsorb(current, data, AnalysisArmorUpgrade.GetAbsorbScale(protocolslots.inst))
-        return
+        return true
     end
 
     ArmorAnalysisEquipment.Remove(protocolslots, slot)
 
+    local preset_group = data.medal_data ~= nil and data.medal_data.group or nil
+    if preset_group ~= nil and active_medal_groups ~= nil and active_medal_groups[preset_group] then
+        return false
+    end
+
     local virtual = SpawnPrefab(data.source)
     if virtual == nil or virtual.components.equippable == nil then
         if virtual ~= nil then virtual:Remove() end
-        return
+        return false
+    end
+
+    if FunctionalMedal.IsMedal(virtual) and active_medal_groups ~= nil then
+        local group = FunctionalMedal.GetGroupTag(virtual)
+        if group ~= nil then
+            if active_medal_groups[group] then
+                virtual:Remove()
+                return false
+            end
+            active_medal_groups[group] = true
+        end
     end
 
     virtual.kei_source_prefab = data.source
     virtual.kei_enchantment_key = enchantment_key
-    Enchantment.Apply(virtual, data.enchantments)
+    virtual.kei_medal_key = medal_key
+    Enchantment.Apply(virtual, data.enchantments, data.enchantment_gems)
+    FunctionalMedal.PrepareBeforeLock(virtual, data.medal_data)
     CleanVirtualEquipment(virtual)
+    FunctionalMedal.CleanAfterLock(virtual)
     Enchantment.InstallVirtualArmorCallbacks(virtual)
+    FunctionalMedal.InstallVirtualCallbacks(virtual)
     ApplyArmorAbsorb(virtual, data, AnalysisArmorUpgrade.GetAbsorbScale(protocolslots.inst))
 
     if AttachVirtualEquipment(protocolslots.inst, virtual) then
@@ -198,8 +242,10 @@ function ArmorAnalysisEquipment.Apply(protocolslots, entry)
         end
         virtual:ListenForEvent("onremove", virtual._kei_virtual_protocol_onremove)
         protocolslots.virtual_equips[slot] = virtual
+        return true
     else
         ScheduleRemove(virtual)
+        return false
     end
 end
 

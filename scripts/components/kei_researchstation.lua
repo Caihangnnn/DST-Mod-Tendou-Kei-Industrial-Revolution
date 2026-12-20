@@ -20,7 +20,7 @@ function KeiResearchStation:Prepare()
             local def = Research.Defs.NODES[research.active]
             if def ~= nil then
                 count = count + 1
-                remaining = math.max(remaining, def.duration - (research.progress[research.active] or 0))
+                remaining = math.max(remaining, research:GetRemaining())
             end
         end
     end

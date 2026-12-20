@@ -44,6 +44,7 @@ end
 -- battle-modified loot and visual animation data.
 AddPrefabPostInitAny(function(inst)
     if not TheWorld.ismastersim or inst == nil or inst.components == nil then return end
+    TaskBook.TagEncounterInstance(inst)
     local is_giant = inst:HasTag("epic")
     if not is_giant and not (inst:HasTag("monster") or inst:HasTag("animal")
         or inst:HasTag("smallcreature") or inst:HasTag("largecreature")) then return end

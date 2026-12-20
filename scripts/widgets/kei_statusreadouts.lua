@@ -58,6 +58,14 @@ end
 local function SpaceStaggeredMeters(status)
     -- In the stock triangular layout the upper readouts share a row with the halo.
     local centre = status.brain:GetPosition()
+    -- The stock side panel is only 80 units from the right edge. Leave room
+    -- for the pulse trace after spreading the upper badges to +/-60.
+    local anchor = status:GetPosition()
+    local heart = status.heart:GetPosition()
+    if anchor.x == 0 and anchor.y == -110 and heart.x - centre.x == 40
+        and heart.y - centre.y == 60 then
+        status:SetPosition(-22, anchor.y)
+    end
     for _, badge in ipairs({ status.stomach, status.heart }) do
         local pos = badge:GetPosition()
         local dx = pos.x - centre.x

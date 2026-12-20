@@ -2,6 +2,7 @@ local CombatProtocolDefs = require("kei/protocols/combat")
 local LifeProtocolDefs = require("kei/protocols/life")
 local BasicAttributeProtocolDefs = require("kei/protocols/basic_attributes")
 local Enchantment = require("kei/integrations/enchantment")
+local FunctionalMedal = require("kei/integrations/functional_medal")
 
 local COMMON_ITEM_ATLAS = "images/inventoryimages/kei_items.xml"
 local COMMON_ITEM_BANK = "kei_item"
@@ -25,8 +26,8 @@ local ITEM_VISUALS = {
         scale = 1.5,
     },
     blank_cd = {
-        bank = COMMON_ITEM_BANK,
-        build = COMMON_ITEM_BUILD,
+        bank = "kei_protocol_ground",
+        build = "kei_protocol_ground",
         anim = "kei_blank_cd_ground",
         atlas = COMMON_ITEM_ATLAS,
         image = "kei_blank_cd",
@@ -41,11 +42,10 @@ local ITEM_VISUALS = {
         scale = 1.5,
     },
     life_cd = {
-        bank = "kei_life_cd",
-        build = "kei_life_cd",
+        bank = "kei_protocol_ground",
+        build = "kei_protocol_ground",
         anim = "kei_life_cd_ground",
-        atlas = "images/inventoryimages/kei_life_cd_item.xml",
-        image = "kei_life_cd",
+        atlas = LifeProtocolDefs.ICON_ATLAS,
         scale = 1.5,
     },
     battery = {
@@ -290,6 +290,68 @@ local function MakeExperiencePack()
     )
 end
 
+local function MakeProtocolPickupFX()
+    local function fn()
+        local inst = CreateEntity()
+        inst.entity:AddTransform()
+        inst.entity:AddAnimState()
+        inst.entity:AddNetwork()
+        inst:AddTag("FX")
+        inst:AddTag("NOCLICK")
+        inst.entity:SetPristine()
+        if TheWorld.ismastersim then
+            inst.persists = false
+            inst:ListenForEvent("animover", inst.Remove)
+        end
+        return inst
+    end
+    return Prefab("kei_protocol_pickup_fx", fn, { Asset("ANIM", "anim/kei_protocol_ground.zip") })
+end
+
+local function PlayProtocolVisual(inst, visual, image, pickup)
+    local projected = visual.bank == "kei_protocol_ground"
+    SetWorldScale(inst, visual.scale)
+    inst.AnimState:SetBank(visual.bank)
+    inst.AnimState:SetBuild(visual.build)
+    inst.AnimState:PlayAnimation(pickup and visual.anim .. "_pickup" or visual.anim, projected and not pickup)
+    if projected then
+        -- 同色协议共用悬浮动画，只替换中心图标。投影仅自身发亮。
+        inst.AnimState:OverrideSymbol("protocol_icon", visual.build, image)
+        inst.AnimState:SetLightOverride(.24)
+        inst.AnimState:SetSymbolLightOverride("protocol_icon", .46)
+    end
+end
+
+local function SetProtocolGroundVisual(inst, visual, image)
+    PlayProtocolVisual(inst, visual, image)
+    if not TheWorld.ismastersim or visual.bank ~= "kei_protocol_ground" then
+        return
+    end
+
+    -- onpickup 在清除 inventoryitem.is_landed 后触发，单独记录落地状态以排除容器转移。
+    local grounded = false
+    inst:ListenForEvent("enterlimbo", function() grounded = false end)
+    inst:ListenForEvent("ondropped", function()
+        if not inst.components.inventoryitem.is_landed then
+            grounded = false
+            inst.AnimState:PlayAnimation(visual.anim .. "_air", true)
+        end
+    end)
+    inst:ListenForEvent("on_landed", function()
+        grounded = true
+        inst.AnimState:PlayAnimation(visual.anim .. "_land")
+        inst.AnimState:PushAnimation(visual.anim, true)
+    end)
+    inst:ListenForEvent("onpickup", function()
+        if grounded then
+            grounded = false
+            local fx = SpawnPrefab("kei_protocol_pickup_fx")
+            fx.Transform:SetPosition(inst.Transform:GetWorldPosition())
+            PlayProtocolVisual(fx, visual, image, true)
+        end
+    end)
+end
+
 local function MakeBlankCD()
     local visual = ITEM_VISUALS.blank_cd
     local assets = {
@@ -306,10 +368,7 @@ local function MakeBlankCD()
         inst.entity:AddNetwork()
 
         MakeInventoryPhysics(inst)
-        SetWorldScale(inst, visual.scale)
-        inst.AnimState:SetBank(visual.bank)
-        inst.AnimState:SetBuild(visual.build)
-        inst.AnimState:PlayAnimation(visual.anim)
+        SetProtocolGroundVisual(inst, visual, visual.image)
 
         inst:AddTag("kei_blank_cd")
         inst:AddTag("kei_data_cd")
@@ -633,6 +692,15 @@ local function ApplyAnalysisAppearance(inst, data, icon_image, visual)
     end
 end
 
+local function GetProtocolItemName(def, name)
+    if def.kind == "basic_attribute" then
+        return name .. "基础属性协议"
+    elseif def.kind == "combat" then
+        return name .. "战斗协议"
+    end
+    return name
+end
+
 local function ApplyFixedProtocolData(inst, def, kind)
     inst.kei_protocol_definition = def
     inst.kei_protocol_data = {
@@ -654,14 +722,12 @@ local function ApplyFixedProtocolData(inst, def, kind)
 
     if kind == "combat" then
         inst.kei_combat_protocol = def.protocol
-        SetNamedName(inst, (def.display_name or def.protocol) .. "战斗协议")
     elseif kind == "life" then
         inst.kei_life_protocol = def.protocol
-        SetNamedName(inst, def.display_name or def.protocol)
     elseif kind == "basic_attribute" then
         inst.kei_basic_attribute_protocol = def.protocol
-        SetNamedName(inst, (def.display_name or def.protocol) .. "基础属性协议")
     end
+    SetNamedName(inst, GetProtocolItemName(def, def.display_name or def.protocol))
 end
 
 local function FixedProtocolDescriptionFn(inst)
@@ -691,6 +757,12 @@ end
 
 local function FixedProtocolOnLoad(inst, data)
     local protocol = inst.kei_protocol_data
+    local def = inst.kei_protocol_definition
+    local named = inst.components.named
+    if def ~= nil and def.previous_display_name ~= nil and named ~= nil
+        and named.name_author_netid == nil and named.name == GetProtocolItemName(def, def.previous_display_name) then
+        named:SetName(GetProtocolItemName(def, def.display_name))
+    end
     if protocol == nil or protocol.kind ~= "basic_attribute" then
         return
     end
@@ -709,6 +781,7 @@ local function MakeFixedProtocolCD(def, kind, visual_key, tags, deps)
         Asset("ATLAS", visual.atlas),
         Asset("IMAGE", AssetImagePath(visual)),
     }
+    local image = visual.image or def.prefab
 
     local function fn()
         local inst = CreateEntity()
@@ -718,10 +791,7 @@ local function MakeFixedProtocolCD(def, kind, visual_key, tags, deps)
         inst.entity:AddNetwork()
 
         MakeInventoryPhysics(inst)
-        SetWorldScale(inst, visual.scale)
-        inst.AnimState:SetBank(visual.bank)
-        inst.AnimState:SetBuild(visual.build)
-        inst.AnimState:PlayAnimation(visual.anim)
+        SetProtocolGroundVisual(inst, visual, image)
 
         inst:AddTag("kei_protocol_cd")
         if tags ~= nil then
@@ -743,7 +813,7 @@ local function MakeFixedProtocolCD(def, kind, visual_key, tags, deps)
         inst:AddComponent("named")
         inst:AddComponent("inventoryitem")
         inst.components.inventoryitem.atlasname = visual.atlas
-        inst.components.inventoryitem:ChangeImageName(visual.image)
+        inst.components.inventoryitem:ChangeImageName(image)
         inst.components.inventoryitem.keepondeath = true
 
         ApplyFixedProtocolData(inst, def, kind)
@@ -863,12 +933,12 @@ local function RerollGiftReward(component, reward_prefabs, doer)
     component:WrapItems({ ChooseGiftRewardPrefab(reward_prefabs, doer) })
 end
 
-local function MakeRandomCDGift(name, display_name, visual_key, image, ground_anim, reward_prefabs)
-    local visual = ITEM_VISUALS[visual_key]
+local function MakeRandomCDGift(name, display_name, reward_prefabs)
+    -- 未拆封的礼盒仍使用通用物品资源，独立于协议投影。
     local assets = {
-        Asset("ANIM", "anim/" .. visual.build .. ".zip"),
-        Asset("ATLAS", visual.atlas),
-        Asset("IMAGE", AssetImagePath(visual)),
+        Asset("ANIM", "anim/" .. COMMON_ITEM_BUILD .. ".zip"),
+        Asset("ATLAS", COMMON_ITEM_ATLAS),
+        Asset("IMAGE", (COMMON_ITEM_ATLAS:gsub("%.xml$", ".tex"))),
     }
 
     local function fn()
@@ -879,10 +949,10 @@ local function MakeRandomCDGift(name, display_name, visual_key, image, ground_an
         inst.entity:AddNetwork()
 
         MakeInventoryPhysics(inst)
-        SetWorldScale(inst, visual.scale)
-        inst.AnimState:SetBank(visual.bank)
-        inst.AnimState:SetBuild(visual.build)
-        inst.AnimState:PlayAnimation(ground_anim or visual.anim)
+        SetWorldScale(inst, 1.5)
+        inst.AnimState:SetBank(COMMON_ITEM_BANK)
+        inst.AnimState:SetBuild(COMMON_ITEM_BUILD)
+        inst.AnimState:PlayAnimation(name .. "_ground")
         -- The action picker needs this tag on clients before components replicate.
         inst:AddTag("unwrappable")
 
@@ -901,8 +971,8 @@ local function MakeRandomCDGift(name, display_name, visual_key, image, ground_an
         inst:AddComponent("named")
         inst.components.named:SetName(display_name)
         inst:AddComponent("inventoryitem")
-        inst.components.inventoryitem.atlasname = visual.atlas
-        inst.components.inventoryitem:ChangeImageName(image)
+        inst.components.inventoryitem.atlasname = COMMON_ITEM_ATLAS
+        inst.components.inventoryitem:ChangeImageName(name)
         inst:AddComponent("stackable")
         inst.components.stackable.maxsize = TUNING.STACK_SIZE_SMALLITEM
 
@@ -1001,6 +1071,8 @@ local function SetAnalysisData(inst, data)
         skin_build = data.skin_build,
         full_equipment = data.full_equipment == true,
         enchantments = data.enchantments,
+        enchantment_gems = Enchantment.CopyGems(data.enchantment_gems),
+        medal_data = FunctionalMedal.CopyData(data.medal_data),
         absorb = data.absorb or 0,
         damage_bonus = damage_bonus or 0,
         speed_mult = data.speed_mult or 1,
@@ -1008,7 +1080,7 @@ local function SetAnalysisData(inst, data)
         tool_actions = data.tool_actions,
         tool_tough = data.tool_tough or nil,
     }
-    Enchantment.Apply(inst, inst.kei_protocol_data.enchantments)
+    Enchantment.Apply(inst, inst.kei_protocol_data.enchantments, inst.kei_protocol_data.enchantment_gems)
     ApplyAnalysisAppearance(inst, data, icon_image, source_visual)
     SetNamedName(inst, source_name ~= nil and ("数据化的 " .. source_name) or nil)
 end
@@ -1073,6 +1145,7 @@ end
 
 -- 核心协议道具统一使用 ITEM_VISUALS 中登记的专用贴图和地面动画。
 local prefabs = {
+    MakeProtocolPickupFX(),
     MakeBattery(),
     MakeRepairTool(),
     MakeExperiencePack(),
@@ -1090,25 +1163,21 @@ local prefabs = {
     MakeBlankCD(),
     MakeAnalysisCD(),
     MakeRandomCDGift(
-        "kei_blank_cd_random", "白色CD礼盒", "blank_cd", "kei_blank_cd_random",
-        "kei_blank_cd_random_ground",
+        "kei_blank_cd_random", "白色CD礼盒",
         GetProtocolPrefabs(BasicAttributeProtocolDefs.BASIC_ATTRIBUTE_PROTOCOL_LIST)
     ),
     MakeRandomCDGift(
-        "kei_combat_cd_blue_random", "蓝色CD礼盒", "combat_cd", "kei_combat_cd_blue_random",
-        "kei_combat_cd_blue_random_ground",
+        "kei_combat_cd_blue_random", "蓝色CD礼盒",
         GetProtocolPrefabs(CombatProtocolDefs.COMBAT_PROTOCOL_LIST, function(def) return def.category == "biome" end)
     ),
     MakeRandomCDGift(
-        "kei_combat_cd_golden_random", "金色CD礼盒", "combat_cd", "kei_combat_cd_golden_random",
-        "kei_combat_cd_golden_random_ground",
+        "kei_combat_cd_golden_random", "金色CD礼盒",
         GetProtocolPrefabs(CombatProtocolDefs.COMBAT_PROTOCOL_LIST, function(def)
             return def.category == "beast" and def.tier == "basic"
         end)
     ),
     MakeRandomCDGift(
-        "kei_combat_cd_purple_random", "紫色CD礼盒", "combat_cd", "kei_combat_cd_purple_random",
-        "kei_combat_cd_purple_random_ground",
+        "kei_combat_cd_purple_random", "紫色CD礼盒",
         GetProtocolPrefabs(CombatProtocolDefs.COMBAT_PROTOCOL_LIST, function(def)
             return def.category == "beast" and def.tier ~= "basic"
         end)

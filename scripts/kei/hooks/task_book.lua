@@ -32,7 +32,6 @@ local KEI_TASK_BOOK_SKINS = {
     kei_none = true,
     kei_skin_decagrammaton = true,
     kei_skin_rulutieh = true,
-    kei_skin_ema = true,
     kei_skin_whalemaid = true,
     kei_skin_izumi_konata = true,
     kei_skin_suzumiya_haruhi = true,
@@ -68,18 +67,32 @@ AddClassPostConstruct("screens/playerhud", function(self)
         if self.owner == nil or not self.owner:HasTag("kei") then
             return false
         end
-        self:CloseKeiTaskBookScreen()
-        self.kei_taskbookscreen = KeiTaskBookScreen(self.owner)
-        self:OpenScreenUnderPause(self.kei_taskbookscreen)
+        if self.kei_taskbookscreen == nil then
+            local embedded = not TheInput:ControllerAttached()
+            local book = KeiTaskBookScreen(self.owner, embedded)
+            self.kei_taskbookscreen = book
+            if embedded then
+                self:AddChild(book)
+            else
+                self:OpenScreenUnderPause(book)
+            end
+        end
         return true
     end
 
     function self:CloseKeiTaskBookScreen()
         if self.kei_taskbookscreen ~= nil then
-            if self.kei_taskbookscreen.inst:IsValid() then
-                TheFrontEnd:PopScreen(self.kei_taskbookscreen)
-            end
-            self.kei_taskbookscreen = nil
+            self.kei_taskbookscreen:Close()
         end
+    end
+
+    local OnControl = self.OnControl
+    function self:OnControl(control, down, ...)
+        local book = self.kei_taskbookscreen
+        if book ~= nil and book.embedded and TheFrontEnd.textProcessorWidget == nil
+            and book:HandleDismissControl(control, down) then
+            return true
+        end
+        return OnControl(self, control, down, ...)
     end
 end)

@@ -1,5 +1,6 @@
 local GrowthRecipes = require("kei/growth_recipes")
 local MiniAlice = require("kei/mini_alice")
+local FunctionalMedal = require("kei/integrations/functional_medal")
 local SpDamageUtil = require("components/spdamageutil")
 local FISH_CALL_RECIPE = "kei_fish_call_spell"
 local FULLMOON_RECIPE = "kei_fullmoon_spell"
@@ -369,6 +370,7 @@ AddComponentPostInit("inventory", function(self)
     local old_GetEquippedMoistureRate = self.GetEquippedMoistureRate
     local old_GetWaterproofness = self.GetWaterproofness
     local old_EquipHasTag = self.EquipHasTag
+    local old_GetCraftingIngredient = self.GetCraftingIngredient
 
     local function ForEachVirtualEquipment(fn, ...)
         local slots = self.inst.components ~= nil
@@ -554,8 +556,11 @@ AddComponentPostInit("inventory", function(self)
     end
 
     function self:GetCraftingIngredient(item, amount)
-        local overflow = self:GetOverflowContainer()
         local alice = MiniAlice.GetOpenContainer(self.inst)
+        if alice == nil and old_GetCraftingIngredient ~= nil then
+            return old_GetCraftingIngredient(self, item, amount)
+        end
+        local overflow = self:GetOverflowContainer()
         local crafting_items = {}
         local total = 0
 
@@ -588,12 +593,36 @@ AddComponentPostInit("inventory", function(self)
             and activeitem.prefab == item
             and not activeitem:HasTag("nocrafting")
         then
-            crafting_items[activeitem] = math.min(
+            local take = math.min(
                 activeitem.components.stackable
                     and activeitem.components.stackable:StackSize()
                     or 1,
                 amount - total
             )
+            if take > 0 then
+                crafting_items[activeitem] = (crafting_items[activeitem] or 0) + take
+                total = total + take
+            end
+        end
+
+        -- 常规容器与娇小爱丽丝凑不齐时，再把剩余缺口交给旧钩子兜底，
+        -- 以兼容高优先级模组通过 GetCraftingIngredient 提供的随身仓/云背包材料。
+        if total < amount and old_GetCraftingIngredient ~= nil then
+            local fallback_items = old_GetCraftingIngredient(self, item, amount)
+            if type(fallback_items) == "table" then
+                for ent, count in pairs(fallback_items) do
+                    if total >= amount then
+                        break
+                    end
+                    local already = crafting_items[ent] or 0
+                    local avail = tonumber(count) or 0
+                    local extra = math.min(avail - already, amount - total)
+                    if extra > 0 then
+                        crafting_items[ent] = already + extra
+                        total = total + extra
+                    end
+                end
+            end
         end
 
         return crafting_items
@@ -653,6 +682,10 @@ AddComponentPostInit("inventory", function(self)
     end
 
     function self:DropItem(item, wholestack, randomdir, pos, keepoverstacked)
+        if item ~= nil and item.prefab == "kei_emptyelectrobank" then
+            local owner = item.components.inventoryitem.owner
+            if owner ~= nil and owner.kei_power_is_charger then return nil end
+        end
         if self.inst:HasTag("kei_dormant") then
             return nil
         end
@@ -679,4 +712,42 @@ AddComponentPostInit("inventory", function(self)
 
         return old_RemoveItem(self, item, wholestack, checkallcontainers, keepoverstacked)
     end
+end)
+
+-- 虚拟手部装备在 Unequip 时会返回 nil 以防被刷成真实物品。
+-- 棱镜幻化等模组会直接调用 GiveItem(Unequip(slot)) 而不判空；由于能力勋章等
+-- 低优先级模组的 ComponentPostInit("inventory") 会包在凯伊外层，因此在角色
+-- PrefabPostInit 及下一帧把 GiveItem 判空兜底补在最外层。
+local function GuardNilGiveItem(inst)
+    local inventory = inst ~= nil and inst.components ~= nil and inst.components.inventory or nil
+    if inventory == nil or inventory._kei_giveitem_nil_guard == inventory.GiveItem then
+        return
+    end
+
+    local old_GiveItem = inventory.GiveItem
+    if old_GiveItem == nil then
+        return
+    end
+
+    local function SafeGiveItem(self, item, ...)
+        if item == nil then
+            return false
+        end
+        return old_GiveItem(self, item, ...)
+    end
+
+    inventory.GiveItem = SafeGiveItem
+    inventory._kei_giveitem_nil_guard = SafeGiveItem
+end
+
+AddPrefabPostInit("kei", function(inst)
+    if not TheWorld.ismastersim then
+        return
+    end
+    GuardNilGiveItem(inst)
+    FunctionalMedal.InstallInventoryHooks(inst)
+    inst:DoTaskInTime(0, function(player)
+        GuardNilGiveItem(player)
+        FunctionalMedal.InstallInventoryHooks(player)
+    end)
 end)

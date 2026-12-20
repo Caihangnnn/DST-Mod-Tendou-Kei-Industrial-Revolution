@@ -9,6 +9,7 @@ local StabilityStat = require("kei/stats/stability")
 local IntegrityStat = require("kei/stats/integrity")
 local Recovery = require("kei/stats/recovery")
 local KeiBackupBody = require("kei/growth/backup_body")
+local PilotBody = require("kei/drone/pilot_body")
 local RotorSurveySkills = require("kei/drone/skills")
 local RotorSurveyRegistry = require("kei/drone/registry")
 local ClientSettings = require("kei/client_settings")
@@ -22,6 +23,7 @@ local assets = {
     Asset("SOUND", "sound/kei_carol_a01.fsb"),
     Asset("ANIM", "anim/kei.zip"),
     Asset("ANIM", "anim/ghost_kei_build.zip"),
+    Asset("ANIM", "anim/kei_custom_idles.zip"),
     Asset("ANIM", "anim/kei_dormant_cradle.zip"),
     Asset("ANIM", "anim/wx_chassis.zip"),
     Asset("ATLAS", "images/hud/kei_vitals.xml"),
@@ -493,6 +495,73 @@ local function OnSetOwner(inst)
     end
 end
 
+local KEI_CUSTOM_IDLE_FX_SYMBOLS = {
+    "holo_panel",
+    "mini_alice",
+    "alice_heart",
+    "handheld",
+    "gameover",
+}
+
+local KEI_CUSTOM_IDLE_ANIMS = {
+    "kei_idle_holo",
+    "kei_idle_alice",
+    "kei_idle_game",
+}
+
+local function SetupCustomIdles(anim)
+    -- Custom idle FX build contains only kei_idle_* layers; body symbols inherit Kei's active skin.
+    anim:AddOverrideBuild("kei_custom_idles")
+    for _, name in ipairs(KEI_CUSTOM_IDLE_FX_SYMBOLS) do
+        anim:SetSymbolLightOverride("kei_idle_" .. name, 1.0)
+    end
+end
+
+local function SelectKeiCustomIdleAnim(inst)
+    if inst ~= nil and inst._kei_force_custom_idle ~= nil then
+        return inst._kei_force_custom_idle
+    end
+    local hunger = inst ~= nil and inst.components ~= nil and inst.components.hunger or nil
+    local sanity = inst ~= nil and inst.components ~= nil and inst.components.sanity or nil
+    local low_vital = (hunger ~= nil and hunger:GetPercent() < 0.35)
+        or (sanity ~= nil and sanity:GetPercent() < 0.35)
+
+    local pool = low_vital
+        and {
+            { anim = "kei_idle_holo", weight = 3 },
+            { anim = "kei_idle_alice", weight = 1 },
+            { anim = "kei_idle_game", weight = 1 },
+        }
+        or {
+            { anim = "kei_idle_holo", weight = 2 },
+            { anim = "kei_idle_alice", weight = 2 },
+            { anim = "kei_idle_game", weight = 2 },
+        }
+
+    local last = inst ~= nil and inst._kei_last_custom_idle or nil
+    local total = 0
+    for _, entry in ipairs(pool) do
+        if entry.anim ~= last then
+            total = total + entry.weight
+        end
+    end
+    local roll = math.random() * total
+    local chosen = KEI_CUSTOM_IDLE_ANIMS[1]
+    for _, entry in ipairs(pool) do
+        if entry.anim ~= last then
+            roll = roll - entry.weight
+            if roll <= 0 then
+                chosen = entry.anim
+                break
+            end
+        end
+    end
+    if inst ~= nil then
+        inst._kei_last_custom_idle = chosen
+    end
+    return chosen
+end
+
 local function SetupDormantCradle(anim)
     -- The cradle build contains only projection effects. Body symbols come from Kei's current skin.
     anim:AddOverrideBuild("kei_dormant_cradle")
@@ -560,7 +629,11 @@ local function CreateKeiPersonalLight(inst)
         return
     end
 
-    local light = inst:SpawnChild("minerhatlight")
+    local operator = PilotBody.GetOperator(inst)
+    if not operator:IsValid() then
+        return
+    end
+    local light = operator:SpawnChild("minerhatlight")
     if light == nil then
         return
     end
@@ -632,6 +705,9 @@ local function common_postinit(inst)
     inst.CreateMoistureMeter = CreateKeiMoistureMeter
 
     inst._kei_unlocked_protocol_slots = net_smallbyte(inst.GUID, "kei.unlocked_protocol_slots", "kei_protocol_slots_dirty")
+    -- Each resource can have up to seven active slot CDs. The HUD animates locally.
+    inst._kei_power_drain_count = net_tinybyte(inst.GUID, "kei.power_drain_count")
+    inst._kei_stability_drain_count = net_tinybyte(inst.GUID, "kei.stability_drain_count")
     inst._kei_protocol_slot_visuals = {}
     inst._kei_protocol_containers = {}
     for slot = 1, 7 do
@@ -667,6 +743,7 @@ local function common_postinit(inst)
     inst._kei_taskbook_tasks = net_string(inst.GUID, "kei.taskbook_tasks", "kei_taskbook_dirty")
     inst._kei_taskbook_completed_count = net_ushortint(inst.GUID, "kei.taskbook_completed_count", "kei_taskbook_dirty")
     inst._kei_taskbook_creature_marks = net_string(inst.GUID, "kei.taskbook_creature_marks", "kei_taskbook_dirty")
+    inst._kei_near_unscanned = net_bool(inst.GUID, "kei.near_unscanned", "kei_near_unscanned_dirty")
     inst._kei_experience_current = net_float(inst.GUID, "kei.experience_current", "kei_experience_dirty")
     inst._kei_experience_max = net_float(inst.GUID, "kei.experience_max", "kei_experience_dirty")
     inst._kei_experience_total = net_float(inst.GUID, "kei.experience_total", "kei_experience_dirty")
@@ -723,6 +800,7 @@ local function common_postinit(inst)
     PatchKeiChannelCastingFns(inst)
     ConfigureVisuals(inst)
     SetupDormantCradle(inst.AnimState)
+    SetupCustomIdles(inst.AnimState)
 end
 
 local function HandleKeiDeviceEat(inst, food)
@@ -1208,6 +1286,15 @@ local function OnSave(inst, data)
     end
 end
 
+-- 旧快照可能保留已下架的皮肤，在 skinner 读档前恢复默认外观。
+local function OnPreLoad(inst, data)
+    local skinner = data and data.skinner
+    local skin_name = skinner and skinner.skin_name
+    if type(skin_name) == "string" and skin_name:match("^kei_skin_") and Prefabs[skin_name] == nil then
+        skinner.skin_name = "kei_none"
+    end
+end
+
 local function OnLoad(inst, data)
     if data ~= nil and data.kei_rotor_controller_power ~= nil then
         inst._kei_rotor_controller_power = tonumber(data.kei_rotor_controller_power)
@@ -1219,6 +1306,7 @@ end
 
 local function master_postinit(inst)
     ConfigureVisuals(inst)
+    inst.customidleanim = SelectKeiCustomIdleAnim
 
     inst.starting_inventory = start_inv
 
@@ -1288,8 +1376,9 @@ local function master_postinit(inst)
     inst:ListenForEvent("ms_respawnedfromghost", OnKeiRespawnedFromGhost)
 
     -- MakePlayerCharacter 会调用角色实例上的 OnSave / OnLoad 字段。
-    inst._OnSave = OnSave
-    inst._OnLoad = OnLoad
+    inst.OnPreLoad = OnPreLoad
+    inst.OnSave = OnSave
+    inst.OnLoad = OnLoad
 end
 
 local function dormant_chassis_fn()
@@ -1329,4 +1418,4 @@ end
 
 return MakePlayerCharacter("kei", prefabs, assets, common_postinit, master_postinit),
     Prefab("kei_dormant_chassis", dormant_chassis_fn, assets),
-    Prefab("kei_backupbody", KeiBackupBody.MakePrefab, assets)
+    Prefab("kei_backupbody", KeiBackupBody.MakePrefab, { Asset("ANIM", "anim/kei_remnant.zip") })

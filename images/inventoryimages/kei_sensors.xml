@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Atlas><Texture filename="kei_sensors.tex" /><Elements><Element name="kei_sensor_light.tex" u1="0.00390625" u2="0.49609375" v1="0.50390625" v2="0.99609375" /><Element name="kei_sensor_time.tex" u1="0.50390625" u2="0.99609375" v1="0.50390625" v2="0.99609375" /><Element name="kei_sensor_temperature.tex" u1="0.00390625" u2="0.49609375" v1="0.00390625" v2="0.49609375" /></Elements></Atlas>

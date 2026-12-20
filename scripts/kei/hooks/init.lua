@@ -17,6 +17,7 @@ local HOOKS = {
     "hermitcrab",
     "task_targets",
     "network",
+    "stickers",
 }
 
 for _, name in ipairs(HOOKS) do

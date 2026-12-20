@@ -47,9 +47,6 @@ end
 
 local function IsDroneAirborne(drone)
     return IsDroneInState(drone, "flight")
-        or IsDroneInState(drone, "projection")
-        or IsDroneInState(drone, "projection_loop")
-        or IsDroneInState(drone, "projection_pst")
 end
 
 local function FindBoundDrone(inst, owner)
@@ -469,7 +466,8 @@ local function ToggleBoundDrone(inst, doer)
     end
     TargetLock.Clear(drone)
     StopDroneFollow(inst, doer)
-    drone.sg:GoToState("landing")
+    local closing = drone.projection_close_at ~= nil and drone.projection_close_at > GetTime()
+    drone.sg:GoToState(closing and "landing_wait" or "landing")
     return true
 end
 
@@ -679,6 +677,14 @@ end
 
 local function MakeRotorBeamSpell(label, beam_name, ring)
     local spell = MakeDroneControlSpell(label, "icon_"..beam_name, false, beam_name)
+    if beam_name == "survey" then
+        spell.postinit = function(button)
+            button:AddChild(require("widgets/kei_survey_hint")(function(pulse)
+                local glow = pulse and (.12 + .68 * pulse) or 0
+                button.animstate:SetAddColour(glow * .4, glow, glow, 0)
+            end))
+        end
+    end
     if ring ~= nil then
         spell.kei_rotor_ring = ring
     end
@@ -840,6 +846,7 @@ local function fn()
     inst:AddTag("nosteal")
     inst._kei_controller_owner_userid_net = net_string(inst.GUID, "kei_rotor_survey_controller.owner_userid")
     inst._kei_linked_drone_net = net_entity(inst.GUID, "kei_rotor_survey_controller.linked_drone")
+    inst._kei_teleport_portal = net_entity(inst.GUID, "kei_rotor_survey_controller.teleport_portal")
     inst._kei_pilot_active_net = net_bool(inst.GUID, "kei_rotor_survey_controller.pilot_active")
     inst._kei_follow_active_net = net_bool(inst.GUID, "kei_rotor_survey_controller.follow_active")
 

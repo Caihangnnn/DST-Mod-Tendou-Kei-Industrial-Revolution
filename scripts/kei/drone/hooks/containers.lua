@@ -74,6 +74,20 @@ if not TheNet:IsDedicated() then
 
         function self:CanTakeItemInSlot(item, slot)
             if IsController(item) then
+                if item.replica == nil or item.replica.inventoryitem == nil then
+                    return false
+                elseif GetGameModeProperty("non_item_equips") and item.replica.equippable then
+                    return false
+                elseif slot ~= nil then
+                    if slot < 1 or slot > self:GetNumSlots() then
+                        return false
+                    end
+                    local existingitem = self:GetItemInSlot(slot)
+                    local existing_inv = existingitem ~= nil and existingitem.replica ~= nil and existingitem.replica.inventoryitem or nil
+                    if existing_inv ~= nil and existing_inv:IsLockedInSlot() then
+                        return false
+                    end
+                end
                 return true
             end
             return old_CanTakeItemInSlot(self, item, slot)

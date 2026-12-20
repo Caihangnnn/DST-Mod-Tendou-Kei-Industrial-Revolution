@@ -1,6 +1,7 @@
 require("bufferedaction")
 local DeerclopsCommon = require("kei/protocols/combat/effects/beast/_deerclops_common")
 local DragonflyCommon = require("kei/protocols/combat/effects/beast/_dragonfly_common")
+local SkyField = require("kei/power/sky_field")
 local old_BufferedAction_Do = BufferedAction.Do
 
 local function HasKeiDeerclopsFreezeImmunity(inst)
@@ -45,6 +46,8 @@ function BufferedAction:Do(...)
     return old_BufferedAction_Do(self, ...)
 end
 
+AddComponentPostInit("raindomewatcher", SkyField.WatchWeather)
+
 AddComponentPostInit("temperature", function(self)
     local old_SetTemperature = self.SetTemperature
     local old_DoDelta = self.DoDelta
@@ -79,6 +82,9 @@ AddComponentPostInit("temperature", function(self)
     end
 
     function self:SetTemperature(value, ...)
+        if type(value) == "number" and value > self.overheattemp - 5 and SkyField.Cools(self.inst) then
+            value = self.overheattemp - 5
+        end
         if type(value) == "number" and HasKeiDragonflyOverheatImmunity(self.inst) then
             value = math.min(value, TUNING.KEI_DRAGONFLY_MAX_TEMPERATURE)
         end

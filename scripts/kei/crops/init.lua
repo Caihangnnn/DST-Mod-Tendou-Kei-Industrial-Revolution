@@ -3,19 +3,11 @@ local containers = require("containers")
 
 -- Nonstandard crops can register their seed, fruit and growth-stage mapping here.
 TENDOU_KEI_API.CropMutations = Mutations
+TENDOU_KEI_API.RegisterProjectionPlant = require("kei/crops/projection_plants").Register
+modimport("scripts/kei/integrations/legion_plants.lua")
 
 containers.params.kei_genetic_analysis_station = {
-    widget = {
-        slotpos = {
-            Vector3(0, 36, 0),
-            Vector3(0, -36, 0),
-        },
-        animbank = "ui_chest_1x2",
-        animbuild = "ui_chest_1x2",
-        pos = Vector3(0, 100, 0),
-        side_align_tip = 100,
-        buttoninfo = nil,
-    },
+    widget = require("kei/machine_container_widgets").kei_genetic_analysis_station,
     usespecificslotsforitems = true,
     type = "chest",
     openlimit = 1,

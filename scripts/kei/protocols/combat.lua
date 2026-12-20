@@ -44,9 +44,9 @@ AddRows({
 
 AddRows({
     { "gnarwail", "一角鲸", "攻击有 30% 概率触发水波冲击，内置冷却 0.5 秒；对敌方单位造成 20 点伤害，并使范围目标增加 20 点潮湿度。", { implemented = true, source_prefab = "gnarwail" } },
-    { "shark", "岩石大白鲨", "获得潮湿装甲，受伤时优先以潮湿度抵扣生机损失。", { implemented = true, source_prefab = "sharkboi" } },
+    { "shark", "岩石大白鲨", "获得潮湿装甲，受伤时优先以潮湿度抵扣生命损失。", { implemented = true, source_prefab = "sharkboi" } },
     { "otter", "水獭掠夺者", "潮湿度不为 0 时获得攻击倍率加成；加成比例为当前潮湿度/100。", { implemented = true, source_prefab = "otter" } },
-    { "grassgator", "草鳄鱼", "潮湿度不为 0 时获得自愈能力，每 3 秒恢复 1 点生机。", { implemented = true, source_prefab = "grassgator" } },
+    { "grassgator", "草鳄鱼", "潮湿度不为 0 时获得自愈能力，每 3 秒恢复 1 点生命。", { implemented = true, source_prefab = "grassgator" } },
 }, { category = "biome", family = "aquatic", implemented = false })
 
 AddRows({
@@ -184,12 +184,12 @@ local BEAST_PURPLE_VISUAL_ALIASES = {
     stalker_atrium = "atrium",
 }
 
-local function MakeProtocolVisual(prefix, key, atlas, build)
+local function MakeProtocolVisual(prefix, key)
     return {
-        bank = build,
-        build = build,
-        anim = prefix .. "_" .. key .. "_ground",
-        atlas = atlas,
+        bank = "kei_protocol_ground",
+        build = "kei_protocol_ground",
+        anim = prefix .. "_ground",
+        atlas = "images/inventoryimages/" .. prefix .. "_item.xml",
         image = prefix .. "_" .. key,
         scale = 1.5,
     }
@@ -204,12 +204,7 @@ local function GetProtocolVisual(protocol)
 
     if def.category == "biome" then
         local key = BIOME_VISUAL_ALIASES[def.protocol] or def.protocol
-        return MakeProtocolVisual(
-            "kei_biome_cd",
-            key,
-            "images/inventoryimages/kei_biome_cd_item.xml",
-            "kei_biome_cd"
-        )
+        return MakeProtocolVisual("kei_biome_cd", key)
     end
 
     if def.category == "beast" then
@@ -221,12 +216,7 @@ local function GetProtocolVisual(protocol)
         end
 
         local prefix = "kei_beast_" .. colour .. "_cd"
-        return MakeProtocolVisual(
-            prefix,
-            key,
-            "images/inventoryimages/" .. prefix .. "_item.xml",
-            prefix
-        )
+        return MakeProtocolVisual(prefix, key)
     end
 
     return COMMON_COMBAT_VISUAL

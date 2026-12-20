@@ -49,7 +49,6 @@ end
 function Research.CanResearch(inst, id, state)
     local def = Defs.NODES[id]
     if def == nil then return false, "未知研究项目。" end
-    if def.planned then return false, "规划内容：待流体、间歇泉或数据资源系统接入。" end
     state = state or Research.GetState(inst)
     if Research.IsComplete(inst, id, state) then return false, def.upgrade and "本阶段升级已满。" or "已解锁。" end
     for _, prerequisite in ipairs(def.prerequisites or {}) do

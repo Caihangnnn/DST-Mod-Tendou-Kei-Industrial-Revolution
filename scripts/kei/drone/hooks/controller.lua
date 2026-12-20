@@ -2,6 +2,7 @@
 
 local CONTROLLER_TAG = "kei_rotor_survey_controller"
 local RotorSurveyRegistry = require("kei/drone/registry")
+local PilotBody = require("kei/drone/pilot_body")
 local PILOT_ACTION = "kei_rotor_drone_pilot_action"
 local PILOT_LOOP = "kei_rotor_drone_pilot"
 local PILOT_STOP = "kei_rotor_drone_pilot_stop"
@@ -393,6 +394,7 @@ local function ConfigurePilot(inst, drone)
     end
 
     inst.sg.statemem.drone = drone
+    if TheWorld.ismastersim and not PilotBody.Start(inst) then return false end
     inst._kei_rotor_was_piloting = true
     inst:AddTag("using_drone_remote")
 
@@ -541,7 +543,7 @@ local function MakePilotActionStates(is_client)
 
     states[#states + 1] = State{
         name = PILOT_LOOP,
-        tags = { "overridelocomote", "nodragwalk", "overrideattack", "kei_remote_pilot" },
+        tags = { "overridelocomote", "nodragwalk", "overrideattack", "kei_remote_pilot", "noattack" },
         server_states = is_client and { PILOT_LOOP, PILOT_STOP } or nil,
 
         onenter = function(inst, drone)
@@ -557,8 +559,8 @@ local function MakePilotActionStates(is_client)
             EventHandler("locomote", function(inst, data)
                 return ForwardPilotLocomote(inst, data)
             end),
-            EventHandler("attacked", function(inst)
-                inst.sg:GoToState(PILOT_STOP, true)
+            EventHandler("attacked", function()
+                return true
             end),
         },
 
@@ -571,10 +573,13 @@ local function MakePilotActionStates(is_client)
 
             if drone == nil or not drone:IsValid() or not active then
                 inst.sg:GoToState(PILOT_STOP, true)
+            elseif not is_client then
+                PilotBody.Follow(inst, drone)
             end
         end,
 
         onexit = function(inst)
+            if not is_client then PilotBody.Stop(inst) end
             ExitPilotPresentation(inst)
             SchedulePilotCleanup(inst)
         end,

@@ -8,6 +8,7 @@ local LifeRecipeUnlocks = require("kei/protocols/life/recipe_unlocks")
 local VirtualHandEquipment = require("kei/protocols/analysis/virtual_hand_equipment")
 local HandAnalysisInheritance = require("kei/protocols/analysis/hand_analysis_inheritance")
 local ArmorAnalysisEquipment = require("kei/protocols/analysis/armor_analysis_equipment")
+local FunctionalMedal = require("kei/integrations/functional_medal")
 local MiniAlice = require("kei/mini_alice")
 local BeastCommon = require("kei/protocols/combat/effects/beast/_beast_common")
 local MiniAliceActions = require("kei/protocols/mini_alice_actions")
@@ -66,6 +67,29 @@ end
 
 local function ProtocolNeedsStability(data)
     return data.kind == "combat"
+end
+
+-- Use the same filtered slot entries for the HUD and the periodic drain.
+-- Count CDs before cost reductions and the per-period cap.
+local function CountProtocolDrains(items)
+    local power, stability = 0, 0
+    for _, entry in ipairs(items) do
+        if ProtocolNeedsPower(entry.data) then
+            power = power + 1
+        elseif ProtocolNeedsStability(entry.data) then
+            stability = stability + 1
+        end
+    end
+    return power, stability
+end
+
+local function SyncProtocolDrains(inst, items)
+    local power, stability = 0, 0
+    if items then
+        power, stability = CountProtocolDrains(items)
+    end
+    if inst._kei_power_drain_count then inst._kei_power_drain_count:set(power) end
+    if inst._kei_stability_drain_count then inst._kei_stability_drain_count:set(stability) end
 end
 
 -- 深度植入后再次插入同类协议时，基础属性按数值叠加；战斗协议只有
@@ -177,6 +201,10 @@ local KeiProtocolSlots = Class(function(self, inst)
         local attacked_method = combat.GetAttacked_Internal ~= nil and "GetAttacked_Internal" or "GetAttacked"
         self._kei_combat_attacked_method = attacked_method
         self._kei_combat_getattacked_hook = function(component, attacker, damage, weapon, stimuli, spdamage, ...)
+            if component.inst._kei_pilot_session ~= nil then
+                return false
+            end
+
             local reduction = self.basic_attribute_modifiers.fixed_damage_reduction or 0
             local true_fixed_damage = 0
             local attacker_combat = attacker ~= nil
@@ -965,6 +993,7 @@ function KeiProtocolSlots:EnsureProtocolContainers()
 end
 
 function KeiProtocolSlots:OnRemoveFromEntity()
+    SyncProtocolDrains(self.inst)
     local tasks = {
         self._refresh_task,
         self._drain_task,
@@ -1342,8 +1371,8 @@ function KeiProtocolSlots:RemoveVirtualEquip(slot)
     return ArmorAnalysisEquipment.Remove(self, slot)
 end
 
-function KeiProtocolSlots:ApplyVirtualEquip(entry)
-    return ArmorAnalysisEquipment.Apply(self, entry)
+function KeiProtocolSlots:ApplyVirtualEquip(entry, active_medal_groups)
+    return ArmorAnalysisEquipment.Apply(self, entry, active_medal_groups)
 end
 
 function KeiProtocolSlots:ClearVirtualEquips(keep)
@@ -1449,6 +1478,7 @@ function KeiProtocolSlots:DisableAllProtocols()
         return
     end
     self._protocols_disabled = true
+    SyncProtocolDrains(self.inst)
     self.active = {}
     self.active_combat = {}
     self.active_life = {}
@@ -1642,6 +1672,7 @@ function KeiProtocolSlots:Refresh()
     local basic_attributes = {}
     local hand_stats = HandAnalysisInheritance.NewStats()
     local desired_virtuals = {}
+    local pending_virtuals = {}
     local wants_hand_virtual = false
 
     self.active = items
@@ -1665,7 +1696,7 @@ function KeiProtocolSlots:Refresh()
         elseif data.kind == "analysis" then
             if data.slot == "head" or data.slot == "body" then
                 desired_virtuals[entry.slot] = true
-                self:ApplyVirtualEquip(entry)
+                pending_virtuals[#pending_virtuals + 1] = entry
             elseif data.slot == "hands" then
                 if entry.slot == 1 then
                     -- 第一格是完整继承：虚拟手部装备无法生成时，第一格协议整体不生效。
@@ -1680,7 +1711,21 @@ function KeiProtocolSlots:Refresh()
         end
     end
 
+    -- 先卸载已失效或内容发生变化的旧虚拟装备，再挂载新条目；
+    -- 避免把同一枚勋章从一个槽位换到另一个槽位时，后执行的旧槽卸载把新槽刚挂上的标签拆掉。
     self:ClearVirtualEquips(desired_virtuals)
+    for _, entry in ipairs(pending_virtuals) do
+        local current = self.virtual_equips[entry.slot]
+        if current ~= nil and not ArmorAnalysisEquipment.Matches(current, entry) then
+            self:RemoveVirtualEquip(entry.slot)
+        end
+    end
+
+    local active_medal_groups = FunctionalMedal.CollectRealMedalGroups(self.inst)
+    for _, entry in ipairs(pending_virtuals) do
+        self:ApplyVirtualEquip(entry, active_medal_groups)
+    end
+
     if not wants_hand_virtual then
         self:RemoveHandVirtualEquip()
     end
@@ -1698,6 +1743,7 @@ function KeiProtocolSlots:Refresh()
     self.active_combat = combat
     self.active_life = life
     self.active_basic_attributes = basic_attributes
+    SyncProtocolDrains(self.inst, not combat.lordfruitfly and items)
     self:ApplyBasicAttributes(basic_attributes)
     self:RefreshEffects(state_dirty)
     self:SyncLifeProtocolFlags()
@@ -1727,18 +1773,10 @@ function KeiProtocolSlots:DrainProtocols()
         return
     end
 
-    local power_cost = 0
-    local stability_cost = 0
+    local power_count, stability_count = CountProtocolDrains(self.active)
     local drain = GetProtocolDrainSettings()
-
-    for _, entry in ipairs(self.active) do
-        local data = entry.data
-        if ProtocolNeedsPower(data) then
-            power_cost = power_cost + drain.analysis_amount
-        elseif ProtocolNeedsStability(data) then
-            stability_cost = stability_cost + drain.combat_amount
-        end
-    end
+    local power_cost = power_count * drain.analysis_amount
+    local stability_cost = stability_count * drain.combat_amount
 
     if self.active_combat.lordfruitfly_basic then
         power_cost = power_cost * 0.5
@@ -1793,7 +1831,7 @@ function KeiProtocolSlots:OnSave()
     local containers, references = ProtocolContainers.Save(self)
     return {
         protocol_containers = containers,
-        unlocked_slots = self.unlocked_slots,
+        unlocked_slots = math.max(self.saved_slot_count or 0, self.unlocked_slots),
         mini_alice_pages = self.mini_alice_pages,
         implanted_combat_protocols = self.implanted_combat_protocols,
         implanted_basic_attributes = self.implanted_basic_attributes,
@@ -1807,7 +1845,10 @@ function KeiProtocolSlots:OnLoad(data, newents)
         ProtocolContainers.Restore(self, data.protocol_containers, newents)
     end
     if data ~= nil and data.unlocked_slots ~= nil then
-        self.unlocked_slots = ProtocolSlotUnlocks.ClampUnlockedSlots(data.unlocked_slots)
+        -- A smaller world configuration limits usable slots, not earned slots.
+        self.saved_slot_count = math.clamp(math.floor(tonumber(data.unlocked_slots) or 0),
+            0, ProtocolSlotUnlocks.GetHardMaxSlots())
+        self.unlocked_slots = ProtocolSlotUnlocks.ClampUnlockedSlots(self.saved_slot_count)
     end
     self.mini_alice_pages = data ~= nil and data.mini_alice_pages or 1
     self.analysis_armor_upgrade_level = AnalysisArmorUpgrade.ClampLevel(

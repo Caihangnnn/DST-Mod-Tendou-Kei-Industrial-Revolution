@@ -1,13 +1,9 @@
 -- Kei backup body: a temporary, owner-bound ghost resurrection point.
 
-local PlayerCommonExtensions = require("prefabs/player_common_extensions")
-
 local BackupBody = {}
 
 local SHADER_CUTOFF_HEIGHT = -0.125
 local BACKUP_BODY_PREFAB = "kei_backupbody"
-
-local FACE_SYMBOLS = { "face", "swap_face", "cheeks" }
 
 local function IsValid(inst)
     return inst ~= nil and inst:IsValid()
@@ -25,24 +21,6 @@ local function HasEnoughReviveExperience(inst)
     local experience = GetExperience(inst)
     return experience ~= nil
         and (experience.current or 0) >= (TUNING.KEI_BACKUP_BODY_REVIVE_EXPERIENCE or 500)
-end
-
-local function HideFaceSymbols(inst)
-    for _, symbol in ipairs(FACE_SYMBOLS) do
-        inst.AnimState:HideSymbol(symbol)
-    end
-end
-
-local function SetBackupBodyPose(inst)
-    PlayerCommonExtensions.SetupBaseSymbolVisibility(inst)
-    inst.AnimState:SetBank("wilson")
-    -- The spare chassis uses the owner's appearance in its powered-down pose.
-    inst.AnimState:SetBuild("kei")
-    inst.AnimState:AddOverrideBuild("wx_chassis")
-    inst.AnimState:PlayAnimation("wx_chassis_poweroff")
-    inst.AnimState:SetPercent("wx_chassis_poweroff", 1)
-    inst.AnimState:Pause()
-    HideFaceSymbols(inst)
 end
 
 local function ClearOwnerLink(inst)
@@ -136,8 +114,12 @@ local function OnBackupBodyHaunt(inst, doer)
         return false
     end
 
-    -- 复用原版玩家复活流程的意识传输动画；这里只临时伪装复活来源，
-    -- 不参与 WX-78 的备份体生成、数量和电量逻辑。
+    -- 使用原版按来源坐标复活的分支，角色恢复时接管视觉表现。
+    if inst._kei_backupbody_dissolve_task ~= nil then
+        inst._kei_backupbody_dissolve_task:Cancel()
+        inst._kei_backupbody_dissolve_task = nil
+    end
+    inst.AnimState:SetErosionParams(0, 0, 0)
     inst._kei_backupbody_revive_pending = true
     doer.kei_backupbody_pending = inst
     inst._kei_backupbody_original_prefab = inst.prefab
@@ -156,11 +138,6 @@ local function SpawnBackupBody(owner)
     body.Transform:SetRotation(owner.Transform:GetRotation())
     body._kei_backup_owner = owner
     body._kei_backup_owner_userid = owner.userid
-
-    if body.components.skinner ~= nil and owner.components.skinner ~= nil then
-        body.components.skinner:CopySkinsFromPlayer(owner, true)
-        SetBackupBodyPose(body)
-    end
 
     owner.kei_backupbody = body
     -- 备份体在死亡动画结束后才出现，溶解也从出现这一刻开始播放。
@@ -217,11 +194,14 @@ function BackupBody.OnPlayerRespawned(inst)
     inst.kei_backupbody_pending = nil
     inst.kei_backupbody = nil
     RestoreSkeletonPrefab(inst)
-    RemoveBackupBody(body)
-
-    -- 备用机体复活沿用原版 WX 的启动动作。
+    ClearOwnerLink(body)
     if revived_from_backup and inst.sg ~= nil then
-        inst.sg:GoToState("wx_poweron", false)
+        body:AddTag("NOCLICK")
+        body.AnimState:PlayAnimation("revive")
+        body:ListenForEvent("animover", RemoveBackupBody)
+        inst.sg:GoToState("kei_remnant_rebirth")
+    else
+        RemoveBackupBody(body)
     end
 end
 
@@ -271,8 +251,11 @@ function BackupBody.MakePrefab()
 
     inst:AddTag("kei_backupbody")
     inst.Transform:SetNoFaced()
-    SetBackupBodyPose(inst)
-    inst.DynamicShadow:SetSize(1.3, 0.6)
+    inst.AnimState:SetBank("kei_remnant")
+    inst.AnimState:SetBuild("kei_remnant")
+    inst.AnimState:PlayAnimation("idle", true)
+    inst.AnimState:SetLightOverride(.25)
+    inst.DynamicShadow:SetSize(.85, .36)
 
     -- Keep a click target for the ghost action without making the body block
     -- characters, items, or terrain.
@@ -288,9 +271,7 @@ function BackupBody.MakePrefab()
     end
 
     inst.persists = false
-    local skinner = inst:AddComponent("skinner")
-    skinner:SetupNonPlayerData()
-    skinner.useskintypeonload = true
+    inst:AddComponent("inspectable")
 
     local hauntable = inst:AddComponent("hauntable")
     hauntable:SetHauntValue(TUNING.HAUNT_INSTANT_REZ)

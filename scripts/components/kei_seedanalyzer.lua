@@ -111,6 +111,7 @@ function SeedAnalyzer:Evaluate()
 end
 
 function SeedAnalyzer:OnPowerStateChanged(powered)
+    if not powered and self.working then self:Pause() end
     self:QueueEvaluate()
 end
 
@@ -179,7 +180,11 @@ function SeedAnalyzer:Resume()
 end
 
 function SeedAnalyzer:Complete()
-    if not self.working then
+    if not self.working or self.paused then
+        return
+    end
+    if not self:IsPowered() then
+        self:Pause()
         return
     end
     self.task = nil

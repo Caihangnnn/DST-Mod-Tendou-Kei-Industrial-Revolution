@@ -1,0 +1,7 @@
+<Atlas>
+    <Texture filename="kei_research_center2_item_honeyhorn.tex"/>
+    <Elements>
+        <Element name="kei_research_center2_item_honeyhorn.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+        <Element name="kei_research_center2_honeyhorn.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+    </Elements>
+</Atlas>

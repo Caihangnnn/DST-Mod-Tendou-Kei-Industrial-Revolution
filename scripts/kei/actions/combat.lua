@@ -314,24 +314,7 @@ flamethrower_action.invalid_hold_action = true
 AddStategraphActionHandler("wilson", ActionHandler(ACTIONS.KEI_MUTATEDWARG_FLAMETHROWER, "kei_mutatedwarg_flamethrower"))
 AddStategraphActionHandler("wilson_client", ActionHandler(ACTIONS.KEI_MUTATEDWARG_FLAMETHROWER, "kei_mutatedwarg_flamethrower"))
 
-AddComponentAction("SCENE", "inspectable", function(inst, doer, actions, right)
-    if not right
-        or not IsKei(doer)
-        or inst ~= doer
-        or doer:HasTag("playerghost")
-    then
-        return
-    end
-    if doer.components.kei_protocolslots == nil
-        or not doer.components.kei_protocolslots:HasCombatProtocol("mutatedwarg")
-    then
-        return
-    end
-    if doer.kei_mutatedwarg_channelcasting == nil then
-        table.insert(actions, ACTIONS.KEI_MUTATEDWARG_FLAMETHROWER)
-        return
-    end
-end)
+-- KEI_MUTATEDWARG_FLAMETHROWER 的 SCENE/inspectable 注册统一合并在 component_actions.lua 中，避免同模组重复注册互相覆盖。
 
 AddStategraphState("wilson", State{
     name = "kei_mutatedwarg_flamethrower",

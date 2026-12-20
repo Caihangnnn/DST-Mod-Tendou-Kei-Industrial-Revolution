@@ -1,11 +1,12 @@
 <Atlas>
     <Texture filename="kei_power_crystal.tex" />
     <Elements>
-        <Element name="power_shell.tex" u1="0.032226562" u2="0.280273438" v1="0.719726562" v2="0.967773438" />
-        <Element name="power_ink.tex" u1="0.344726562" u2="0.592773438" v1="0.719726562" v2="0.967773438" />
-        <Element name="power_edge.tex" u1="0.657226562" u2="0.905273438" v1="0.719726562" v2="0.967773438" />
-        <Element name="power_ring_back.tex" u1="0.032226562" u2="0.280273438" v1="0.407226562" v2="0.655273438" />
-        <Element name="power_ring_front.tex" u1="0.344726562" u2="0.592773438" v1="0.407226562" v2="0.655273438" />
-        <Element name="power_spark.tex" u1="0.657226562" u2="0.717773438" v1="0.594726562" v2="0.655273438" />
+        <Element name="power_shell.tex" u1="0.0126953125" u2="0.4794921875" v1="0.5205078125" v2="0.9873046875" />
+        <Element name="power_ink.tex" u1="0.5166015625" u2="0.9833984375" v1="0.5205078125" v2="0.9873046875" />
+        <Element name="power_edge.tex" u1="0.0126953125" u2="0.3232421875" v1="0.1884765625" v2="0.4990234375" />
+        <Element name="power_left.tex" u1="0.0126953125" u2="0.1679687500" v1="0.1884765625" v2="0.4990234375" />
+        <Element name="power_ring_back.tex" u1="0.3447265625" u2="0.6552734375" v1="0.1884765625" v2="0.4990234375" />
+        <Element name="power_ring_front.tex" u1="0.6767578125" u2="0.9873046875" v1="0.1884765625" v2="0.4990234375" />
+        <Element name="power_spark.tex" u1="0.0126953125" u2="0.1357421875" v1="0.0322265625" v2="0.1552734375" />
     </Elements>
 </Atlas>

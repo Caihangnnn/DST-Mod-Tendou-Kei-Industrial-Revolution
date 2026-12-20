@@ -1,0 +1,11 @@
+<Atlas>
+  <Texture filename="kei_disc_press_slots.tex" />
+  <Elements>
+    <Element name="press.tex" u1="0.015625" u2="0.640625" v1="0.125" v2="0.875" />
+    <Element name="slot_1.tex" u1="0.671875" u2="0.8125" v1="0.6875" v2="0.96875" />
+    <Element name="slot_2.tex" u1="0.8359375" u2="0.9765625" v1="0.6875" v2="0.96875" />
+    <Element name="slot_3.tex" u1="0.671875" u2="0.8125" v1="0.359375" v2="0.640625" />
+    <Element name="slot_4.tex" u1="0.8359375" u2="0.9765625" v1="0.359375" v2="0.640625" />
+    <Element name="slot_5.tex" u1="0.671875" u2="0.8125" v1="0.03125" v2="0.3125" />
+  </Elements>
+</Atlas>

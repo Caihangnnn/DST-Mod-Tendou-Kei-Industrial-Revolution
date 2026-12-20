@@ -32,8 +32,17 @@ local function GetSurveyorFromMapIcon(mapent)
     return mapent
 end
 
+local function IsKeiAction(act)
+    return act ~= nil and act.doer ~= nil and act.doer:HasTag("kei")
+end
+
 local old_select_check = ACTIONS.MAPSCOUTSELECT_MAP.maponly_checkvalidpos_fn
+local old_select_pre_cb = ACTIONS.MAPSCOUTSELECT_MAP.pre_action_cb
+local old_select_fn = ACTIONS.MAPSCOUTSELECT_MAP.fn
 local old_move_check = ACTIONS.MAPSCOUT_MAP.maponly_checkvalidpos_fn
+local old_toofar_check = ACTIONS.MAPSCOUT_MAP_TOOFAR.maponly_checkvalidpos_fn
+local old_move_pre_cb = ACTIONS.MAPSCOUT_MAP.pre_action_cb
+local old_move_fn = ACTIONS.MAPSCOUT_MAP.fn
 
 -- 右键无人机的原版地图图标，进入原版的 SetNewMapTarget 选点模式。
 ACTIONS.MAPSCOUTSELECT_MAP.maponly_checkvalidpos_fn = function(act)
@@ -72,8 +81,13 @@ end
 
 -- 选中无人机后，复用原版地图界面的目标状态，而不是只改变合法性检查。
 ACTIONS.MAPSCOUTSELECT_MAP.pre_action_cb = function(act)
-    if act ~= nil and act.doer ~= nil
-        and act.doer.HUD ~= nil
+    if not IsKeiAction(act) then
+        if old_select_pre_cb ~= nil then
+            return old_select_pre_cb(act)
+        end
+        return
+    end
+    if act.doer.HUD ~= nil
         and act.doer.HUD:IsMapScreenOpen()
     then
         local valid, _, _, _, mapent = ACTIONS.MAPSCOUTSELECT_MAP.maponly_checkvalidpos_fn(act)
@@ -87,6 +101,12 @@ ACTIONS.MAPSCOUTSELECT_MAP.pre_action_cb = function(act)
 end
 
 ACTIONS.MAPSCOUTSELECT_MAP.fn = function(act)
+    if not IsKeiAction(act) then
+        if old_select_fn ~= nil then
+            return old_select_fn(act)
+        end
+        return true
+    end
     return true
 end
 
@@ -124,12 +144,25 @@ ACTIONS.MAPSCOUT_MAP.maponly_checkvalidpos_fn = function(act)
     return old_move_check(act)
 end
 
-ACTIONS.MAPSCOUT_MAP_TOOFAR.maponly_checkvalidpos_fn = ACTIONS.MAPSCOUT_MAP.maponly_checkvalidpos_fn
+ACTIONS.MAPSCOUT_MAP_TOOFAR.maponly_checkvalidpos_fn = function(act)
+    if IsKeiAction(act) then
+        return ACTIONS.MAPSCOUT_MAP.maponly_checkvalidpos_fn(act)
+    end
+    if old_toofar_check ~= nil then
+        return old_toofar_check(act)
+    end
+    return false
+end
 
 -- 发送航向前清理地图的选中状态，并将目标点交给 mapdeliverable。
 ACTIONS.MAPSCOUT_MAP.pre_action_cb = function(act)
-    if act ~= nil and act.doer ~= nil
-        and act.doer.HUD ~= nil
+    if not IsKeiAction(act) then
+        if old_move_pre_cb ~= nil then
+            return old_move_pre_cb(act)
+        end
+        return
+    end
+    if act.doer.HUD ~= nil
         and act.doer.HUD:IsMapScreenOpen()
     then
         local mapscreen = TheFrontEnd:GetActiveScreen()
@@ -140,6 +173,13 @@ ACTIONS.MAPSCOUT_MAP.pre_action_cb = function(act)
 end
 
 ACTIONS.MAPSCOUT_MAP.fn = function(act)
+    if not IsKeiAction(act) then
+        if old_move_fn ~= nil then
+            return old_move_fn(act)
+        end
+        return false
+    end
+
     local valid, reason, act_posx, act_posz, mapent =
         ACTIONS.MAPSCOUT_MAP.maponly_checkvalidpos_fn(act)
     if not valid then

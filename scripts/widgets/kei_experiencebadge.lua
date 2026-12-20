@@ -27,7 +27,7 @@ local KeiExperienceBadge = Class(Widget, function(self, owner)
     end
     self.icon.OnMouseButton = announce_on_mouse_button
 
-    -- Keep the transparent gaps between the emblem's spokes clickable.
+    -- The whole badge stays clickable, including the gaps around the bow.
     self.icon_hitbox = self:AddChild(ImageButton("images/global.xml", "square.tex"))
     self.icon_hitbox:SetNormalScale(1)
     self.icon_hitbox:SetFocusScale(1)

@@ -62,10 +62,82 @@ AddClassPostConstruct("components/combat_replica", function(combat)
     end
 end)
 
+-- Mirror SGwilson's "Left death state" assertions before GoToState runs
+-- onexit. Health can already be positive here after external healing.
+local function GuardKeiDeathTransitions(inst)
+    local sg = inst.sg
+    if sg._kei_death_guard then
+        return
+    end
+    sg._kei_death_guard = true
+    local go_to_state = sg.GoToState
+    sg.GoToState = function(self, ...)
+        local name = self.currentstate and self.currentstate.name
+        if name == "death" then
+            if not self.statemem.vinesaving and inst.components.revivablecorpse == nil then
+                return
+            end
+        elseif name == "seamlessplayerswap_death" then
+            if inst.components.revivablecorpse == nil then
+                return
+            end
+        elseif name == "death_vinesave_pst" and not self.statemem.vinesaving then
+            return
+        end
+        return go_to_state(self, ...)
+    end
+end
+
+-- A new stategraph is created when a ghost returns to life.
+AddStategraphPostInit("wilson", function(sg)
+    for _, name in ipairs({ "death", "seamlessplayerswap_death", "death_vinesave_pst" }) do
+        local state = sg.states[name]
+        if state ~= nil then
+            local onenter = state.onenter
+            state.onenter = function(inst, ...)
+                if inst:HasTag("kei") then
+                    GuardKeiDeathTransitions(inst)
+                end
+                if onenter ~= nil then
+                    return onenter(inst, ...)
+                end
+            end
+        end
+    end
+end)
+
 local KEI_CONTROL_IMMUNE_EVENTS = {
     suspended = true,
-    knockback = true,
+    repelled = true,
+    feetslipped = true,
+    freeze = true,
+    yawn = true,
+    knockedout = true,
+    pinned = true,
+    snared = true,
+    mindcontrolled = true,
+    devoured = true,
 }
+
+local function CallWithTempNoInterrupt(inst, fn, ...)
+    if fn == nil then
+        return nil
+    end
+    local sg = inst ~= nil and inst.sg or nil
+    if sg == nil then
+        return fn(inst, ...)
+    end
+
+    local had_nointerrupt = sg:HasStateTag("nointerrupt")
+    if not had_nointerrupt then
+        sg:AddStateTag("nointerrupt")
+    end
+    local ret = fn(inst, ...)
+    if not had_nointerrupt and inst:IsValid() and inst.sg == sg then
+        sg:RemoveStateTag("nointerrupt")
+    end
+    return ret
+end
 
 local function AddKeiStaggerImmunityToStategraph(sg)
     if sg.events == nil or sg.events.attacked == nil then
@@ -75,7 +147,7 @@ local function AddKeiStaggerImmunityToStategraph(sg)
     local old_attacked_fn = sg.events.attacked.fn
     sg.events.attacked.fn = function(inst, data)
         if HasKeiImmunity(inst, "HasStaggerImmunity", "kei_stagger_immune") then
-            return
+            return CallWithTempNoInterrupt(inst, old_attacked_fn, data)
         end
         return old_attacked_fn ~= nil and old_attacked_fn(inst, data) or nil
     end
@@ -87,6 +159,16 @@ AddStategraphPostInit("wilson_client", AddKeiStaggerImmunityToStategraph)
 local function AddKeiControlImmunityToStategraph(sg)
     if sg.events == nil then
         return
+    end
+
+    if sg.events.knockback ~= nil and sg.events.knockback.fn ~= nil then
+        local old_knockback_fn = sg.events.knockback.fn
+        sg.events.knockback.fn = function(inst, data)
+            if HasKeiImmunity(inst, "HasControlImmunity", "kei_control_immune") then
+                return CallWithTempNoInterrupt(inst, old_knockback_fn, data)
+            end
+            return old_knockback_fn(inst, data)
+        end
     end
 
     for eventname in pairs(KEI_CONTROL_IMMUNE_EVENTS) do

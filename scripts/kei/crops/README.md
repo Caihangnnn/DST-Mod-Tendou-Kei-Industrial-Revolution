@@ -55,8 +55,8 @@ from images/inventoryimages/kei_items_ir.xml, and the structure uses anim/kei_ge
 
 ## Other-mod integration
 
-Modern farm crops are detected by `farm_plant`, seeds by `deployedfarmplant` or
-`edible_SEEDS`, and giant produce by `oversized_veggie`. These tags must be present
+Modern farm crops are detected by `farm_plant`, seeds by `deployedfarmplant`,
+and giant produce by `oversized_veggie`. These tags must be present
 on both server and client during prefab initialization so both allocate the same
 netvars. A farm plant provides `plant_def`, `growable`, `farmplantstress`,
 `pickable` and `lootdropper`, as in DST. No vanilla species whitelist is used.

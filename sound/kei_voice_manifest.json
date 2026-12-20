@@ -2,7 +2,6 @@
   "hit_namespace": "kei_hit_sound/kei_hit_sound",
   "fev": "sound/tendou_kei_vc.fev",
   "hit_fev": "sound/kei_hit_sound.fev",
-  "individual_directory": "sound/kei_voice_individual",
   "hit_bank": "sound/kei_hit_sound.fsb",
   "bank": "sound/tendou_kei_vc.fsb",
   "format": "FSB5 PCM16, source normalized to mono 44100 Hz",
@@ -96,81 +95,31 @@
     {
       "Name": "attacked_2",
       "Index": 43
-    },
-    {
-      "Name": "attacked_3",
-      "Index": 51
-    },
-    {
-      "Name": "christmas_carol",
-      "Index": 57
-    },
-    {
-      "Name": "death",
-      "Index": 58
-    },
-    {
-      "Name": "do_emote",
-      "Index": 85
-    },
-    {
-      "Name": "drown_in_water",
-      "Index": 53
-    },
-    {
-      "Name": "feel_sleepy",
-      "Index": 54
-    },
-    {
-      "Name": "ghost_1",
-      "Index": 18
-    },
-    {
-      "Name": "ghost_2",
-      "Index": 19
-    },
-    {
-      "Name": "ghost_3",
-      "Index": 24
-    },
-    {
-      "Name": "ghost_4",
-      "Index": 71
-    },
-    {
-      "Name": "ghost_5",
-      "Index": 25
-    },
-    {
-      "Name": "pose",
-      "Index": 55
-    },
-    {
-      "Name": "talk_1",
-      "Index": 4
-    },
-    {
-      "Name": "talk_2",
-      "Index": 10
-    },
-    {
-      "Name": "talk_3",
-      "Index": 13
-    },
-    {
-      "Name": "talk_4",
-      "Index": 16
-    },
-    {
-      "Name": "talk_5",
-      "Index": 17
-    },
-    {
-      "Name": "yawn",
-      "Index": 86
     }
   ],
   "namespace": "tendou_kei_vc/tendou_kei_vc",
   "source": "https://www.gamekee.com/ba/690582?tab=2",
-  "language": "日配"
+  "language": "日配",
+  "hit_slot_names": [
+    "attacked_1",
+    "attacked_2",
+    "attacked_3",
+    "christmas_carol",
+    "death",
+    "do_emote",
+    "drown_in_water",
+    "feel_sleepy",
+    "ghost_1",
+    "ghost_2",
+    "ghost_3",
+    "ghost_4",
+    "ghost_5",
+    "pose",
+    "talk_1",
+    "talk_2",
+    "talk_3",
+    "talk_4",
+    "talk_5",
+    "yawn"
+  ]
 }

@@ -65,6 +65,25 @@ rotor_beam_action.instant = true
 rotor_beam_action.mount_valid = true
 rotor_beam_action.invalid_hold_action = true
 
+local rotor_rift_action = AddAction("KEI_ROTOR_RIFT_TRAVEL", "传送至无人机", function(act)
+    local controller = act.doer.components.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
+    local beam = controller ~= nil and controller.components["drone/beam"] or nil
+    return beam ~= nil and beam:TransportPilot(act.doer, act.target)
+end)
+rotor_rift_action.instant = true
+rotor_rift_action.mount_valid = true
+rotor_rift_action.priority = ACTIONS.JUMPIN.priority + 1
+
+AddComponentAction("SCENE", "teleporter", function(inst, doer, actions, right)
+    if not right and inst.prefab == "pocketwatch_portal_entrance" and doer:HasTag("using_drone_remote") then
+        local controller = doer.replica.inventory:GetEquippedItem(EQUIPSLOTS.HANDS)
+        if controller ~= nil and controller._kei_teleport_portal ~= nil
+            and controller._kei_pilot_active_net:value() and controller._kei_teleport_portal:value() == inst then
+            table.insert(actions, rotor_rift_action)
+        end
+    end
+end)
+
 
 local rotor_recall_action = AddAction("KEI_RECALL_ROTOR_DRONE", "收回", function(act)
     local drone = act ~= nil and act.target or nil
@@ -178,7 +197,7 @@ remove_core.priority = pack_generator.priority + 1
 remove_core.invalid_hold_action = true
 AddKeiActionHandler(remove_core, "doshortaction")
 
--- Kei 用修复工具恢复生机，对应 health 组件。
+-- Kei 用修复工具恢复生命，对应 health 组件。
 local repair_action = AddAction("KEI_REPAIR", "修复", function(act)
     if not IsKei(act.doer) or act.invobject == nil then
         return false

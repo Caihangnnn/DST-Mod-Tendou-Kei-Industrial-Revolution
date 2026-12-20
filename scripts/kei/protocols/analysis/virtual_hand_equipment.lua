@@ -932,7 +932,7 @@ function VirtualHandEquipment.Apply(protocolslots, entry)
     end
 
     local current = protocolslots.virtual_hand_equip
-    local enchantment_key = Enchantment.GetKey(data.enchantments)
+    local enchantment_key = Enchantment.GetKey(data.enchantments, data.enchantment_gems)
     if current ~= nil
         and current:IsValid()
         and current.kei_source_prefab == data.source
@@ -961,7 +961,7 @@ function VirtualHandEquipment.Apply(protocolslots, entry)
     if VIRTUAL_STAFF_PREFABS[data.source] then
         virtual:AddTag("kei_virtual_staff")
     end
-    Enchantment.Apply(virtual, data.enchantments)
+    Enchantment.Apply(virtual, data.enchantments, data.enchantment_gems)
     CleanVirtualEquipment(virtual)
     WrapVirtualHandEquipment(virtual)
 

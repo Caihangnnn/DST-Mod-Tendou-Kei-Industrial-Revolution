@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Atlas>
+  <Texture filename="kei_wheel_fan_slots.tex" />
+  <Elements>
+    <Element name="fan.tex" u1="0.017578125" u2="0.263671875" v1="0.0625" v2="0.94140625" />
+    <Element name="wheel.tex" u1="0.296875" u2="0.703125" v1="0.09375" v2="0.90625" />
+    <Element name="wheel_slot.tex" u1="0.7421875" u2="0.9609375" v1="0.53125" v2="0.96875" />
+    <Element name="fan_slot.tex" u1="0.7421875" u2="0.9609375" v1="0.03125" v2="0.46875" />
+  </Elements>
+</Atlas>

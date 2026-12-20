@@ -1,4 +1,5 @@
 local Research = require("kei/research/manager")
+local Materials = require("kei/research/materials")
 local Power = require("kei/power/system")
 
 local CRAFTING_TECH = { science_bonus = "SCIENCE", magic_bonus = "MAGIC" }
@@ -43,6 +44,11 @@ function KeiResearch:GetState()
     return { completed = self.completed, progress = self.progress, active = self.active,
         status = self.status, scans = self:GetScanCount(), attached = self.station ~= nil,
         notice_id = self.notice_id, notice = self.notice }
+end
+
+function KeiResearch:GetRemaining()
+    local def = Research.Defs.NODES[self.active]
+    return def and math.max(0, def.duration - (self.progress[self.active] or 0)) or 0
 end
 
 function KeiResearch:RefreshPrototyping()
@@ -115,6 +121,14 @@ end
 
 function KeiResearch:Reconnect()
     if self.active == nil or self.station ~= nil or not self:IsOnline() then return end
+    -- All player components have now loaded. A configuration change may have
+    -- filled this stage or added a prerequisite since the job was saved.
+    if not Research.CanResearch(self.inst, self.active) then
+        if Research.IsComplete(self.inst, self.active) then self.progress[self.active] = nil end
+        self.active, self.station_key = nil, nil
+        self:Sync("研究条件已变更，请重新选择项目")
+        return
+    end
     local station = Research.GetStations()[self.station_key]
     local tier = Research.Defs.NODES[self.active].tier
     local reason
@@ -131,7 +145,7 @@ function KeiResearch:Reconnect()
     if self.status ~= reason then self:Sync(reason) end
 end
 
-function KeiResearch:Start(id)
+function KeiResearch:Start(id, use_disk)
     if type(id) ~= "string" or not self:IsOnline() or self.inst:HasTag("playerghost")
         or self.inst:HasTag("kei_dormant") then return false, "当前无法启动研究。" end
     local allowed, reason = Research.CanResearch(self.inst, id)
@@ -151,6 +165,7 @@ function KeiResearch:Start(id)
     end)
     if #candidates == 0 then return false, "需要在同级或更高级实验室 8 距离内启动。" end
     local previous, previous_key, previous_active = self.station, self.station_key, self.active
+    local failure = "启动失败：需要供电充足且控制信号允许运行"
     self:Detach()
     self.active = id
     for _, station in ipairs(candidates) do
@@ -159,6 +174,17 @@ function KeiResearch:Start(id)
         -- Preview one normal power tick without consuming energy or advancing work.
         Power.RefreshAll(0)
         if station.inst._kei_powered:value() then
+            -- A present entry (including zero) is the receipt for this attempt.
+            -- Pause, reconnect, and station transfers reuse it until one rank finishes.
+            if self.progress[id] == nil then
+                local paid, why = Materials.Pay(self.inst, def, use_disk == true)
+                if not paid then
+                    failure = why
+                    self:Detach()
+                    break
+                end
+                self.progress[id] = 0
+            end
             self.notice_id, self.notice, self.notice_expires = nil, nil, nil
             self:Sync("研究中")
             return true
@@ -171,7 +197,7 @@ function KeiResearch:Start(id)
         previous.members[self] = true
     end
     Power.RefreshAll(0)
-    self:Sync("启动失败：需要供电充足且控制信号允许运行")
+    self:Sync(failure)
     return false, self.status
 end
 
@@ -201,7 +227,7 @@ end
 function KeiResearch:UnlockAll(drone_only)
     local added, first_failed, finished_active = 0, nil, false
     for _, def in ipairs(Research.Defs.ORDERED_NODES) do
-        if not def.planned and (not drone_only or def.prefab:find("^kei_rotor_")) then
+        if not drone_only or def.prefab:find("^kei_rotor_") then
             local complete = Research.IsComplete(self.inst, def.id, self)
             if not complete then
                 complete = GrantRemainingRanks(self, def)
@@ -266,21 +292,43 @@ function KeiResearch:OnSave()
         active = self.active, station_key = self.station_key }
 end
 
+local function SavedResearchId(id)
+    if type(id) ~= "string" or Research.Defs.NODES[id] then return id end
+    if id == "kei_logic_not_item" then return "kei_logic_wires_item" end
+    -- Older jobs used the base prefab or prefab:station. Empty configured
+    -- tiers are skipped just as they are in the chart.
+    local prefab, station = id:match("^([^:]+):([^:]+)$")
+    local tier = station and Research.Defs.STATIONS[station]
+    for level = tier and tier.tier or 1, 4 do
+        local stage = (prefab or id) .. "@" .. level
+        if Research.Defs.NODES[stage] then return stage end
+    end
+    return id
+end
+
 function KeiResearch:OnLoad(data)
     if type(data) ~= "table" then return end
     self.completed, self.progress = {}, {}
-    for id, value in pairs(data.completed or {}) do
-        if Research.Defs.NODES[id] ~= nil and value == true then self.completed[id] = true end
+    for saved_id, value in pairs(data.completed or {}) do
+        local id = SavedResearchId(saved_id)
+        local def = Research.Defs.NODES[id]
+        if def and not def.upgrade and value == true then self.completed[id] = true end
     end
-    for id, value in pairs(data.progress or {}) do
+    for saved_id, value in pairs(data.progress or {}) do
+        local id = SavedResearchId(saved_id)
         local def = Research.Defs.NODES[id]
         if def ~= nil and not self.completed[id] and type(value) == "number" and value == value then
             self.progress[id] = math.max(self.progress[id] or 0, math.min(value, def.duration))
         end
     end
-    local active = data.active
+    local active = SavedResearchId(data.active)
     local active_def = Research.Defs.NODES[active]
     self.active = active_def ~= nil and not self.completed[active] and active or nil
+    -- An active job in an older save could predate its first progress tick.
+    if self.active and self.progress[self.active] == nil then self.progress[self.active] = 0 end
+    if self.completed.kei_generator_petrol or self.progress.kei_generator_petrol or active == "kei_generator_petrol" then
+        self.completed.kei_oil_well_item = true
+    end
     if active_def ~= nil and active_def.prototyper_tree ~= nil and not Research.CanResearch(self.inst, active) then
         self.active = nil -- Keep any progress until the preceding research is complete.
     end

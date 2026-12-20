@@ -1,6 +1,5 @@
 local assets = {
     Asset("ANIM", "anim/kei_items.zip"),
-    Asset("ANIM", "anim/ui_kei_mini_alice_box_14x1.zip"),
     Asset("ATLAS", "images/inventoryimages/kei_mini_alice.xml"),
     Asset("IMAGE", "images/inventoryimages/kei_mini_alice.tex"),
 }

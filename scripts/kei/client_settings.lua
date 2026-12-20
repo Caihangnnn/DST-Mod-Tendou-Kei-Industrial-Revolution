@@ -15,6 +15,7 @@ local DEFAULTS = {
     mini_alice_arrow_mode = DEFAULT_MINI_ALICE_ARROW_MODE,
     mini_alice_display_mode = DEFAULT_MINI_ALICE_DISPLAY_MODE,
     mini_alice_fusion_pages = DEFAULT_MINI_ALICE_FUSION_PAGES,
+    hide_equipment = false,
 }
 
 local KEY_NAMES = {
@@ -66,6 +67,7 @@ local function CopyDefaults()
         mini_alice_arrow_mode = DEFAULTS.mini_alice_arrow_mode,
         mini_alice_display_mode = DEFAULTS.mini_alice_display_mode,
         mini_alice_fusion_pages = DEFAULTS.mini_alice_fusion_pages,
+        hide_equipment = DEFAULTS.hide_equipment,
     }
 end
 
@@ -248,6 +250,19 @@ function ClientSettings:CycleMiniAliceFusionPages()
     return pages
 end
 
+function ClientSettings:GetHideEquipment()
+    return self.data.hide_equipment
+end
+
+function ClientSettings:SetHideEquipment(hidden)
+    if type(hidden) ~= "boolean" or self.data.hide_equipment == hidden then
+        return
+    end
+    self.data.hide_equipment = hidden
+    self:Save()
+    self:NotifyChanged()
+end
+
 function ClientSettings:BeginCapture(action, callback)
     if DEFAULTS.bindings[action] == nil then
         return false
@@ -355,6 +370,7 @@ local function Load()
         if IsValidMiniAliceFusionPages(saved.mini_alice_fusion_pages) then
             data.mini_alice_fusion_pages = math.floor(saved.mini_alice_fusion_pages)
         end
+        data.hide_equipment = saved.hide_equipment == true
         ClientSettings.data = data
         ClientSettings:NotifyChanged()
     end)

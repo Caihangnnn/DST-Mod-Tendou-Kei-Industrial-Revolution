@@ -26,6 +26,22 @@ AddComponentPostInit("inventory", function(self)
 
     function self:CanTakeItemInSlot(item, slot)
         if IsController(item) then
+            if item.components.inventoryitem == nil then
+                return false
+            elseif GetGameModeProperty("non_item_equips") and item.components.equippable then
+                return false
+            elseif slot ~= nil then
+                if slot < 1 or slot > self.maxslots then
+                    return false
+                end
+                local existingitem = self:GetItemInSlot(slot)
+                if existingitem ~= nil
+                    and existingitem.components.inventoryitem ~= nil
+                    and existingitem.components.inventoryitem.islockedinslot
+                then
+                    return false
+                end
+            end
             return true
         end
         return old_CanTakeItemInSlot(self, item, slot)

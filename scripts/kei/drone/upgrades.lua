@@ -70,9 +70,4 @@ function RotorUpgrades.GetControllerMaxPower(owner)
     return base * (1 + level * per_level)
 end
 
-function RotorUpgrades.GetControllerDrainReduction(owner)
-    return RotorUpgrades.GetLevel(owner, "power_reduction") > 0
-        and (TUNING.KEI_ROTOR_CONTROLLER_DRAIN_RATE or 1) or 0
-end
-
 return RotorUpgrades

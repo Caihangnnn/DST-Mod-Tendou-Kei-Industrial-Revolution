@@ -11,21 +11,6 @@ local function PlayDroneAnimation(inst, prefix, loop, paired, force, directional
     return DroneAnimation.Play(inst, prefix, loop, GetDroneSide(inst), paired, force, directional)
 end
 
-local function HasProjectionRequest(inst)
-    return (inst.scanning ~= nil and inst.scanning:value())
-        or (inst.skill_beam_name ~= nil and inst.skill_beam_name:value() ~= "")
-end
-
-local function ShouldEndProjection(inst, dt)
-    if HasProjectionRequest(inst) then
-        inst.sg.statemem.no_skill_beam_time = nil
-        return false
-    end
-
-    inst.sg.statemem.no_skill_beam_time = (inst.sg.statemem.no_skill_beam_time or 0) + (dt or FRAMES)
-    return inst.sg.statemem.no_skill_beam_time >= 0.2
-end
-
 local function ForceVisible(inst)
     inst:Show()
 end
@@ -81,18 +66,6 @@ local function UpdateTakeoff(inst, dt)
     end
 end
 
-local function UpdateProjection(inst, dt)
-    if inst:IsAsleep() then
-        return
-    end
-    if ShouldEndProjection(inst, dt) then
-        inst.sg:GoToState("projection_pst")
-        return
-    end
-    UpdateHoverMotion(inst, dt)
-    ForceVisible(inst)
-end
-
 local LANDING_HEIGHT = 1.5
 local LANDING_SPEED = 6
 
@@ -114,13 +87,6 @@ local function UpdateLanding(inst)
 end
 
 local function UpdateGround(inst)
-    ForceVisible(inst)
-end
-
-local function UpdateProjectionEnd(inst, dt)
-    if inst._kei_rotor_follow_owner ~= nil or inst._kei_survey_target ~= nil or inst._kei_target_lock ~= nil then
-        UpdateHoverMotion(inst, dt)
-    end
     ForceVisible(inst)
 end
 
@@ -177,10 +143,6 @@ local states =
             ForceVisible(inst)
             inst.AnimState:SetBank("kei_drone")
             inst.AnimState:SetBuild("kei_drone")
-            if HasProjectionRequest(inst) then
-                inst.sg:GoToState("projection")
-                return
-            end
             PlayDroneAnimation(inst, "fly_loop", true, false, true, true)
         end,
 
@@ -188,75 +150,13 @@ local states =
     },
 
     State{
-        name = "projection",
-        tags = { "busy", "airborne", "projection" },
-
+        name = "landing_wait",
+        tags = { "busy", "landing" },
+        onenter = function(inst)
+            inst.sg:SetTimeout(math.max(FRAMES, inst.projection_close_at - GetTime()))
+        end,
         onupdate = UpdateHover,
-
-        onenter = function(inst)
-            ForceVisible(inst)
-            PlayDroneAnimation(inst, "guang_pre", false, false, true, true)
-            SetAnimationTimeout(inst)
-        end,
-
-        events =
-        {
-            EventHandler("animover", function(inst)
-                if inst.AnimState:AnimDone() then
-                    inst.sg:GoToState(HasProjectionRequest(inst) and "projection_loop" or "projection_pst")
-                end
-            end),
-        },
-
-        ontimeout = function(inst)
-            if inst.sg.currentstate ~= nil
-                and inst.sg.currentstate.name == "projection"
-            then
-                inst.sg:GoToState(HasProjectionRequest(inst) and "projection_loop" or "projection_pst")
-            end
-        end,
-    },
-
-    State{
-        name = "projection_loop",
-        tags = { "idle", "airborne", "projection" },
-
-        onenter = function(inst)
-            ForceVisible(inst)
-            PlayDroneAnimation(inst, "guang_loop", true, false, true, true)
-        end,
-
-        onupdate = UpdateProjection,
-    },
-
-    State{
-        name = "projection_pst",
-        tags = { "busy", "airborne", "projection" },
-
-        onupdate = UpdateProjectionEnd,
-
-        onenter = function(inst)
-            ForceVisible(inst)
-            PlayDroneAnimation(inst, "guang_pst", false, false, true, true)
-            SetAnimationTimeout(inst)
-        end,
-
-        events =
-        {
-            EventHandler("animover", function(inst)
-                if inst.AnimState:AnimDone() then
-                    inst.sg:GoToState("flight")
-                end
-            end),
-        },
-
-        ontimeout = function(inst)
-            if inst.sg.currentstate ~= nil
-                and inst.sg.currentstate.name == "projection_pst"
-            then
-                inst.sg:GoToState("flight")
-            end
-        end,
+        ontimeout = function(inst) inst.sg:GoToState("landing") end,
     },
 
     State{

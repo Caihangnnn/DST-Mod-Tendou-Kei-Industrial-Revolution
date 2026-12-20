@@ -1,4 +1,10 @@
 local containers = require("containers")
+local MachineWidgets = require("kei/machine_container_widgets")
+local ProjectionPanel = require("kei/crops/projection_panel")
+containers.params.kei_plant_projector = ProjectionPanel.params
+local BatterySlots = require("kei/power/battery_slots")
+local OutputSlot = require("kei/power/output_slot")
+local DiscPress = require("kei/power/disc_press")
 local MiniAlice = require("kei/mini_alice")
 
 -- 物理槽位按配置支持的最大页数分配。
@@ -6,25 +12,87 @@ local MiniAlice = require("kei/mini_alice")
 local mini_alice_max_slots = MiniAlice.HARD_MAX_PAGES * MiniAlice.SLOTS_PER_PAGE
 containers.MAXITEMSLOTS = math.max(containers.MAXITEMSLOTS or 0, mini_alice_max_slots)
 
--- 移动电源充电机只有一个电池槽，并且只接受空的移动电池。
--- 复用原版单格容器的布局，避免为测试机器额外制作 UI 动画资源。
-containers.params.kei_electrobank_charger_small = deepcopy(
-    containers.params.construction_container_1x1
-)
-containers.params.kei_electrobank_charger_small.widget.pos = Vector3(0, 0, 0)
-containers.params.kei_electrobank_charger_small.widget.side_align_tip = 40
-containers.params.kei_electrobank_charger_small.widget.buttoninfo = nil
-containers.params.kei_electrobank_charger_small.type = "chest"
-containers.params.kei_electrobank_charger_small.openlimit = 1
-containers.params.kei_electrobank_charger_small.acceptsstacks = false
-function containers.params.kei_electrobank_charger_small.itemtestfn(container, item, slot)
-    -- During completion the prefab temporarily allows its newly-created full
-    -- battery through this predicate so it can be placed back in the slot.
-    return item ~= nil
-        and (item.prefab == "kei_emptyelectrobank"
-            or (container.inst.kei_electrobank_inserting_output
-                and item.prefab == "kei_electrobank"))
+for prefab in pairs(BatterySlots.devices) do
+    containers.params[prefab] = {
+        widget = MachineWidgets[prefab],
+        type = "chest",
+        openlimit = 1,
+        usespecificslotsforitems = true,
+        acceptsstacks = true,
+        itemtestfn = BatterySlots.ItemTest,
+    }
 end
+
+local function SingleDeviceSlotWidget(image, height)
+    return {
+        slotpos = { Vector3(0, 0, 0) },
+        pos = Vector3(0, height or 100, 0),
+        side_align_tip = 58,
+        bgatlas = "images/inventoryimages/transparent_slot.xml",
+        bgimage = "transparent_slot.tex",
+        slotbg = { { atlas = "images/hud/" .. image .. ".xml", image = image .. ".tex" } },
+        slotscale = .82,
+        slothighlightscale = .9,
+    }
+end
+
+containers.params.kei_star_forge = {
+    type = "chest",
+    widget = SingleDeviceSlotWidget("kei_data_miner_slot"),
+    acceptsstacks = true,
+    openlimit = 1,
+    itemtestfn = OutputSlot.ItemTest("kei_star_orb"),
+}
+
+containers.params.kei_disc_press = {
+    type = "chest",
+    widget = MachineWidgets.kei_disc_press,
+    usespecificslotsforitems = true,
+    acceptsstacks = true,
+    openlimit = 1,
+    itemtestfn = DiscPress.ItemTest,
+}
+
+containers.params.kei_data_miner = {
+    type = "chest",
+    widget = SingleDeviceSlotWidget("kei_data_miner_slot"),
+    itemtestfn = OutputSlot.ItemTest("kei_data_disk"),
+}
+
+containers.params.kei_oil_well = {
+    type = "chest",
+    widget = SingleDeviceSlotWidget("kei_oil_well_slot"),
+    itemtestfn = OutputSlot.ItemTest("kei_crude_oil"),
+}
+
+containers.params.kei_rabbit_wheel = {
+    widget = MachineWidgets.kei_rabbit_wheel,
+    type = "chest",
+    acceptsstacks = false,
+    usespecificslotsforitems = true,
+    openlimit = 1,
+    itemtestfn = function(container, item, slot)
+        return (slot == nil or slot == 1) and item ~= nil and item.prefab == "rabbit"
+            and (item.components.health == nil or not item.components.health:IsDead())
+    end,
+}
+
+containers.params.kei_generator_petrol = {
+    type = "chest",
+    widget = SingleDeviceSlotWidget("kei_petrol_fuel_slot"),
+    itemtestfn = function(container, item, slot)
+        return (slot == nil or slot == 1) and item.prefab == "kei_crude_oil"
+    end,
+}
+
+containers.params.kei_generator_nuclear = {
+    type = "chest",
+    widget = SingleDeviceSlotWidget("kei_nuclear_shard_slot", 200),
+    acceptsstacks = false,
+    itemtestfn = function(container, item, slot)
+        return (slot == nil or slot == 1) and item.prefab == "alterguardianhatshard"
+    end,
+}
 
 local function IsFanIceFish(item)
     if item == nil then
@@ -49,17 +117,7 @@ local function IsFanIceBlock(item)
 end
 
 containers.params.kei_fanice = {
-    widget = {
-        slotpos = {
-            Vector3(0, 36, 0),
-            Vector3(0, -36, 0),
-        },
-        animbank = "ui_chest_1x2",
-        animbuild = "ui_chest_1x2",
-        pos = Vector3(0, 100, 0),
-        side_align_tip = 100,
-        buttoninfo = nil,
-    },
+    widget = MachineWidgets.kei_fanice,
     usespecificslotsforitems = true,
     type = "chest",
     openlimit = 1,
@@ -83,11 +141,6 @@ containers.params.kei_protocol_container = {
     typefn = function() return "inv" end,
     widget = {
         slotpos = { Vector3(0, 0, 0) },
-        slotscale = 1,
-        slothighlightscale = 1.15,
-        slotbg = {
-            { atlas = "images/hud/kei_protocol_slot_unlocked.xml", image = "kei_protocol_slot_unlocked.tex" },
-        },
         bgatlas = "images/inventoryimages/transparent_slot.xml",
         bgimage = "transparent_slot.tex",
         top_align_tip = 50,
@@ -642,30 +695,21 @@ if not TheNet:IsDedicated() then
     end)
 end
 
-local PROTOCOL_BINDER_SLOT_SPACING = 72
+local PROTOCOL_BINDER_SLOT_SPACING = 80
 
 local function MakeProtocolBinderSlotPositions(count)
     local slots = {}
     local spacing = PROTOCOL_BINDER_SLOT_SPACING
     local start = -spacing * (count - 1) * 0.5
     for i = 1, count do
-        slots[i] = Vector3(start + spacing * (i - 1), 0, 0)
+        slots[i] = Vector3(0, -start - spacing * (i - 1), 0)
     end
     return slots
 end
 
-local function MakeProtocolBinderSlotBgs(count)
-    local slotbgs = {}
-    for i = 1, count do
-        slotbgs[i] = {
-            atlas = "images/inventoryimages/kei_alice_slot.xml",
-            image = "kei_alice_slot.tex",
-        }
-    end
-    return slotbgs
-end
-
-local MINI_ALICE_SLOT_SPACING = 72
+-- The original Alice bar renders a 72-unit tile on an 82-unit pitch in inventory coordinates.
+local MINI_ALICE_SLOT_SIZE = 72
+local MINI_ALICE_SLOT_SPACING = MINI_ALICE_SLOT_SIZE + 10
 local MINI_ALICE_PAGE_WIDTH = MiniAlice.SLOTS_PER_PAGE * MINI_ALICE_SLOT_SPACING
 local MINI_ALICE_SLOT_POSITIONS = {}
 for column = 1, MiniAlice.SLOTS_PER_PAGE do
@@ -683,38 +727,12 @@ local function MakeMiniAliceAllSlotPositions(max_pages)
     return positions
 end
 
-local function MakeMiniAliceSlotBgs(count)
-    local slotbgs = {}
-    for i = 1, count do
-        slotbgs[i] = {
-            atlas = "images/inventoryimages/kei_alice_slot.xml",
-            image = "kei_alice_slot.tex",
-        }
-    end
-    return slotbgs
-end
-
 local MINI_ALICE_UI_OFFSET = Vector3(0, 100, 0)
 local MINI_ALICE_PAGE_TWEEN_TIME = 0.1
 local MINI_ALICE_PAGE_TWEEN_DISTANCE = MINI_ALICE_PAGE_WIDTH + 44
 local MINI_ALICE_PAGE_ROW_SPACING = MINI_ALICE_SLOT_SPACING
-local MINI_ALICE_PAGE_ARROW_X = MINI_ALICE_PAGE_WIDTH * .5 + 32
-
-local function GetMiniAlicePosition(container, doer)
-    local controls = doer ~= nil and doer.HUD ~= nil and doer.HUD.controls or nil
-    local parent = controls ~= nil and controls.inv ~= nil and controls.inv.toprow_inv or nil
-    if parent ~= nil then
-        -- Convert the screen's horizontal centre into the popup parent's local
-        -- coordinates; slot 1, HUD scaling and inventory offsets do not affect it.
-        local screen_width = TheSim:GetScreenSize()
-        local scale = parent:GetScale().x
-        if scale > 0 then
-            return Vector3((screen_width * .5 - parent:GetWorldPosition().x) / scale, MINI_ALICE_UI_OFFSET.y, 0)
-        end
-    end
-
-    return MINI_ALICE_UI_OFFSET
-end
+local MINI_ALICE_PAGE_ARROW_X = MINI_ALICE_PAGE_WIDTH * .5 + 38
+local MINI_ALICE_TOOLBAR_ATLAS = "images/hud/kei_alice_toolbar.xml"
 
 local function GetProtocolSlotPosition(container, doer)
     local controls = doer ~= nil and doer.HUD ~= nil and doer.HUD.controls or nil
@@ -840,20 +858,9 @@ end
 containers.params.kei_mini_alice_box = {
     widget = {
         slotpos = MakeMiniAliceAllSlotPositions(MiniAlice.HARD_MAX_PAGES),
-        slotbg = MakeMiniAliceSlotBgs(mini_alice_max_slots),
-        -- 动画包内 entity 名称为 kei_mini_alice_box，build 名称为
-        -- ui_kei_mini_alice_box_14x1，二者需要分别设置。
-        animbank = "kei_mini_alice_box",
-        animbuild = "ui_kei_mini_alice_box_14x1",
-        -- 无限堆叠容器会走 containerwidget 的 upgraded 动画分支。
-        -- 娇小爱丽丝不需要另一套外观，因此显式复用普通动画资源。
-        animbank_upgraded = "kei_mini_alice_box",
-        animbuild_upgraded = "ui_kei_mini_alice_box_14x1",
-        animloop = nil,
-        scale = 1.9,
-        itemscale = 0.8,
+        bgatlas = "images/inventoryimages/transparent_slot.xml",
+        bgimage = "transparent_slot.tex",
         pos = MINI_ALICE_UI_OFFSET,
-        posfn = GetMiniAlicePosition,
         side_align_tip = 160,
     },
     type = "inv",
@@ -873,7 +880,7 @@ containers.params.kei_mini_alice_box.priorityfn = ShouldPrioritizeMiniAlice
 containers.params.kei_mini_alice = containers.params.kei_mini_alice_box
 
 local protocol_binder_slots = TUNING.KEI_PROTOCOL_SLOT_HARD_MAX or 7
-local protocol_binder_width = PROTOCOL_BINDER_SLOT_SPACING * math.max(protocol_binder_slots - 1, 0)
+local protocol_binder_span = PROTOCOL_BINDER_SLOT_SPACING * math.max(protocol_binder_slots - 1, 0)
 local PROTOCOL_BINDER_BUTTON_COOLDOWN = 0.5
 
 local function RefreshProtocolBinderButton(inst)
@@ -911,18 +918,13 @@ end
 containers.params.kei_protocol_binder = {
     widget = {
         slotpos = MakeProtocolBinderSlotPositions(protocol_binder_slots),
-        slotbg = MakeProtocolBinderSlotBgs(protocol_binder_slots),
-        animbank = "ui_kei_protocol_box_7x1",
-        animbuild = "ui_kei_protocol_box_7x1",
-        animbank_upgraded = "ui_kei_protocol_box_7x1",
-        animbuild_upgraded = "ui_kei_protocol_box_7x1",
-        -- 与爱丽丝共用无格线底板的风格；槽位由 InvSlot 独立绘制。
-        animloop = nil,
-        pos = Vector3(0, -300, 0),
-        side_align_tip = math.max(160, protocol_binder_width * 0.5 + 120),
+        bgatlas = "images/inventoryimages/transparent_slot.xml",
+        bgimage = "transparent_slot.tex",
+        pos = Vector3(-450, 35, 0),
+        side_align_tip = 72,
         buttoninfo = {
             text = "交换",
-            position = Vector3(0, 65, 0),
+            position = Vector3(0, -protocol_binder_span * .5 - 63, 0),
         },
     },
     type = "kei_protocol_binder",
@@ -953,6 +955,8 @@ function containers.params.kei_protocol_binder.widget.buttoninfo.validfn(inst)
 end
 
 if not TheNet:IsDedicated() then
+    local Skin = require("widgets/kei_container_frame")
+    local Image = require("widgets/image")
     local ImageButton = require("widgets/imagebutton")
     local Widget = require("widgets/widget")
     local ClientSettings = require("kei/client_settings")
@@ -971,12 +975,30 @@ if not TheNet:IsDedicated() then
         end
     end
 
+    -- An auto-opened container can precede the first inventory rebuild. PlayerHud
+    -- parents it to the screen centre in that case, with a different inherited scale.
+    local function AlignMiniAlice(widget, controls)
+        local inventory = controls.inv
+        local row = inventory and inventory.toprow_inv
+        local anchor = row or (inventory and inventory.root)
+        if anchor ~= nil then
+            if widget:GetParent() ~= anchor then
+                anchor:AddChild(widget)
+                widget:MoveToBack()
+            end
+            widget:SetPosition(MINI_ALICE_UI_OFFSET)
+        end
+        widget:CancelScaleTo()
+        widget:SetScale(1)
+        SyncMiniAliceVisibility(widget, row ~= nil and controls.craftingandinventoryshown)
+    end
+
     -- Mini Alice stays open while the inventory is hidden. Hide its floating panel with the inventory.
     AddClassPostConstruct("widgets/controls", function(controls)
         local function SyncOpenAlice()
             for container, widget in pairs(controls.containers) do
                 if IsMiniAliceWidgetContainer(container) then
-                    SyncMiniAliceVisibility(widget, controls.craftingandinventoryshown)
+                    AlignMiniAlice(widget, controls)
                 end
             end
         end
@@ -998,34 +1020,6 @@ if not TheNet:IsDedicated() then
     local function IsProtocolBinderWidgetContainer(container)
         return container ~= nil and container:HasTag("kei_protocol_binder")
     end
-
-    local function ApplyMiniAliceItemScale(slot)
-        local container = slot ~= nil and slot.container or nil
-        if container == nil
-            or container.inst == nil
-            or not container.inst:HasTag("kei_mini_alice")
-            or slot.tile == nil
-        then
-            return
-        end
-
-        local config = container:GetWidget()
-        local itemscale = config ~= nil and tonumber(config.itemscale) or 0.9
-        if slot.tile.SetBaseScale ~= nil then
-            slot.tile:SetBaseScale(itemscale)
-        else
-            slot.tile:SetScale(itemscale, itemscale, itemscale)
-        end
-    end
-
-    AddClassPostConstruct("widgets/invslot", function(self)
-        local old_SetTile = self.SetTile
-
-        function self:SetTile(tile, ...)
-            old_SetTile(self, tile, ...)
-            ApplyMiniAliceItemScale(self)
-        end
-    end)
 
     local function HideMiniAliceSlots(widget)
         for _, slot in ipairs(widget.inv or {}) do
@@ -1107,16 +1101,10 @@ if not TheNet:IsDedicated() then
         end
     end
 
-    local function UpdateMiniAliceActionButtonPositions(widget, visible_pages)
-        if widget._kei_mini_alice_action_buttons == nil then
-            return
-        end
-
-        local button_y = (math.max(visible_pages or 1, 1) - 1) * MINI_ALICE_PAGE_ROW_SPACING + 65
-        for _, button in pairs(widget._kei_mini_alice_action_buttons) do
-            local position = button:GetPosition()
-            button:SetPosition(Vector3(position.x, button_y, 0))
-        end
+    local function UpdateMiniAliceFrame(widget, visible_pages)
+        local top = (visible_pages - 1) * MINI_ALICE_PAGE_ROW_SPACING + 44
+        widget._kei_frame:SetBounds(MINI_ALICE_PAGE_WIDTH + 18, -44, top)
+        widget._kei_mini_alice_toolbar:SetPosition(0, top)
     end
 
     local function ShowMiniAlicePage(widget, page, owner)
@@ -1166,7 +1154,7 @@ if not TheNet:IsDedicated() then
         if widget.container ~= nil then
             widget.container._kei_mini_alice_page = page
         end
-        UpdateMiniAliceActionButtonPositions(widget, widget._kei_mini_alice_visible_pages)
+        UpdateMiniAliceFrame(widget, widget._kei_mini_alice_visible_pages)
         UpdateMiniAlicePageButtons(widget, page, unlocked_pages)
     end
 
@@ -1254,17 +1242,7 @@ if not TheNet:IsDedicated() then
             return
         end
 
-        local previous_button = widget:AddChild(ImageButton(
-            "images/ui.xml",
-            "crafting_inventory_arrow_l_idle.tex",
-            "crafting_inventory_arrow_l_hl.tex",
-            "arrow_left_disabled.tex",
-            "crafting_inventory_arrow_l_hl.tex",
-            nil,
-            { 1, 1 },
-            { 0, 0 }
-        ))
-        previous_button.scale_on_focus = false
+        local previous_button = widget:AddChild(Skin.Button("prev"))
         previous_button:SetPosition(Vector3(-MINI_ALICE_PAGE_ARROW_X, 0, 0))
         previous_button:SetOnClick(function()
             local page = widget._kei_mini_alice_page or 1
@@ -1275,17 +1253,7 @@ if not TheNet:IsDedicated() then
             AnimateMiniAlicePage(widget, target, owner)
         end)
 
-        local next_button = widget:AddChild(ImageButton(
-            "images/ui.xml",
-            "crafting_inventory_arrow_r_idle.tex",
-            "crafting_inventory_arrow_r_hl.tex",
-            "arrow_right_disabled.tex",
-            "crafting_inventory_arrow_r_hl.tex",
-            nil,
-            { 1, 1 },
-            { 0, 0 }
-        ))
-        next_button.scale_on_focus = false
+        local next_button = widget:AddChild(Skin.Button("next"))
         next_button:SetPosition(Vector3(MINI_ALICE_PAGE_ARROW_X, 0, 0))
         next_button:SetOnClick(function()
             local page = widget._kei_mini_alice_page or 1
@@ -1337,29 +1305,24 @@ if not TheNet:IsDedicated() then
     end
 
     local function InstallMiniAliceActionButtons(widget)
-        if widget._kei_mini_alice_action_buttons ~= nil then
-            return
-        end
+        local toolbar = widget:AddChild(Widget("MiniAliceToolbar"))
+        toolbar:MoveToBack()
+        widget._kei_frame:MoveToBack()
+        widget._kei_mini_alice_toolbar = toolbar
 
-        local function MakeActionButton(text, action, position)
-            local button = widget:AddChild(ImageButton(
-                "images/ui.xml",
-                "button_small.tex",
-                "button_small_over.tex",
-                "button_small_disabled.tex",
-                nil,
-                nil,
-                { 1, 1 },
-                { 0, 0 }
-            ))
+        -- The housing overlaps the top cap by 14 units. Buttons and their sockets
+        -- share this origin and render at the atlas's native aspect ratio.
+        local housing = toolbar:AddChild(Image(MINI_ALICE_TOOLBAR_ATLAS, "housing.tex"))
+        housing:SetPosition(0, 21)
+        housing:SetClickable(false)
+        local function MakeActionButton(tooltip, action, x)
+            local button = toolbar:AddChild(ImageButton(MINI_ALICE_TOOLBAR_ATLAS,
+                action .. "_normal.tex", action .. "_hover.tex", action .. "_off.tex",
+                action .. "_down.tex", nil, { 1, 1 }, { 0, 0 }))
             button.scale_on_focus = false
-            button:SetPosition(position)
-            button:SetText(text)
-            button:SetFont(BUTTONFONT)
-            button:SetDisabledFont(BUTTONFONT)
-            button:SetTextSize(25)
-            button.text:SetVAlign(ANCHOR_MIDDLE)
-            button.text:SetColour(0, 0, 0, 1)
+            button.move_on_click = false
+            button:SetPosition(x, 24)
+            button:SetHoverText(tooltip, { offset_y = 42 })
             button:SetOnClick(function()
                 local rpc = MOD_RPC ~= nil and MOD_RPC["TendouKei"] or nil
                 if ThePlayer ~= nil
@@ -1375,11 +1338,102 @@ if not TheNet:IsDedicated() then
         end
 
         widget._kei_mini_alice_action_buttons = {
-            takeout = MakeActionButton("取出", "takeout", Vector3(-170, 65, 0)),
-            store = MakeActionButton("存入", "store", Vector3(0, 65, 0)),
-            sort = MakeActionButton("整理", "sort", Vector3(170, 65, 0)),
+            takeout = MakeActionButton("取出", "takeout", -97),
+            store = MakeActionButton("存入", "store", 0),
+            sort = MakeActionButton("整理", "sort", 97),
         }
-        UpdateMiniAliceActionButtonPositions(widget, widget._kei_mini_alice_visible_pages or 1)
+    end
+
+    -- Put the stack count beside the item. Use ItemTile's quantity callback
+    -- so split-stack previews and server updates have the same presentation.
+    local function SetUpBatterySlot(slot, label, x, y, font)
+        slot.bgimage:SetSize(64, 64)
+        local count = label:AddChild(require("widgets/text")(font, 27, "", { .91, .87, .74, 1 }))
+        count:SetPosition(0, -32)
+        count:SetClickable(false)
+        local function ShowCount(tile, amount)
+            label:SetPosition(x, y + 15)
+            count:SetString("×" .. tostring(amount))
+            count:Show()
+            return true
+        end
+        local function SetCell(_, tile)
+            local stack = tile and tile.item and tile.item.replica.stackable
+            if stack then
+                tile:SetOnQuantityChangedFn(ShowCount)
+                tile:SetQuantity(stack:StackSize())
+            else
+                count:Hide()
+                label:SetPosition(x, y)
+            end
+        end
+        slot:SetOnTileChangedFn(SetCell)
+        SetCell(slot, slot.tile)
+    end
+
+    -- Fit the 67-unit freshness meter inside the 56-unit inset. The silhouette
+    -- and the original item icon share a scale, independent of the hit area.
+    local INPUT_TILE_SCALE = 56 / 67
+    local function SetUpSilhouetteSlot(slot, texture, atlas)
+        slot.bgimage:SetSize(64, 64)
+        slot:SetBGImage2(atlas or GetInventoryItemAtlas(texture), texture, { 0, 0, 0, .56 })
+        local hint = slot.bgimage2
+        -- Custom inventory atlases include high-resolution disk artwork.
+        if atlas then hint:SetSize(63, 63) end
+        hint:SetScale(INPUT_TILE_SCALE)
+        hint:SetClickable(false)
+        local function UpdateTile(tile)
+            if tile then
+                hint:Hide()
+                if atlas and tile.image then tile.image:SetSize(63, 63) end
+                tile:SetBaseScale(INPUT_TILE_SCALE)
+            else
+                hint:Show()
+            end
+        end
+        local previous = slot.ontilechangedfn
+        slot:SetOnTileChangedFn(function(self, tile)
+            if previous then previous(self, tile) end
+            UpdateTile(tile)
+        end)
+        UpdateTile(slot.tile)
+    end
+
+    -- The single output slot clears the rack at every zoom. Its upper rim
+    -- is 671 source pixels above the pivot at an animation scale of .33.
+    local STAR_TRAY = { roof = Vector3(0, -414, 0), plate_width = 128, plate_height = 128 }
+    local MINER_TRAY = { roof = Vector3(0, -222, 0), plate_width = 128, plate_height = 128 }
+
+    -- Project the roof like FollowText, then convert screen pixels to the
+    -- container parent's units. The panel itself stays at the player's HUD scale.
+    local function FollowMachineTray(widget, container, plate)
+        -- 阻止能力勋章“所有容器可拖拽”为跟随建筑的面板挂载拖拽与提示。
+        widget.candrag = true
+        local tracker = widget:AddChild(Widget("MachineTrayAnchor"))
+        function tracker:OnUpdate()
+            local parent = widget:GetParent()
+            if not parent or not widget.isopen or not container:IsValid() then return end
+            local x, y = TheSim:GetScreenPos(container.AnimState:GetSymbolPosition("", plate.roof:Get()))
+            local width, height = TheSim:GetScreenSize()
+            local origin, scale = parent:GetWorldPosition(), parent:GetScale()
+            if scale.x <= 0 or scale.y <= 0 then return end
+            local sx, sy = widget:GetLooseScale()
+            local half_w = plate.plate_width * sx * scale.x * .5
+            local half_h = plate.plate_height * sy * scale.y * .5
+            if plate.anchor_side then
+                -- Align the near edge with the world anchor, flipping at the screen edge.
+                local center = TheSim:GetScreenPos(container.Transform:GetWorldPosition())
+                local offset = math.abs(x - center) + half_w
+                local left = center > width * .5 and center + offset + half_w + 6 > width
+                x = center + (left and -offset or offset)
+            end
+            x = math.max(half_w + 6, math.min(width - half_w - 6, x))
+            y = math.max(half_h + 6, math.min(height - half_h - 6, y + half_h + 6))
+            widget:SetPosition((x - origin.x) / scale.x, (y - origin.y) / scale.y)
+        end
+        tracker:OnUpdate()
+        tracker:StartUpdating()
+        widget._kei_machine_anchor = tracker
     end
 
     AddClassPostConstruct("widgets/containerwidget", function(self)
@@ -1403,29 +1457,6 @@ if not TheNet:IsDedicated() then
             return widget
         end
 
-        local function PlayContainerAnimationOnce(widget, container, doer, name)
-            local replica = container ~= nil and container.replica ~= nil and container.replica.container or nil
-            local config = IsMiniAliceWidgetContainer(container) and GetMiniAliceWidget(container)
-                or (replica ~= nil and replica:GetWidget() or nil)
-            if config == nil or widget.bganim == nil then
-                return
-            end
-
-            local anim = config.animfn ~= nil
-                and config.animfn(container, doer, name)
-                or name
-            -- 某些客户端 UI/容器包装会重复调用 Open，明确关闭循环，
-            -- 让动画只播放一次并停在最后一帧。
-            widget.bganim:GetAnimState():PlayAnimation(anim, false)
-        end
-
-        local function ApplyMiniAliceScale(widget, container)
-            local config = GetMiniAliceWidget(container)
-            local scale = config ~= nil and tonumber(config.scale) or 1
-            -- ContainerWidget 默认整体缩放为 0.6；scale 是相对于默认尺寸的倍率。
-            widget:SetScale(0.6 * scale, 0.6 * scale, 0.6 * scale)
-        end
-
         self.Open = function(widget, container, doer, ...)
             if IsMiniAliceWidgetContainer(container)
                 and GetMiniAliceWidget(container) == nil
@@ -1436,7 +1467,58 @@ if not TheNet:IsDedicated() then
             end
 
             old_Open(widget, container, doer, ...)
+            if BatterySlots.devices[container.prefab] then
+                -- Prevent the client from predicting partial withdrawals from the locked stack.
+                local input = widget.inv[1]
+                local deposit = input.Click
+                local function reject()
+                    TheFocalPoint.SoundEmitter:PlaySound("dontstarve/HUD/click_negative")
+                end
+                input.Click = function(slot, ...)
+                    if slot.owner.replica.inventory:GetActiveItem() ~= nil then return deposit(slot, ...) end
+                    reject()
+                end
+                input.TradeItem = reject
+                input.DropItem = reject
+                input.UseItem = reject
+            end
+            local plate = MachineWidgets[container.prefab]
+            if plate then
+                widget.bgimage:SetSize(plate.plate_width, plate.plate_height)
+                if plate.silhouettes then
+                    for i, texture in ipairs(plate.silhouettes) do
+                        SetUpSilhouetteSlot(widget.inv[i], texture, plate.slotbg[i].icon_atlas)
+                    end
+                else
+                    local Text = require("widgets/text")
+                    local font = TheFrontEnd:GetGraphicsOptions():IsSmallTexturesMode() and FALLBACK_FONT_FULL or DEFAULTFONT
+                    widget._kei_machine_labels = {}
+                    for i, caption in ipairs(plate.labels) do
+                        local label = widget.bgimage:AddChild(Text(font, plate.roof and 31 or 27, caption, { 1, .95, .84, 1 }))
+                        if plate.roof then
+                            SetUpBatterySlot(widget.inv[i], label, plate.label_x, plate.slotpos[i].y, font)
+                        else
+                            label:SetPosition(plate.label_x, plate.slotpos[i].y)
+                        end
+                        label:SetClickable(false)
+                        widget._kei_machine_labels[i] = label
+                    end
+                end
+                if plate.roof then
+                    FollowMachineTray(widget, container, plate)
+                end
+            elseif container.prefab == "kei_star_forge" then
+                FollowMachineTray(widget, container, STAR_TRAY)
+            elseif container.prefab == "kei_data_miner" then
+                FollowMachineTray(widget, container, MINER_TRAY)
+            elseif container.prefab == "kei_plant_projector" then
+                ProjectionPanel.Open(widget, container)
+                FollowMachineTray(widget, container, ProjectionPanel.params.widget)
+            end
             if IsProtocolWidgetContainer(container) then
+                -- 协议槽由 KeiProtocolSidebar 统一排版，禁止外部容器拖拽接管。
+                widget.candrag = true
+                Skin.SetProtocolSlotTexture(widget.inv[1].bgimage, "unlocked")
                 local owner = doer or widget.owner
                 local controls = owner ~= nil and owner.HUD ~= nil and owner.HUD.controls or nil
                 if controls ~= nil and controls.kei_protocol_sidebar ~= nil then
@@ -1446,24 +1528,53 @@ if not TheNet:IsDedicated() then
                 end
             end
             if IsMiniAliceWidgetContainer(container) then
-                ApplyMiniAliceScale(widget, container)
+                -- 娇小爱丽丝锚定在物品栏上方，禁止能力勋章容器拖拽并防止旧缓存坐标覆盖。
+                widget.candrag = true
+                for _, slot in ipairs(widget.inv) do
+                    slot.bgimage:SetTexture("images/inventoryimages/kei_alice_slot.xml", "kei_alice_slot.tex")
+                    slot.bgimage:SetSize(MINI_ALICE_SLOT_SIZE, MINI_ALICE_SLOT_SIZE)
+                end
                 InstallMiniAliceSlotClip(widget)
-                PlayContainerAnimationOnce(widget, container, doer, "open")
-                InstallMiniAlicePageControls(widget, doer or widget.owner)
+                widget._kei_frame = widget:AddChild(Skin("alice"))
+                widget._kei_frame:MoveToBack()
                 InstallMiniAliceActionButtons(widget)
+                InstallMiniAlicePageControls(widget, doer or widget.owner)
                 local owner = doer or widget.owner
                 if owner ~= nil and owner.HUD ~= nil then
                     widget._kei_mini_alice_hud = owner.HUD.inst
-                    widget._kei_mini_alice_resize_fn = function() widget:RefreshPosition() end
-                    widget.inst:ListenForEvent("refreshhudsize", widget._kei_mini_alice_resize_fn, widget._kei_mini_alice_hud)
-                    SyncMiniAliceVisibility(widget, owner.HUD.controls.craftingandinventoryshown)
+                    widget._kei_align_mini_alice = function() AlignMiniAlice(widget, owner.HUD.controls) end
+                    widget.inst:ListenForEvent("kei_inventory_row_ready", widget._kei_align_mini_alice, widget._kei_mini_alice_hud)
+                    widget._kei_align_mini_alice()
+                    if widget._kei_align_mini_alice_task ~= nil then
+                        widget._kei_align_mini_alice_task:Cancel()
+                    end
+                    widget._kei_align_mini_alice_task = widget.inst:DoTaskInTime(0, function()
+                        widget._kei_align_mini_alice_task = nil
+                        if widget.isopen and widget._kei_align_mini_alice ~= nil then
+                            widget._kei_align_mini_alice()
+                        end
+                    end)
                 end
             elseif IsProtocolBinderWidgetContainer(container) then
-                PlayContainerAnimationOnce(widget, container, doer, "open")
+                for _, slot in ipairs(widget.inv) do Skin.StyleSlot(slot, "protocol") end
+                widget._kei_frame = widget:AddChild(Skin("rail"))
+                widget._kei_frame:MoveToBack()
+                widget._kei_frame:SetBounds(106, -protocol_binder_span * .5 - 91, protocol_binder_span * .5 + 44)
+                Skin.SetButton(widget.button, "swap")
+                widget.button:SetText("")
+                widget.button:SetHoverText("交换协议")
             end
         end
 
         self.Close = function(widget, ...)
+            if widget._kei_machine_anchor then
+                widget._kei_machine_anchor:Kill()
+                widget._kei_machine_anchor = nil
+            end
+            if widget._kei_machine_labels then
+                for _, label in ipairs(widget._kei_machine_labels) do label:Kill() end
+                widget._kei_machine_labels = nil
+            end
             if IsProtocolWidgetContainer(widget.container) then
                 local controls = widget.owner ~= nil and widget.owner.HUD ~= nil and widget.owner.HUD.controls or nil
                 local inventorybar = controls ~= nil and controls.inv or nil
@@ -1473,9 +1584,13 @@ if not TheNet:IsDedicated() then
                 end
                 widget:Hide()
             end
-            if widget._kei_mini_alice_resize_fn ~= nil then
-                widget.inst:RemoveEventCallback("refreshhudsize", widget._kei_mini_alice_resize_fn, widget._kei_mini_alice_hud)
-                widget._kei_mini_alice_resize_fn = nil
+            if widget._kei_align_mini_alice_task ~= nil then
+                widget._kei_align_mini_alice_task:Cancel()
+                widget._kei_align_mini_alice_task = nil
+            end
+            if widget._kei_align_mini_alice ~= nil then
+                widget.inst:RemoveEventCallback("kei_inventory_row_ready", widget._kei_align_mini_alice, widget._kei_mini_alice_hud)
+                widget._kei_align_mini_alice = nil
                 widget._kei_mini_alice_hud = nil
             end
 
@@ -1519,12 +1634,13 @@ if not TheNet:IsDedicated() then
             widget._kei_mini_alice_page = nil
             widget._kei_mini_alice_unlocked_pages = nil
             widget._kei_mini_alice_visible_pages = nil
+            if widget._kei_mini_alice_previous_button then widget._kei_mini_alice_previous_button:Kill() end
+            if widget._kei_mini_alice_next_button then widget._kei_mini_alice_next_button:Kill() end
             widget._kei_mini_alice_previous_button = nil
             widget._kei_mini_alice_next_button = nil
-            if widget._kei_mini_alice_action_buttons ~= nil then
-                for _, button in pairs(widget._kei_mini_alice_action_buttons) do
-                    button:Kill()
-                end
+            if widget._kei_mini_alice_toolbar then
+                widget._kei_mini_alice_toolbar:Kill()
+                widget._kei_mini_alice_toolbar = nil
                 widget._kei_mini_alice_action_buttons = nil
             end
             local result = old_Close(widget, ...)
@@ -1534,8 +1650,9 @@ if not TheNet:IsDedicated() then
                 widget._kei_mini_alice_slot_clip:Kill()
                 widget._kei_mini_alice_slot_clip = nil
             end
-            if IsMiniAliceWidgetContainer(container) or IsProtocolBinderWidgetContainer(container) then
-                PlayContainerAnimationOnce(widget, container, widget.owner, "close")
+            if widget._kei_frame then
+                widget._kei_frame:Kill()
+                widget._kei_frame = nil
             end
             return result
         end

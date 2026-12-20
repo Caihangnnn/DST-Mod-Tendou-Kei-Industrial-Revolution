@@ -20,8 +20,16 @@ end
 
 -- 配置电量（饱食度）
 function Power.Configure(inst)
-    if inst.components.hunger ~= nil then
-        inst.components.hunger:SetMax(Power.GetBaseMax())
+    local hunger = inst.components.hunger
+    if hunger ~= nil then
+        if hunger.SetPenalty2hm ~= nil then
+            hunger.disable_penalty = true
+            -- 为爽而虐在角色形态切换时直接复制惩罚值，绕过了禁用开关。
+            inst:ListenForEvent("ms_playerseamlessswaped", function()
+                hunger.penalty2hm = 0
+            end)
+        end
+        hunger:SetMax(Power.GetBaseMax())
     end
 end
 

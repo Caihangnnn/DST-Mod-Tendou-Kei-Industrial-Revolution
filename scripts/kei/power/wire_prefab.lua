@@ -14,7 +14,7 @@ local WIRE_ASSETS = {
     Asset("ANIM", "anim/kei_logic_wires.zip"),
 }
 
-local function SetWireAnim(inst, animation)
+local function SetWireAnim(inst, animation, rotation)
     if inst == nil or inst.AnimState == nil then
         return
     end
@@ -33,26 +33,31 @@ local function SetWireAnim(inst, animation)
         or animation == "RD"
         or animation == "RU"
         or animation == "LR_UD_Bridge"
-    inst.AnimState:SetSortOrder(is_one_way and -1 or (is_corner and 1 or 0))
+    local order = is_one_way and -1 or (is_corner and 1 or 0)
+    inst.AnimState:SetSortOrder((rotation or 0) ~= 0 and -2 or order)
 end
 
 local function SetWireScale(inst, animation, scale)
     scale = scale or 1
     if animation == "UD" then
         inst.AnimState:SetScale(1, scale)
-    elseif animation == "LR" then
+    elseif animation == "LR" or animation == "LR_UD_Bridge" then
         inst.AnimState:SetScale(scale, 1)
     else
         inst.AnimState:SetScale(1, 1)
     end
 end
 
-local function SetWireBuild(inst, grade)
-    if inst == nil or inst.AnimState == nil then
-        return
-    end
-    inst.AnimState:SetBank(grade or "kei_utilities_electric")
-    inst.AnimState:SetBuild(grade or "kei_utilities_electric")
+-- net_hash:value() returns a number. Restore the names used for build
+-- selection, axis scaling, sort order and multi-arm placement previews.
+local WIRE_NAMES = {}
+for _, name in ipairs({
+    "None", "L", "R", "U", "D", "LR", "UD", "LU", "LD", "RU", "RD",
+    "LRU", "LRD", "LUD", "RUD", "LRUD", "LR_UD_Bridge",
+    "power", "signal", "kei_utilities_electric", "kei_utilities_electric_conduct",
+    "kei_utilities_electric_conduct_hiwatt", "kei_logic_wires",
+}) do
+    WIRE_NAMES[hash(name)] = name
 end
 
 local function SetWireKind(inst, kind)
@@ -70,8 +75,17 @@ local function SetWireKind(inst, kind)
 end
 
 
-local function RestoreConnections(inst, newents, data)
-    Power.LoadPostPass(inst, newents, data)
+local function ApplyNetworkGeometry(inst)
+    inst.kei_power_grade = WIRE_NAMES[inst._kei_power_grade:value()] or inst.kei_power_grade
+    inst.kei_power_wire_kind = WIRE_NAMES[inst._kei_wire_kind:value()] or inst.kei_power_wire_kind
+    SetWireKind(inst, inst.kei_power_wire_kind)
+    local animation = WIRE_NAMES[inst._kei_wire_animation:value()]
+    if animation ~= nil then
+        inst.kei_power_wire_animation = animation
+        SetWireAnim(inst, animation, inst._kei_wire_rotation:value())
+        SetWireScale(inst, animation, inst._kei_wire_length:value())
+        inst.Transform:SetRotation(inst._kei_wire_rotation:value())
+    end
 end
 
 local function WireOnHammered(inst)
@@ -147,26 +161,8 @@ local function MakeWire(prefab, is_node, wire_kind, visual_build, default_animat
         inst.entity:SetPristine()
 
         if not TheWorld.ismastersim then
-            inst:ListenForEvent("keipowergradedirty", function(entity)
-                local grade = entity._kei_power_grade:value()
-                if grade ~= nil and grade ~= "" then
-                    SetWireKind(entity, entity.kei_power_wire_kind)
-                end
-            end)
-            inst:ListenForEvent("keiwiregeometrydirty", function(entity)
-                local animation = entity._kei_wire_animation:value()
-                local length = entity._kei_wire_length:value()
-                local rotation = entity._kei_wire_rotation:value()
-                local kind = entity._kei_wire_kind:value()
-                if animation ~= nil and animation ~= "" then
-                    SetWireKind(entity, kind)
-                    SetWireAnim(entity, animation)
-                    -- A connection is made from repeated fixed-size pieces;
-                    -- `length` carries the per-grade visual scale.
-                    SetWireScale(entity, animation, length)
-                    entity.Transform:SetRotation(rotation or 0)
-                end
-            end)
+            inst:ListenForEvent("keipowergradedirty", ApplyNetworkGeometry)
+            inst:ListenForEvent("keiwiregeometrydirty", ApplyNetworkGeometry)
             return inst
         end
 
@@ -183,7 +179,7 @@ local function MakeWire(prefab, is_node, wire_kind, visual_build, default_animat
         end
 
         inst.SetWireGeometry = function(entity, animation, length, rotation)
-            SetWireAnim(entity, animation or "LR")
+            SetWireAnim(entity, animation or "LR", rotation)
             -- `length` is the per-piece visual scale.  It is not the total
             -- route length; long routes are split into repeated pieces.
             local scale = length or 1
@@ -225,7 +221,7 @@ local function MakeWire(prefab, is_node, wire_kind, visual_build, default_animat
                 data.wire_kind = entity.kei_power_wire_kind
                 return Power.SaveConnections(entity, data)
             end
-            inst.OnLoadPostPass = RestoreConnections
+            inst.OnLoadPostPass = Power.LoadConnections
         end
         return inst
     end

@@ -1,13 +1,14 @@
 -- Kei feature registration order. Keep strings and presentation data first so
 -- actions, recipes, and integrations can safely reference character data.
 modimport("scripts/kei/strings.lua")
+modimport("scripts/kei/skins/floorlamp_hooks.lua")
 modimport("scripts/kei/crops/init.lua")
 modimport("scripts/kei/presentation.lua")
 modimport("scripts/kei/actions/init.lua")
 modimport("scripts/kei/power/init.lua")
+modimport("scripts/kei/actions/star_travel.lua")
 modimport("scripts/kei/hooks/task_book.lua")
 modimport("scripts/kei/drone/hooks/init.lua")
-modimport("scripts/kei/integrations/winona.lua")
 modimport("scripts/kei/recipes.lua")
 modimport("scripts/kei/hooks/research.lua")
 modimport("scripts/kei/hooks/automation.lua")

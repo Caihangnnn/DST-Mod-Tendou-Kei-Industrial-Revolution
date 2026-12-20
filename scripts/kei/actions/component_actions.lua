@@ -5,12 +5,13 @@ local RookGuard = require("kei/protocols/combat/effects/biome/rook")
 local GeneratorCharging = require("kei/power/generator_charging")
 local PortableGenerator = require("kei/power/portable_generators")
 local Power = require("kei/power/system")
+local Ore = require("kei/ore/catalog")
 
 local IsKei = Common.IsKei
 local IsNonInteractiveFx = Common.IsNonInteractiveFx
-local IsCharger = Common.IsCharger
+local BatterySlots = require("kei/power/battery_slots")
 local GetChargerContentsState = Common.GetChargerContentsState
-local ChargerCanReceiveEmptyBattery = Common.ChargerCanReceiveEmptyBattery
+local CanDepositElectrobank = Common.CanDepositElectrobank
 local RECORDER_STATE = Common.RECORDER_STATE
 local GetRecorderState = Common.GetRecorderState
 local IsDroneGroundStandby = Common.IsDroneGroundStandby
@@ -24,11 +25,16 @@ AddComponentAction("USEITEM", "inventoryitem", function(inst, doer, target, acti
         return
     end
 
-    -- The charger keeps an internal one-slot container for server-side
-    -- storage, but its widget is intentionally closed.  Add this action to
-    -- the same callback as the other USEITEM actions: AddComponentAction
-    -- replaces callbacks by component name instead of composing them.
-    if ChargerCanReceiveEmptyBattery(target, inst)
+    if right and inst.prefab == "kei_ore_scanner" and doer and not doer:HasTag("playerghost") then
+        if target:HasTag("kei_ore_reconstructor") then
+            table.insert(actions, ACTIONS.KEI_ORE_UPLOAD)
+        elseif Ore.CanScan(target) then
+            table.insert(actions, ACTIONS.KEI_ORE_SCAN)
+        end
+        return
+    end
+
+    if CanDepositElectrobank(target, inst)
         and ACTIONS.KEI_CHARGER_INSERT ~= nil
     then
         table.insert(actions, ACTIONS.KEI_CHARGER_INSERT)
@@ -39,9 +45,8 @@ AddComponentAction("USEITEM", "inventoryitem", function(inst, doer, target, acti
             table.insert(actions, ACTIONS.GIVE)
         end
     end
-    -- Boards and portable cells have no vanilla GIVE action of their own.
-    if ((inst.prefab == "boards" and target.prefab == "kei_generator_wood")
-            or (inst.prefab == "kei_electrobank" and target.prefab == "kei_electrobank_discharger_large"))
+    -- Boards have no vanilla GIVE action of their own.
+    if inst.prefab == "boards" and target.prefab == "kei_generator_wood"
         and (doer.replica.rider == nil or not doer.replica.rider:IsRiding()) then
         table.insert(actions, ACTIONS.GIVE)
     end
@@ -71,27 +76,55 @@ AddComponentAction("USEITEM", "inventoryitem", function(inst, doer, target, acti
     elseif inst:HasTag("kei_analysis_tool") and IsPotentialAnalyzableEquipment(target) then
         table.insert(actions, ACTIONS.KEI_ANALYZE_EQUIP)
     elseif Power.IsWireItem(inst)
-        and Power.IsCompatibleEndpoint(target, inst.kei_power_grade, inst.kei_power_wire_kind)
+        and Power.IsCompatibleEndpoint(target, inst.kei_power_grade, inst.kei_power_wire_kind, Power.GetWireSource(doer) == nil)
     then
         table.insert(actions, ACTIONS.KEI_POWER_CONNECT)
     end
 end)
 
 -- SCENE：空手右键记录仪，根据状态显示停止记录或收获数据。
+local automation_open_actions = {
+    time = "KEI_TIME_SENSOR_OPEN",
+    cycle = "KEI_CYCLE_SENSOR_OPEN",
+    temperature = "KEI_TEMPERATURE_SENSOR_OPEN",
+    battery = "KEI_BATTERY_OPEN",
+    filter = "KEI_FILTER_OPEN",
+    buffer = "KEI_BUFFER_OPEN",
+}
+
+local function HasMutatedWargProtocol(doer)
+    if doer.components ~= nil and doer.components.kei_protocolslots ~= nil then
+        return doer.components.kei_protocolslots:HasCombatProtocol("mutatedwarg")
+    end
+    return doer._kei_mutatedwarg_protocol_active ~= nil
+        and doer._kei_mutatedwarg_protocol_active:value() == true
+end
+
 AddComponentAction("SCENE", "inspectable", function(inst, doer, actions, right)
-    -- The charger keeps its storage container closed, so expose harvesting
-    -- through the normal scene/inspectable path as well.  Only an empty hand
-    -- may harvest; holding either kind of battery must not produce a charger
-    -- action that cannot be completed.
+    if right and inst.prefab == "kei_star_gate"
+        and doer ~= nil
+        and not doer:HasTag("playerghost")
+        and doer.replica ~= nil
+        and doer.replica.inventory ~= nil
+        and doer.replica.inventory:GetActiveItem() == nil
+        and ACTIONS.KEI_STAR_GATE ~= nil
+    then
+        table.insert(actions, ACTIONS.KEI_STAR_GATE)
+        return
+    end
+
     if right and inst:HasTag("kei_automation_configurable") then
         table.insert(actions, ACTIONS.KEI_AUTOMATION_CONFIG)
+    elseif not right and automation_open_actions[inst.kei_signal_type] and doer.replica.inventory ~= nil
+        and doer.replica.inventory:GetActiveItem() == nil then
+        table.insert(actions, ACTIONS[automation_open_actions[inst.kei_signal_type]])
     end
-    if IsCharger(inst)
+    if right and BatterySlots.devices[inst.prefab]
         and doer ~= nil
         and doer.replica ~= nil
         and doer.replica.inventory ~= nil
         and doer.replica.inventory:GetActiveItem() == nil
-        and GetChargerContentsState(inst) == 2
+        and GetChargerContentsState(inst) >= 2
         and ACTIONS.KEI_CHARGER_HARVEST ~= nil
     then
         table.insert(actions, ACTIONS.KEI_CHARGER_HARVEST)
@@ -119,6 +152,12 @@ AddComponentAction("SCENE", "inspectable", function(inst, doer, actions, right)
     end
 
     if inst == doer and not doer:HasTag("playerghost") then
+        if ACTIONS.KEI_MUTATEDWARG_FLAMETHROWER ~= nil
+            and doer.kei_mutatedwarg_channelcasting == nil
+            and HasMutatedWargProtocol(doer)
+        then
+            table.insert(actions, ACTIONS.KEI_MUTATEDWARG_FLAMETHROWER)
+        end
         local activeitem = doer.replica.inventory ~= nil and doer.replica.inventory:GetActiveItem() or nil
         if activeitem == nil then
             if ACTIONS.KEI_ROOK_GUARD ~= nil

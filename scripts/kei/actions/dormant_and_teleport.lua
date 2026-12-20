@@ -3,6 +3,8 @@ local Common = require("kei/actions/common")
 local KeiEffectManager = require("kei/effect_manager")
 
 local IsKei = Common.IsKei
+local HIGH_ACTION_PRIORITY = Common.HIGH_ACTION_PRIORITY
+local ArriveAnywhere = Common.ArriveAnywhere
 
 local function AddKeiActionHandler(action, state)
     AddStategraphActionHandler("wilson", ActionHandler(action, state))

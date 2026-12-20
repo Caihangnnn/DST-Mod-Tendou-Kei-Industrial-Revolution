@@ -1,4 +1,5 @@
 require("prefabutil")
+local Power = require("kei/power/system")
 local CombatProtocolDefs = require("kei/protocols/combat")
 local TaskSummon = require("kei/taskbook/summon")
 local RecorderBoss = require("kei/recorder/boss")
@@ -20,8 +21,8 @@ local RecorderStalker = require("kei/recorder/bosses/recorder_stalker")
 
 local assets = {
     Asset("ANIM", "anim/kei_data_recorder.zip"),
+    Asset("ANIM", "anim/kei_record_drone.zip"),
     Asset("ANIM", "anim/wx78_shadowdrone_debuffer.zip"),
-    Asset("ANIM", "anim/wx78_shadowdrone_harvester.zip"),
 }
 
 local item_assets = {
@@ -32,20 +33,17 @@ local item_assets = {
 
 local RECORDER_BANK = "kei_data_recorder"
 local RECORDER_BUILD = "kei_data_recorder"
-local RECORDER_ANIM_OFF = "closed"
-local RECORDER_ANIM_OFF_APPEAR = "closed"
-local RECORDER_ANIM_ON = "opened"
-local RECORDER_ANIM_ACTIVATE = "opened"
-local RECORDER_ANIM_DEACTIVATE = "closed"
-local RECORDER_WORLD_SCALE = 1
-local RECORDER_SHADER_CUTOFF_HEIGHT = -0.125
-local RECORDER_DISSOLVE_DURATION = 1.0
+local RECORDER_WORLD_SCALE = 1.2
+local GRID_SHADER = "shaders/kei_recorder_grid.ksh"
+local GRID_IN_TIME = 1.0
+local GRID_OUT_TIME = 1.0
 local RECORDER_NO_PLAYERS_CHECK_PERIOD = TUNING.KEI_RECORDER_NO_PLAYERS_CHECK_PERIOD or 3
 
 local RECORDER_KIT_BANK = "kei_item"
 local RECORDER_KIT_BUILD = "kei_items"
 local RECORDER_KIT_ANIM = "kei_data_recorder_item_ground"
-local RECORDER_SUMMON_DELAY = 3
+local SUMMON_SCAN_DURATION = 1.5
+local SUMMON_DISTANCE = 4
 local GetRecorderChallenge = CombatProtocolDefs.GetRecorderChallenge
 
 local function GetCombatProtocolFromItem(item)
@@ -65,9 +63,21 @@ local RECORDER_STATE = {
 }
 
 local RECORD_DRONE_COUNT = 3
-local RECORD_DRONE_BASE_RADIUS = 3
-local RECORD_DRONE_ROTATE_SPEED = 0.45
+local DRONE_ORBIT = {
+    standby = { radius = 1.45, speed = 0.32 },
+    approach = { radius = 2.4, speed = 0 },
+    summon = { radius = 2.4, speed = 0 },
+    scan = { radius = 3, speed = 0.45 },
+}
+local DRONE_SPACING = TWOPI / RECORD_DRONE_COUNT
+local DRONE_FLIGHT_SPEED = 16
 local CancelNoPlayersCheck
+
+local RECORDER_STATE_ANIM = {
+    idle = "idle",
+    recording = "recording_loop",
+    complete = "complete_loop",
+}
 
 local function Say(doer, key)
     -- 记录仪动作的反馈仍由操作者 Kei 说出。
@@ -78,7 +88,7 @@ end
 
 local function ClearRecordDrones(inst)
     if inst.kei_record_drones ~= nil then
-        for _, drone in ipairs(inst.kei_record_drones) do
+        for _, drone in pairs(inst.kei_record_drones) do
             if drone:IsValid() then
                 drone:Remove()
             end
@@ -87,20 +97,54 @@ local function ClearRecordDrones(inst)
     end
 end
 
-local function SpawnRecordDrones(inst, target)
-    ClearRecordDrones(inst)
-    if target == nil or not target:IsValid() then
+local function SetRecordDronesMode(inst, target, mode)
+    if inst.kei_packing_up then
         return
     end
+    -- 切换速度前先求出编队此刻的方位，避免三架子机突然穿过底座换位。
+    local now = GetTime()
+    if inst._kei_drone_mode ~= nil then
+        inst._kei_drone_base_angle = (inst._kei_drone_base_angle
+            + (now - inst._kei_drone_since) * DRONE_ORBIT[inst._kei_drone_mode].speed) % TWOPI
+    else
+        inst._kei_drone_base_angle = math.random() * TWOPI
+    end
+    inst._kei_drone_since = now
+    inst._kei_drone_mode = mode
 
-    inst.kei_record_drones = {}
-    local base_angle = math.random() * TWOPI
+    if mode == "standby" and inst:IsAsleep() then
+        ClearRecordDrones(inst)
+        return
+    end
+    local x, _, z = inst.Transform:GetWorldPosition()
+    local drones = inst.kei_record_drones or {}
+    inst.kei_record_drones = drones
     for i = 1, RECORD_DRONE_COUNT do
-        local drone = SpawnPrefab("kei_record_drone")
-        if drone ~= nil then
-            drone:SetRecordTarget(target, i, base_angle)
-            table.insert(inst.kei_record_drones, drone)
+        local drone = drones[i]
+        if drone == nil or not drone:IsValid() then
+            drone = SpawnPrefab("kei_record_drone")
+            drones[i] = drone
+            if drone ~= nil then
+                local a = inst._kei_drone_base_angle + (i - 1) * DRONE_SPACING
+                drone.Transform:SetPosition(x + math.cos(a) * DRONE_ORBIT.standby.radius, 0,
+                    z + math.sin(a) * DRONE_ORBIT.standby.radius)
+            end
         end
+        if drone ~= nil then
+            drone:SetRecorderOrbit(inst, target, i, inst._kei_drone_base_angle, mode)
+        end
+    end
+end
+
+local function RestoreStandbyDrones(inst)
+    if inst.kei_state ~= "recording" and inst.kei_record_drones == nil and not inst:IsAsleep() then
+        SetRecordDronesMode(inst, inst, "standby")
+    end
+end
+
+local function OnRecorderSleep(inst)
+    if inst.kei_state ~= "recording" then
+        ClearRecordDrones(inst)
     end
 end
 
@@ -156,7 +200,17 @@ local function CreateForceField(inst)
     end
 end
 
-local function SetRecorderState(inst, state)
+-- 初级盘和高级盘分别占用一个符号，翻面和退出时仍能显示上一张盘面。
+local function SetRecorderDisc(inst, symbol, protocol)
+    local visual = CombatProtocolDefs.GetProtocolVisual(protocol)
+    if visual.build == "kei_protocol_ground" then
+        inst.AnimState:OverrideSymbol(symbol, visual.build, visual.image)
+    else
+        inst.AnimState:ClearOverrideSymbol(symbol)
+    end
+end
+
+local function SetRecorderState(inst, state, transition)
     -- 记录仪状态同时驱动交互逻辑和动画表现。
     inst.kei_state = state
     if inst._kei_recorder_state ~= nil then
@@ -164,27 +218,35 @@ local function SetRecorderState(inst, state)
     end
     inst:RemoveTag("kei_recording")
     inst:RemoveTag("kei_record_complete")
-    if state ~= "recording" then
-        CancelNoPlayersCheck(inst)
+    if state == "recording" then
+        SetRecorderDisc(inst, "recorder_cd", inst.kei_recording_protocol)
+    elseif state == "complete" then
+        SetRecorderDisc(inst, "recorder_cd_advanced", inst.kei_completed_protocol)
+    end
+    local loop_anim = RECORDER_STATE_ANIM[state] or "idle"
+    if transition ~= nil then
+        inst.AnimState:PlayAnimation(transition)
+        inst.AnimState:PushAnimation(loop_anim, true)
+    else
+        inst.AnimState:PlayAnimation(loop_anim, true)
     end
     if state == "recording" then
         inst:AddTag("kei_recording")
-        inst.AnimState:PlayAnimation(RECORDER_ANIM_ACTIVATE)
-        inst.AnimState:PushAnimation(RECORDER_ANIM_ON, true)
         CreateForceField(inst)
-    elseif state == "complete" then
-        inst:AddTag("kei_record_complete")
-        inst.AnimState:PlayAnimation(RECORDER_ANIM_ON, true)
-        ClearRecordDrones(inst)
-        ClearForceField(inst)
+        SetRecordDronesMode(inst, inst, "approach")
     else
-        inst.AnimState:PlayAnimation(RECORDER_ANIM_OFF, true)
-        ClearRecordDrones(inst)
+        if state == "complete" then
+            inst:AddTag("kei_record_complete")
+        end
+        CancelNoPlayersCheck(inst)
         ClearForceField(inst)
+        -- 召唤结束或空闲时，3 架投影无人机飞回记录器周围环绕待命。
+        SetRecordDronesMode(inst, inst, "standby")
     end
 end
 
 local function CancelSummonTask(inst)
+    inst.kei_spawn_point = nil
     if inst.kei_summon_task ~= nil then
         inst.kei_summon_task:Cancel()
         inst.kei_summon_task = nil
@@ -262,16 +324,12 @@ local function StopRecorderTransmission(target)
     if target == nil then
         return
     end
-    if target.kei_recorder_transmission_task ~= nil then
-        target.kei_recorder_transmission_task:Cancel()
-        target.kei_recorder_transmission_task = nil
-    end
-    if target.AnimState ~= nil and target:IsValid() then
-        target.AnimState:SetErosionParams(0, 0, 0)
-    end
+    local fx = target.kei_recorder_grid
+    if fx ~= nil and fx:IsValid() then fx:Remove() end
+    target.kei_recorder_grid = nil
 end
 
-local function ClearChallengeTasks(target, reset_erosion)
+local function ClearChallengeTasks(target, reset_grid)
     if target ~= nil then
         RecorderDragonfly.Remove(target)
         RecorderEyeOfTerror.Remove(target)
@@ -294,7 +352,7 @@ local function ClearChallengeTasks(target, reset_erosion)
             target.kei_recorder_land_task:Cancel()
             target.kei_recorder_land_task = nil
         end
-        if reset_erosion ~= false then
+        if reset_grid ~= false then
             StopRecorderTransmission(target)
         end
     end
@@ -364,72 +422,101 @@ local function AggroRecorderChallenge(target, doer)
     end
 end
 
-local function StartRecorderTransmission(target)
-    if target == nil or target.AnimState == nil then
-        return
+local function UpdateGrid(fx)
+    local target = fx.entity:GetParent()
+    if target == nil or target.AnimState == nil then return end
+    if fx.grid_target ~= target then
+        fx.grid_target = target
+        target._kei_grid_visual = fx
+        target.AnimState:SetDefaultEffectHandle(resolvefilepath(GRID_SHADER))
     end
-
-    local duration = 3.5
-    local tick_time = math.max(TheSim:GetTickTime(), FRAMES)
-    local elapsed = 0
-    target.AnimState:SetErosionParams(1, RECORDER_SHADER_CUTOFF_HEIGHT, -1.0)
-    target.kei_recorder_transmission_task = target:DoPeriodicTask(tick_time, function(inst)
-        if not inst:IsValid() then
-            return
-        end
-
-        elapsed = elapsed + tick_time
-        local amount = math.max(0, 1 - elapsed / duration)
-        inst.AnimState:SetErosionParams(amount, RECORDER_SHADER_CUTOFF_HEIGHT, -1.0)
-        if amount <= 0 then
-            StopRecorderTransmission(inst)
-        end
-    end)
+    if target._kei_grid_visual ~= fx then return end
+    -- GetVisualBB 的纵轴朝下，着色器里的网格从足底向上计高。
+    local _, ymin, _, ymax = target.AnimState:GetVisualBB()
+    local bottom = math.min(0, -(ymax or 0))
+    local top = math.max(bottom + .75, -(ymin or -1))
+    local band = math.max(.65, (top - bottom) * .38)
+    local _, world_y = target.Transform:GetWorldPosition()
+    local low = world_y + bottom - .3
+    local high = world_y + top + band * 1.2 + .3
+    local dt = math.min(.12, GetTime() - (fx.sample_time or GetTime()))
+    local entry = fx.entry:value() / 255
+    local exit = fx.exit:value() / 255
+    if fx.departing:value() then
+        exit = math.min(1, exit + dt / GRID_OUT_TIME)
+    else
+        entry = math.min(1, entry + dt / GRID_IN_TIME)
+    end
+    target.AnimState:SetFloatParams(low + (high - low) * entry, low + (high - low) * exit, band)
 end
 
--- 记录器强制删除 Boss 时先播放溶解消失，再移除实体，避免触发死亡奖励流程。
+local function GridSample(fx)
+    fx.sample_time = GetTime()
+    UpdateGrid(fx)
+end
+
+local function GridRemoved(fx)
+    local target = fx.grid_target
+    if target ~= nil and target:IsValid() and target._kei_grid_visual == fx then
+        target._kei_grid_visual = nil
+        target.AnimState:ClearDefaultEffectHandle()
+        target.AnimState:SetFloatParams(0, 0, 0)
+    end
+end
+
+local function grid_fn()
+    local fx = CreateEntity()
+    fx.entity:AddTransform()
+    fx.entity:AddNetwork()
+    fx:AddTag("FX")
+    fx:AddTag("NOCLICK")
+    fx.entry = net_byte(fx.GUID, "kei_grid.in", "kei_gridsample")
+    fx.exit = net_byte(fx.GUID, "kei_grid.out", "kei_gridsample")
+    fx.departing = net_bool(fx.GUID, "kei_grid.departing", "kei_gridsample")
+    fx.entity:SetPristine()
+    if not TheNet:IsDedicated() then
+        fx:ListenForEvent("kei_gridsample", GridSample)
+        fx:AddComponent("updatelooper")
+        fx.components.updatelooper:AddOnUpdateFn(UpdateGrid)
+        fx.OnRemoveEntity = GridRemoved
+    end
+    fx.persists = false
+    return fx
+end
+
+local function StartGrid(target, departing)
+    local fx = target.kei_recorder_grid
+    if fx == nil or not fx:IsValid() then
+        fx = SpawnPrefab("kei_recorder_grid_fx")
+        target:AddChild(fx)
+        target.kei_recorder_grid = fx
+        fx.entry:set(departing and 255 or 0)
+    elseif fx.timer ~= nil then
+        fx.timer:Cancel()
+    end
+    fx.departing:set(departing)
+    local channel = departing and fx.exit or fx.entry
+    local duration = departing and GRID_OUT_TIME or GRID_IN_TIME
+    local started = GetTime()
+    local function sample()
+        local t = math.min(1, (GetTime() - started) / duration)
+        channel:set(math.floor(t * 255 + .5))
+        if not TheNet:IsDedicated() then GridSample(fx) end
+        if t >= 1 then
+            target.kei_recorder_grid = nil
+            fx:Remove()
+            if departing and target:IsValid() then target:Remove() end
+        end
+    end
+    fx.timer = fx:DoPeriodicTask(2 * FRAMES, sample)
+    sample()
+end
+
+
 StartRecorderDissolve = function(target)
-    if target == nil or not target:IsValid() then
-        return
-    end
-    if target.kei_recorder_dissolving then
-        return
-    end
+    if target.kei_recorder_dissolving then return end
     target.kei_recorder_dissolving = true
-
-    if target.kei_recorder_transmission_task ~= nil then
-        target.kei_recorder_transmission_task:Cancel()
-        target.kei_recorder_transmission_task = nil
-    end
-    if target.kei_recorder_dissolve_task ~= nil then
-        target.kei_recorder_dissolve_task:Cancel()
-        target.kei_recorder_dissolve_task = nil
-    end
-
-    if target.AnimState == nil then
-        target:Remove()
-        return
-    end
-
-    local tick_time = math.max(TheSim:GetTickTime(), FRAMES)
-    local elapsed = 0
-    target.AnimState:SetErosionParams(0, RECORDER_SHADER_CUTOFF_HEIGHT, -1.0)
-    target.kei_recorder_dissolve_task = target:DoPeriodicTask(tick_time, function(inst)
-        if not inst:IsValid() then
-            return
-        end
-
-        elapsed = elapsed + tick_time
-        local amount = math.min(1, elapsed / RECORDER_DISSOLVE_DURATION)
-        inst.AnimState:SetErosionParams(amount, RECORDER_SHADER_CUTOFF_HEIGHT, -1.0)
-        if amount >= 1 then
-            if inst.kei_recorder_dissolve_task ~= nil then
-                inst.kei_recorder_dissolve_task:Cancel()
-                inst.kei_recorder_dissolve_task = nil
-            end
-            inst:Remove()
-        end
-    end)
+    if target.AnimState == nil then target:Remove() else StartGrid(target, true) end
 end
 
 local function PrepareRecorderChallenge(inst, target, doer)
@@ -464,7 +551,7 @@ local function PrepareRecorderChallenge(inst, target, doer)
     end
     TaskSummon.PrepareSpecialTarget(target, doer, inst)
 
-    StartRecorderTransmission(target)
+    if target.AnimState ~= nil then StartGrid(target, false) end
 
     -- 初始仇恨指向召唤者，后续仍由原版 AI 处理换目标。
     AggroRecorderChallenge(target, doer)
@@ -483,7 +570,7 @@ local function AbortRecordingWithoutReward(inst)
     inst.kei_recording_protocol = nil
     inst.kei_target_prefab = nil
     inst.kei_completed_protocol = nil
-    SetRecorderState(inst, "idle")
+    SetRecorderState(inst, "idle", "deactivate")
 end
 
 local function WatchRecorderOwner(inst, owner)
@@ -520,11 +607,11 @@ local function CompleteRecording(inst, target)
     ClearOwnerListener(inst)
     ClearTargetListener(inst)
     ClearChallengeSupport(inst)
-    SetRecorderState(inst, "complete")
+    SetRecorderState(inst, "complete", "finish")
     return true
 end
 
-local function SpawnRecorderChallenge(inst, doer)
+local function SpawnRecorderChallenge(inst, doer, point)
     if inst.kei_state ~= "recording" or inst.kei_target ~= nil then
         return false
     end
@@ -570,13 +657,13 @@ local function SpawnRecorderChallenge(inst, doer)
         ClearOwnerListener(inst)
         GiveProtocolCD(inst, doer, challenge.basic_protocol)
         inst.kei_recording_protocol = nil
-        SetRecorderState(inst, "idle")
+        SetRecorderState(inst, "idle", "deactivate")
         Say(doer, "ANNOUNCE_KEI_RECORD_STOPPED")
         return false
     end
 
     target.persists = false
-    local x, y, z = inst.Transform:GetWorldPosition()
+    local x, y, z = point:Get()
     if target.Physics ~= nil then
         target.Physics:Teleport(x, y, z)
     else
@@ -611,7 +698,7 @@ local function SpawnRecorderChallenge(inst, doer)
         end
         inst:ListenForEvent("minhealth", inst.kei_target_minhealth_fn, target)
     end
-    SpawnRecordDrones(inst, target)
+    SetRecordDronesMode(inst, target, "scan")
     return true
 end
 
@@ -619,11 +706,15 @@ local function StartKeiRecording(inst, cd, doer)
     -- 记录器只接受初级巨兽协议，不再接受空白 CD 或绑定目标。
     local protocol = GetCombatProtocolFromItem(cd)
     local challenge = GetRecorderChallenge(protocol)
-    if inst.kei_state ~= "idle" or challenge == nil then
+    if inst.kei_state ~= "idle" or inst.kei_packing_up or challenge == nil then
         return false
     end
 
-    -- 提交成功后消耗初级协议，延迟三秒召唤对应巨兽。
+    -- 预先确定扫描中心，确保巨兽出现在三束光的交点。
+    local center = inst:GetPosition()
+    local offset = FindWalkableOffset(center, math.random() * TWOPI, SUMMON_DISTANCE, 12, true)
+    local point = offset and center + offset or center
+    inst.kei_spawn_point = point
     if cd.components.inventoryitem ~= nil and cd.components.inventoryitem.owner ~= nil then
         cd.components.inventoryitem:RemoveFromOwner(true)
     end
@@ -633,7 +724,7 @@ local function StartKeiRecording(inst, cd, doer)
     WatchRecorderOwner(inst, doer)
     inst.kei_target_prefab = nil
     inst.kei_completed_protocol = nil
-    SetRecorderState(inst, "recording")
+    SetRecorderState(inst, "recording", "activate")
     CancelNoPlayersCheck(inst)
     inst.kei_no_players_check_task = inst:DoPeriodicTask(
         RECORDER_NO_PLAYERS_CHECK_PERIOD,
@@ -648,9 +739,25 @@ local function StartKeiRecording(inst, cd, doer)
             end
         end
     )
-    inst.kei_summon_task = inst:DoTaskInTime(RECORDER_SUMMON_DELAY, function()
-        inst.kei_summon_task = nil
-        SpawnRecorderChallenge(inst, doer)
+    local scan_started
+    inst.kei_summon_task = inst:DoPeriodicTask(2 * FRAMES, function()
+        for i = 1, RECORD_DRONE_COUNT do
+            local drone = inst.kei_record_drones and inst.kei_record_drones[i]
+            if drone == nil or not drone:IsValid() then
+                inst:StopKeiRecording(doer)
+                return
+            end
+            if scan_started == nil and not drone.kei_in_formation then
+                return
+            end
+        end
+        if scan_started == nil then
+            SetRecordDronesMode(inst, inst, "summon")
+            scan_started = GetTime()
+        elseif GetTime() - scan_started >= SUMMON_SCAN_DURATION then
+            CancelSummonTask(inst)
+            SpawnRecorderChallenge(inst, doer, point)
+        end
     end)
     Say(doer, "ANNOUNCE_KEI_RECORDING")
     return true
@@ -670,7 +777,7 @@ local function StopKeiRecording(inst, doer)
     inst.kei_recording_protocol = nil
     inst.kei_target_prefab = nil
     inst.kei_completed_protocol = nil
-    SetRecorderState(inst, "idle")
+    SetRecorderState(inst, "idle", "deactivate")
     Say(doer, "ANNOUNCE_KEI_RECORD_STOPPED")
     return true
 end
@@ -685,7 +792,7 @@ local function HarvestKeiData(inst, doer)
     end
     inst.kei_completed_protocol = nil
     inst.kei_target_prefab = nil
-    SetRecorderState(inst, "idle")
+    SetRecorderState(inst, "idle", "harvest")
     return true
 end
 
@@ -717,8 +824,7 @@ local function FinishPackUp(inst)
 end
 
 local function PlayPackUpAnimation(inst)
-    inst.AnimState:PlayAnimation(RECORDER_ANIM_DEACTIVATE)
-    inst.AnimState:PushAnimation(RECORDER_ANIM_OFF, false)
+    inst.AnimState:PlayAnimation("pack")
 
     inst.kei_packup_finish_fn = FinishPackUp
     inst:ListenForEvent("animqueueover", inst.kei_packup_finish_fn)
@@ -783,9 +889,41 @@ local function OnLoad(inst, data)
 end
 
 local function OnBuilt(inst)
-    -- 部署完成但未提交 CD 时保持未激活外观。
-    inst.AnimState:PlayAnimation(RECORDER_ANIM_OFF_APPEAR)
-    inst.AnimState:PushAnimation(RECORDER_ANIM_OFF, true)
+    PreventCharacterCollisionsWithPlacedObjects(inst)
+    -- 部署完成但未提交 CD 时保持未激活外观，并召出 3 架伴飞待命投影子机。
+    inst.AnimState:PlayAnimation("appear")
+    inst.AnimState:PushAnimation("idle", true)
+    SetRecordDronesMode(inst, inst, "standby")
+end
+
+local function GetStatus(inst)
+    return string.upper(inst.kei_state)
+end
+
+-- 沿用实验室的暖光校正，只调整外壳，保留盘面和投影各自的亮度。
+local function UpdateRecorderLighting(inst)
+    local red, _, blue = TheSim:GetAmbientColour()
+    if inst._kei_recorder_red == red and inst._kei_recorder_blue == blue then
+        return
+    end
+    inst._kei_recorder_red, inst._kei_recorder_blue = red, blue
+    local warmth = math.max(0, red - blue) / 255
+    inst.AnimState:SetSymbolLightOverride("recorder_hub", red / 255)
+    inst.AnimState:SetSymbolMultColour("recorder_hub", 1 - .55 * warmth, 1 - .32 * warmth, 1, 1)
+end
+
+local function StartRecorderLighting(inst)
+    UpdateRecorderLighting(inst)
+    if not inst._kei_recorder_light_task then
+        inst._kei_recorder_light_task = inst:DoPeriodicTask(.2, UpdateRecorderLighting)
+    end
+end
+
+local function StopRecorderLighting(inst)
+    if inst._kei_recorder_light_task then
+        inst._kei_recorder_light_task:Cancel()
+        inst._kei_recorder_light_task = nil
+    end
 end
 
 local function recorder_fn()
@@ -801,11 +939,24 @@ local function recorder_fn()
     inst.AnimState:SetBank(RECORDER_BANK)
     inst.AnimState:SetBuild(RECORDER_BUILD)
     inst.AnimState:SetScale(RECORDER_WORLD_SCALE, RECORDER_WORLD_SCALE, RECORDER_WORLD_SCALE)
-    inst.AnimState:PlayAnimation(RECORDER_ANIM_OFF, true)
+    inst.AnimState:PlayAnimation("idle", true)
+    inst.AnimState:SetSymbolLightOverride("recorder_fx_idle", .85)
+    inst.AnimState:SetSymbolLightOverride("recorder_cd", .55)
+    inst.AnimState:SetSymbolLightOverride("recorder_cd_advanced", .55)
+    inst.AnimState:SetSymbolLightOverride("recorder_fx_record", .9)
+    inst.AnimState:SetSymbolLightOverride("recorder_fx_complete", .9)
+    if not TheNet:IsDedicated() then
+        inst:ListenForEvent("entitywake", StartRecorderLighting)
+        inst:ListenForEvent("entitysleep", StopRecorderLighting)
+        if not inst:IsAsleep() then
+            StartRecorderLighting(inst)
+        end
+    end
 
     inst:AddTag("structure")
     inst:AddTag("kei_data_recorder")
 
+    Power.MakeDevicePhysics(inst, RECORDER_BANK)
     inst:SetDeploySmartRadius(DEPLOYSPACING_RADIUS[DEPLOYSPACING.DEFAULT] / 2)
     inst._kei_recorder_state = net_tinybyte(inst.GUID, "kei_data_recorder._state", "kei_recorderstatedirty")
 
@@ -817,6 +968,7 @@ local function recorder_fn()
     end
 
     inst:AddComponent("inspectable")
+    inst.components.inspectable.getstatus = GetStatus
     inst:AddComponent("lootdropper")
     inst.components.lootdropper:SetLoot({ "transistor" })
 
@@ -835,12 +987,17 @@ local function recorder_fn()
 
     inst:ListenForEvent("onbuilt", OnBuilt)
     inst:ListenForEvent("onremove", ClearRecordDrones)
+    inst:ListenForEvent("onremove", ClearForceField)
     inst:ListenForEvent("onremove", CancelSummonTask)
     inst:ListenForEvent("onremove", CancelNoPlayersCheck)
     inst:ListenForEvent("onremove", RemoveSummonedTarget)
 
     inst.OnSave = OnSave
     inst.OnLoad = OnLoad
+
+    inst.OnEntitySleep = OnRecorderSleep
+    inst.OnEntityWake = RestoreStandbyDrones
+    inst:DoTaskInTime(0, RestoreStandbyDrones)
 
     return inst
 end
@@ -851,70 +1008,98 @@ local function kit_postinit(inst)
 end
 
 local function UpdateRecordDronePosition(inst)
-    local target = inst.kei_target
-    if target == nil
-        or not target:IsValid()
-        or (target.components.health ~= nil and target.components.health:IsDead())
-    then
+    local recorder = inst.kei_recorder
+    if recorder == nil or not recorder:IsValid() then
         inst:Remove()
         return
     end
 
-    local tx, ty, tz = target.Transform:GetWorldPosition()
-    local radius = math.max(RECORD_DRONE_BASE_RADIUS, target:GetPhysicsRadius(0) + 2)
-    local angle = (inst.kei_base_angle or 0)
-        + GetTime() * RECORD_DRONE_ROTATE_SPEED
-        + ((inst.kei_index or 1) - 1) * TWOPI / RECORD_DRONE_COUNT
+    local mode = inst.kei_drone_mode or "standby"
+    local target = inst.kei_target
+    if mode == "scan"
+        and (target == nil
+            or not target:IsValid()
+            or (target.components.health ~= nil and target.components.health:IsDead()))
+    then
+        target = recorder
+        mode = "standby"
+        local now = GetTime()
+        inst.kei_base_angle = inst.kei_base_angle + (now - inst.kei_orbit_since) * DRONE_ORBIT.scan.speed
+        inst.kei_orbit_since = now
+        inst.kei_target = recorder
+        inst.kei_drone_mode = "standby"
+        inst.AnimState:PlayAnimation("debuffscan_pst")
+        inst.AnimState:PushAnimation("idle_loop", true)
+    elseif target == nil or not target:IsValid() then
+        target = recorder
+    end
 
-    inst.Transform:SetPosition(tx + math.cos(angle) * radius, 0, tz + math.sin(angle) * radius)
+    local tx, ty, tz = target.Transform:GetWorldPosition()
+    if (mode == "approach" or mode == "summon") and recorder.kei_spawn_point ~= nil then
+        tx, ty, tz = recorder.kei_spawn_point:Get()
+    end
+    local orbit = DRONE_ORBIT[mode]
+    local radius = orbit.radius
+    if mode == "scan" then
+        radius = math.max(radius, target:GetPhysicsRadius(0) + 2)
+    end
+
+    local angle = inst.kei_base_angle + (GetTime() - inst.kei_orbit_since) * orbit.speed
+        + (inst.kei_index - 1) * DRONE_SPACING
+
+    local dest_x = tx + math.cos(angle) * radius
+    local dest_z = tz + math.sin(angle) * radius
+    local cx, _, cz = inst.Transform:GetWorldPosition()
+    local dx = dest_x - cx
+    local dz = dest_z - cz
+    local distance = math.sqrt(dx * dx + dz * dz)
+    if mode == "approach" then
+        inst.kei_in_formation = distance <= .15
+    end
+    local step = math.min(.14, DRONE_FLIGHT_SPEED * FRAMES / math.max(distance, .001))
+    inst.Transform:SetPosition(cx + dx * step, 0, cz + dz * step)
     inst:FacePoint(tx, ty, tz)
 end
 
 local function RecordDroneOnRemove(inst)
-    if inst.kei_target ~= nil and inst.kei_target_removed_fn ~= nil then
-        inst:RemoveEventCallback("onremove", inst.kei_target_removed_fn, inst.kei_target)
-    end
-    inst.kei_target = nil
-    inst.kei_target_removed_fn = nil
     if inst.kei_orbit_task ~= nil then
         inst.kei_orbit_task:Cancel()
         inst.kei_orbit_task = nil
     end
+    inst.kei_target = nil
+    inst.kei_recorder = nil
 end
 
-local function SetRecordTarget(inst, target, index, base_angle)
-    RecordDroneOnRemove(inst)
-    inst.kei_target = target
+local function SetRecorderOrbit(inst, recorder, target, index, base_angle, mode)
+    inst.kei_recorder = recorder
+    inst.kei_target = target or recorder
     inst.kei_index = index or 1
     inst.kei_base_angle = base_angle or 0
-    inst.kei_target_removed_fn = function()
-        if inst:IsValid() then
-            inst:Remove()
+    inst.kei_orbit_since = GetTime()
+
+    inst.kei_in_formation = false
+    local prev_mode = inst.kei_drone_mode
+    inst.kei_drone_mode = mode or "standby"
+
+    if prev_mode ~= inst.kei_drone_mode then
+        if inst.kei_drone_mode == "summon" or inst.kei_drone_mode == "scan" then
+            if prev_mode ~= "summon" and prev_mode ~= "scan" then
+                inst.AnimState:PlayAnimation("debuffscan_pre")
+                inst.AnimState:PushAnimation("debuffscan_loop", true)
+            end
+        else
+            if prev_mode == "summon" or prev_mode == "scan" then
+                inst.AnimState:PlayAnimation("debuffscan_pst")
+                inst.AnimState:PushAnimation("idle_loop", true)
+            else
+                inst.AnimState:PlayAnimation("idle_loop", true)
+            end
         end
     end
-    inst:ListenForEvent("onremove", inst.kei_target_removed_fn, target)
-    UpdateRecordDronePosition(inst)
-    inst.kei_orbit_task = inst:DoPeriodicTask(FRAMES, UpdateRecordDronePosition)
-end
 
-local function CreateRecordDroneShadowFx()
-    local inst = CreateEntity()
-
-    inst:AddTag("DECOR")
-    inst:AddTag("NOCLICK")
-    inst.persists = false
-
-    inst.entity:AddTransform()
-    inst.entity:AddAnimState()
-    inst.entity:AddFollower()
-
-    inst.AnimState:SetBank("wx78_shadowdrone_harvester")
-    inst.AnimState:SetBuild("wx78_shadowdrone_harvester")
-    inst.AnimState:PlayAnimation("fx_shadow_loop", true)
-    inst.AnimState:SetMultColour(1, 1, 1, 0.5)
-    inst.AnimState:UsePointFiltering(true)
-
-    return inst
+    if inst.kei_orbit_task == nil then
+        inst.kei_orbit_task = inst:DoPeriodicTask(FRAMES, UpdateRecordDronePosition)
+    end
 end
 
 local function record_drone_fn()
@@ -927,27 +1112,22 @@ local function record_drone_fn()
     inst.entity:AddNetwork()
 
     inst.Transform:SetEightFaced()
-    inst.DynamicShadow:SetSize(1.2, 0.75)
+    inst.DynamicShadow:SetSize(.62, .4)
 
+    -- 复用原版 8 朝向无人机骨架，使用专属千禧白/青粉全息投影子机贴图包。
     inst.AnimState:SetBank("wx78_shadowdrone_debuffer")
-    inst.AnimState:SetBuild("wx78_shadowdrone_debuffer")
-    inst.AnimState:PlayAnimation("debuffscan_pre")
-    inst.AnimState:PushAnimation("debuffscan_loop", true)
-    inst.AnimState:SetSymbolLightOverride("fx_scan_parts", 0.15)
-    inst.AnimState:OverrideSymbol("wx78_shadow_explode", "wx78_shadowdrone_harvester", "wx78_shadow_explode")
+    inst.AnimState:SetBuild("kei_record_drone")
+    inst.AnimState:SetScale(.6, .6, .6)
+    inst.AnimState:PlayAnimation("idle_loop", true)
+    inst.AnimState:SetSymbolLightOverride("fx_scan_parts", 0.9)
+    inst.AnimState:SetSymbolMultColour("fx_scan_parts", 1, 1, 1, .62)
+    inst.AnimState:SetSymbolLightOverride("shadowdrone_prop_parts", 0.7)
 
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
     inst:AddTag("NOBLOCK")
     inst:AddTag("flying")
-    inst:AddTag("shadow_aligned")
     inst:AddTag("kei_record_drone")
-
-    if not TheNet:IsDedicated() then
-        inst.fx = CreateRecordDroneShadowFx()
-        inst.fx.entity:SetParent(inst.entity)
-        inst.fx.Follower:FollowSymbol(inst.GUID, "FOLLOW_SHADOW", 0, 0, 0, true)
-    end
 
     inst.entity:SetPristine()
 
@@ -956,7 +1136,7 @@ local function record_drone_fn()
     end
 
     inst.persists = false
-    inst.SetRecordTarget = SetRecordTarget
+    inst.SetRecorderOrbit = SetRecorderOrbit
     inst.OnRemoveEntity = RecordDroneOnRemove
 
     return inst
@@ -964,6 +1144,7 @@ end
 
 -- 同时返回结构 prefab、部署包 prefab 和 placer。
 local prefab_deps = {
+    "kei_recorder_grid_fx",
     "kei_record_drone",
     "wagpunk_cagewall",
     "wagpunk_arena_collision",
@@ -983,6 +1164,7 @@ for _, def in ipairs(CombatProtocolDefs.COMBAT_PROTOCOL_LIST) do
 end
 
 return Prefab("kei_data_recorder", recorder_fn, assets, prefab_deps),
+    Prefab("kei_recorder_grid_fx", grid_fn, { Asset("SHADER", GRID_SHADER) }),
     Prefab("kei_record_drone", record_drone_fn, assets),
     MakeDeployableKitItem(
         "kei_data_recorder_item",
@@ -998,4 +1180,4 @@ return Prefab("kei_data_recorder", recorder_fn, assets, prefab_deps),
         nil,
         kit_postinit
     ),
-    MakePlacer("kei_data_recorder_item_placer", RECORDER_BANK, RECORDER_BUILD, RECORDER_ANIM_OFF, false, nil, nil, nil, nil, "eight")
+    MakePlacer("kei_data_recorder_item_placer", RECORDER_BANK, RECORDER_BUILD, "idle", false, nil, nil, RECORDER_WORLD_SCALE, nil, "eight")

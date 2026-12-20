@@ -48,6 +48,47 @@ if not TheNet:IsDedicated() then
         self.kei_rotor_power_background:MoveToBack()
         self.kei_rotor_power_percent = 1
 
+        local atlas = "images/hud/kei_survey_hint.xml"
+        local corners = self:AddChild(Image(atlas, "corners.tex"))
+        corners:SetSize(68, 68)
+        corners:SetClickable(false)
+        corners:Hide()
+        local signal = self:AddChild(Image(atlas, "kei_survey_hint.tex"))
+        signal:SetSize(26, 26)
+        signal:SetPosition(19, 19)
+        signal:SetClickable(false)
+        local player = ThePlayer
+        local flag = player and player._kei_near_unscanned
+        local active = flag and flag:value() or false
+        if not active then signal:Hide() end
+        local started
+        function corners:OnUpdate()
+            local phase = (GetStaticTime() - started) / .55
+            if phase >= 2 then
+                self:StopUpdating()
+                self:Hide()
+                return
+            end
+            self:SetTint(1, 1, 1, math.sin(math.pi * phase) ^ 2)
+        end
+        if flag then
+            self.inst:ListenForEvent("kei_near_unscanned_dirty", function()
+                if active == flag:value() then return end
+                active = flag:value()
+                if active then
+                    signal:Show()
+                    started = GetStaticTime()
+                    corners:Show()
+                    corners:OnUpdate()
+                    corners:StartUpdating()
+                else
+                    signal:Hide()
+                    corners:StopUpdating()
+                    corners:Hide()
+                end
+            end, player)
+        end
+
         local old_start_drag = self.StartDrag
         self.StartDrag = function(tile, ...)
             local result = old_start_drag(tile, ...)

@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Atlas>
+  <Texture filename="kei_temperature_sensor_panel.tex" />
+  <Elements>
+    <Element name="panel.tex" u1="0.00390625" u2="0.609375" v1="0.1875" v2="0.9921875" />
+    <Element name="setpoint.tex" u1="0.6259765625" u2="0.6474609375" v1="0.94921875" v2="0.9765625" />
+    <Element name="column.tex" u1="0.6572265625" u2="0.6689453125" v1="0.9453125" v2="0.9765625" />
+  </Elements>
+</Atlas>

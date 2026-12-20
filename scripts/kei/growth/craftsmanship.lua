@@ -50,5 +50,29 @@ local function AddCraftsmanshipToStategraph(sg)
     end
 end
 
+local function WrapLoadedWilsonStategraphs(inst)
+    if inst ~= nil and inst.sg ~= nil and inst.sg.sg ~= nil then
+        AddCraftsmanshipToStategraph(inst.sg.sg)
+    end
+    local loaded = package ~= nil and package.loaded or nil
+    if type(loaded) == "table" then
+        local wilson_sg = loaded["stategraphs/SGwilson"]
+        if type(wilson_sg) == "table" then
+            AddCraftsmanshipToStategraph(wilson_sg)
+        end
+        local wilson_client_sg = loaded["stategraphs/SGwilson_client"]
+        if type(wilson_client_sg) == "table" then
+            AddCraftsmanshipToStategraph(wilson_client_sg)
+        end
+    end
+end
+
 AddStategraphPostInit("wilson", AddCraftsmanshipToStategraph)
 AddStategraphPostInit("wilson_client", AddCraftsmanshipToStategraph)
+
+-- 低优先级模组（如棱镜、能力勋章）的 ActionHandler 会在凯伊之后注册。
+-- 角色入场与客户端激活后再补扫一次，利用 _kei_craftsmanship_wrapped 保证幂等。
+AddPrefabPostInit("kei", function(inst)
+    inst:DoTaskInTime(0, WrapLoadedWilsonStategraphs)
+    inst:ListenForEvent("playeractivated", WrapLoadedWilsonStategraphs)
+end)

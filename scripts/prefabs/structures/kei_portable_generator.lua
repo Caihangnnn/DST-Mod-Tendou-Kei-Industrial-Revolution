@@ -1,8 +1,11 @@
 local Generator = require("kei/power/portable_generators")
+local Power = require("kei/power/system")
 local Charging = require("kei/power/generator_charging")
 local Cores = require("kei/power/generator_cores")
 
-local BANK = "kei_portable_generator"
+local Skin = require("kei/skins/floorlamp")
+local STYLE = Skin.PORTABLE
+local BANK = STYLE.DEVICE
 local KIT = BANK .. "_item"
 local assets = {
     Asset("ANIM", "anim/kei_portable_generator.zip"),
@@ -29,12 +32,12 @@ local function PackUp(inst, doer)
     if kit == nil then return end
     local pt = inst:GetPosition()
     kit.Transform:SetPosition(pt:Get())
+    Skin.Set(kit, Skin.IsEnabled(inst))
     Charging.SetAvailable(inst, false)
     inst.components.kei_generator_coreholder:TransferTo(kit.components.kei_generator_coreholder)
     local inventory = doer.components.inventory
     local carry = inventory ~= nil and inventory:CanAcceptCount(kit, 1) > 0
     Generator.PlayCollapse(inst, kit, carry)
-    kit.SoundEmitter:PlaySound("meta4/winona_battery/battery_high_collapse")
     if carry then inventory:GiveItem(kit, nil, pt) end
     inst:Remove()
 end
@@ -55,10 +58,10 @@ local function OnDeploy(kit, pt, deployer)
     inst.Physics:SetCollides(false)
     inst.Physics:Teleport(pt.x, 0, pt.z)
     inst.Physics:SetCollides(true)
+    Skin.Set(inst, Skin.IsEnabled(kit))
     kit.components.kei_generator_coreholder:TransferTo(inst.components.kei_generator_coreholder)
     inst.AnimState:PlayAnimation("deploy")
     inst.AnimState:PushAnimation(Cores.GetName(inst) ~= nil and "idle_charge" or "idle_empty", true)
-    inst.SoundEmitter:PlaySound("meta4/winona_battery/battery_high_deploy")
     PreventCharacterCollisionsWithPlacedObjects(inst)
     kit:Remove()
 end
@@ -81,8 +84,7 @@ local function CreateGenerator(packed)
         inst:ListenForEvent("floater_startfloating", function() inst.AnimState:Hide("ground_contact") end)
         inst:ListenForEvent("floater_stopfloating", function() inst.AnimState:Show("ground_contact") end)
     else
-        inst:SetPhysicsRadiusOverride(.8)
-        MakeObstaclePhysics(inst, inst.physicsradiusoverride)
+        Power.MakeDevicePhysics(inst, BANK)
         inst:SetDeploySmartRadius(DEPLOYSPACING_RADIUS[DEPLOYSPACING.PLACER_DEFAULT] / 2)
         inst:AddTag("structure")
         inst:AddTag("trader")
@@ -91,12 +93,17 @@ local function CreateGenerator(packed)
         inst.MiniMapEntity:SetIcon(BANK .. ".png")
         inst.candismantle = Generator.CanPackUp
     end
+    Skin.Attach(inst, STYLE)
     inst.entity:SetPristine()
     if not TheWorld.ismastersim then return inst end
     inst:AddComponent("inspectable")
     inst:AddComponent("kei_generator_coreholder")
     inst.RefreshKeiGenerator = Generator.Refresh
+    inst.SwapKeiGeneratorSkin = Generator.SwapSkin
+    inst.OnSave = Skin.Save
+    inst.OnLoad = Skin.Load
     if packed then
+        inst.onPreBuilt = Skin.OnPreBuilt
         inst:AddComponent("inventoryitem")
         inst:AddComponent("deployable")
         inst.components.deployable.restrictedtag = "kei"
@@ -127,9 +134,9 @@ local function CreateGenerator(packed)
     return inst
 end
 
-local function PlacerPostInit(placer)
+local function PlacerPostInit(placer, lotus)
     local last
-    Generator.SetPlacerCore(placer.AnimState, 0)
+    Generator.SetPlacerCore(placer.AnimState, 0, lotus)
     placer.components.placer.onupdatetransform = function(inst)
         local item = inst.components.placer.invobject
         if ThePlayer ~= nil and ThePlayer == inst.components.placer.builder then
@@ -140,11 +147,15 @@ local function PlacerPostInit(placer)
         local id = item ~= nil and item._kei_core_id ~= nil and item._kei_core_id:value() or 0
         if id ~= last then
             last = id
-            Generator.SetPlacerCore(inst.AnimState, id)
+            Generator.SetPlacerCore(inst.AnimState, id, lotus)
         end
     end
 end
 
 return Prefab(BANK, function() return CreateGenerator(false) end, assets, prefabs),
     Prefab(KIT, function() return CreateGenerator(true) end, assets),
-    MakePlacer(KIT .. "_placer", BANK, BANK, "idle_placer", nil, nil, nil, nil, nil, nil, PlacerPostInit)
+    Skin.MakePrefab(BANK, STYLE.BUILD),
+    Skin.MakePrefab(KIT, STYLE.ICON),
+    MakePlacer(KIT .. "_placer", BANK, BANK, "idle_placer", nil, nil, nil, nil, nil, nil, PlacerPostInit),
+    MakePlacer(STYLE.ICON .. "_placer", STYLE.BUILD, STYLE.BUILD, "idle_placer", nil, nil, nil, nil, nil, nil,
+        function(inst) PlacerPostInit(inst, true) end)

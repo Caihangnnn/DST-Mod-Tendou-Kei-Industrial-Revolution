@@ -19,6 +19,7 @@ end
 -- 配置完整度（生命值）
 function Integrity.Configure(inst)
     if inst.components.health ~= nil then
+        inst.components.health.disable_penalty = true
         inst.components.health:SetMaxHealth(Integrity.GetBaseMax())
     end
 end

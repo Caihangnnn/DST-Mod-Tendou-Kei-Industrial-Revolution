@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Atlas>
+  <Texture filename="kei_research_tree.tex" />
+  <Elements>
+    <Element name="idle.tex" u1="0.015625" u2="0.234375" v1="0.53125" v2="0.96875" />
+    <Element name="idle_focus.tex" u1="0.015625" u2="0.234375" v1="0.03125" v2="0.46875" />
+    <Element name="active.tex" u1="0.265625" u2="0.484375" v1="0.53125" v2="0.96875" />
+    <Element name="active_focus.tex" u1="0.265625" u2="0.484375" v1="0.03125" v2="0.46875" />
+    <Element name="complete.tex" u1="0.515625" u2="0.734375" v1="0.53125" v2="0.96875" />
+    <Element name="complete_focus.tex" u1="0.515625" u2="0.734375" v1="0.03125" v2="0.46875" />
+    <Element name="tap.tex" u1="0.765625" u2="0.828125" v1="0.84375" v2="0.96875" />
+    <Element name="tap_lit.tex" u1="0.765625" u2="0.828125" v1="0.65625" v2="0.78125" />
+    <Element name="bend.tex" u1="0.875" u2="0.921875" v1="0.875" v2="0.96875" />
+  </Elements>
+</Atlas>

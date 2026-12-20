@@ -1,0 +1,18 @@
+<Atlas>
+  <Texture filename="kei_alice_toolbar.tex" />
+  <Elements>
+    <Element name="housing.tex" u1="0.005859375" u2="0.708984375" v1="0.71484375" v2="0.98828125" />
+    <Element name="takeout_normal.tex" u1="0.720703125" u2="0.896484375" v1="0.81640625" v2="0.98828125" />
+    <Element name="takeout_hover.tex" u1="0.005859375" u2="0.181640625" v1="0.51953125" v2="0.69140625" />
+    <Element name="takeout_down.tex" u1="0.193359375" u2="0.369140625" v1="0.51953125" v2="0.69140625" />
+    <Element name="takeout_off.tex" u1="0.380859375" u2="0.556640625" v1="0.51953125" v2="0.69140625" />
+    <Element name="store_normal.tex" u1="0.568359375" u2="0.744140625" v1="0.51953125" v2="0.69140625" />
+    <Element name="store_hover.tex" u1="0.755859375" u2="0.931640625" v1="0.51953125" v2="0.69140625" />
+    <Element name="store_down.tex" u1="0.005859375" u2="0.181640625" v1="0.32421875" v2="0.49609375" />
+    <Element name="store_off.tex" u1="0.193359375" u2="0.369140625" v1="0.32421875" v2="0.49609375" />
+    <Element name="sort_normal.tex" u1="0.380859375" u2="0.556640625" v1="0.32421875" v2="0.49609375" />
+    <Element name="sort_hover.tex" u1="0.568359375" u2="0.744140625" v1="0.32421875" v2="0.49609375" />
+    <Element name="sort_down.tex" u1="0.755859375" u2="0.931640625" v1="0.32421875" v2="0.49609375" />
+    <Element name="sort_off.tex" u1="0.005859375" u2="0.181640625" v1="0.12890625" v2="0.30078125" />
+  </Elements>
+</Atlas>

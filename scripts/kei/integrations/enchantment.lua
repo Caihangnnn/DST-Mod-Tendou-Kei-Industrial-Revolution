@@ -25,17 +25,40 @@ local function CopyEnchantments(enchantments)
     return #result > 0 and result or nil
 end
 
-function Enchantment.GetKey(enchantments)
+local function CopyGems(gems)
+    if type(gems) ~= "table" then
+        return nil
+    end
+
+    local result = {}
+    for _, gem_name in ipairs(gems) do
+        if type(gem_name) == "string" and gem_name ~= "" then
+            table.insert(result, gem_name)
+        end
+    end
+    return #result > 0 and result or nil
+end
+
+Enchantment.CopyGems = CopyGems
+
+function Enchantment.GetKey(enchantments, gems)
     local copied = CopyEnchantments(enchantments)
-    if copied == nil then
+    local copied_gems = CopyGems(gems)
+    if copied == nil and copied_gems == nil then
         return ""
     end
 
     local parts = {}
-    for _, enchantment in ipairs(copied) do
-        table.insert(parts, tostring(enchantment.name) .. "=" .. tostring(enchantment.value))
+    if copied ~= nil then
+        for _, enchantment in ipairs(copied) do
+            table.insert(parts, tostring(enchantment.name) .. "=" .. tostring(enchantment.value))
+        end
     end
-    return table.concat(parts, "|")
+    local key = table.concat(parts, "|")
+    if copied_gems ~= nil then
+        key = key .. "##" .. table.concat(copied_gems, ",")
+    end
+    return key
 end
 
 local function EnsureComponent(inst)
@@ -62,34 +85,65 @@ function Enchantment.Capture(inst)
     return component ~= nil and CopyEnchantments(component.equip_buff_list) or nil
 end
 
-function Enchantment.Apply(inst, enchantments)
+function Enchantment.CaptureGems(inst)
+    if TUNING.KEI_ANALYSIS_RECORD_ENCHANT ~= true then
+        return nil
+    end
+
+    local component = GetComponent(inst)
+    return component ~= nil and CopyGems(component.gems_list) or nil
+end
+
+function Enchantment.Apply(inst, enchantments, gems)
     if TUNING.KEI_ANALYSIS_RECORD_ENCHANT ~= true then
         return false
     end
 
     local copied = CopyEnchantments(enchantments)
-    if copied == nil then
+    local copied_gems = CopyGems(gems)
+    if copied == nil and copied_gems == nil then
         return false
     end
 
     local component = EnsureComponent(inst)
-    if component == nil or component.AddEquipBuff == nil then
+    if component == nil then
         return false
     end
 
-    -- Analysis CDs can call SetAnalysisData during both creation and loading;
-    -- the component may already have restored its own saved list.
-    if type(component.equip_buff_list) == "table" and #component.equip_buff_list > 0 then
-        return true
+    local applied = false
+
+    if copied ~= nil and component.AddEquipBuff ~= nil then
+        -- Analysis CDs can call SetAnalysisData during both creation and loading;
+        -- the component may already have restored its own saved list.
+        if type(component.equip_buff_list) == "table" and #component.equip_buff_list > 0 then
+            applied = true
+        else
+            if component.SetEquipBuffLimit ~= nil then
+                component:SetEquipBuffLimit(math.min(#copied, MAX_ENCHANTS))
+            end
+            for _, enchantment in ipairs(copied) do
+                component:AddEquipBuff(enchantment.name, enchantment.value)
+            end
+            applied = true
+        end
     end
 
-    if component.SetEquipBuffLimit ~= nil then
-        component:SetEquipBuffLimit(math.min(#copied, MAX_ENCHANTS))
+    -- 兼容附魔 2.0 镶嵌宝石栏（gems_list），在附魔 1.0 下自动跳过。
+    if copied_gems ~= nil and component.AddNewGem ~= nil then
+        if type(component.gems_list) == "table" and #component.gems_list > 0 then
+            applied = true
+        else
+            local count = #copied_gems
+            component.gem_max_limit = math.max(tonumber(component.gem_max_limit) or 0, count)
+            component.gem_current_limit = math.max(tonumber(component.gem_current_limit) or 0, count)
+            for _, gem_name in ipairs(copied_gems) do
+                component:AddNewGem(gem_name)
+            end
+            applied = true
+        end
     end
-    for _, enchantment in ipairs(copied) do
-        component:AddEquipBuff(enchantment.name, enchantment.value)
-    end
-    return true
+
+    return applied
 end
 
     -- Preserve the source equipment callbacks, then add the enchantment callbacks.
@@ -100,6 +154,33 @@ function Enchantment.InstallVirtualArmorCallbacks(inst)
     if component == nil or equippable == nil or component.HandleEquipBuffToPlayer == nil then
         return
     end
+
+    -- 保留原装备回调时，hh_equip 自身已经 hook 过一次 HandleEquipBuffToPlayer；
+    -- 加一层幂等状态锁，保证虚拟护甲穿一次只生效一次、卸一次只移除一次。
+    if not component._kei_virtual_buff_guarded then
+        component._kei_virtual_buff_guarded = true
+        local old_handle = component.HandleEquipBuffToPlayer
+        component.HandleEquipBuffToPlayer = function(comp, owner, equip_bool, ...)
+            local want_active = equip_bool == true
+            if want_active then
+                if comp._kei_virtual_buff_active then
+                    return
+                end
+                comp._kei_virtual_buff_active = true
+            else
+                if not comp._kei_virtual_buff_active then
+                    return
+                end
+                comp._kei_virtual_buff_active = false
+            end
+            return old_handle(comp, owner, equip_bool, ...)
+        end
+    end
+
+    if equippable._kei_virtual_enchant_callbacks_installed then
+        return
+    end
+    equippable._kei_virtual_enchant_callbacks_installed = true
 
     local source_on_equip = equippable.onequipfn
     local source_on_unequip = equippable.onunequipfn

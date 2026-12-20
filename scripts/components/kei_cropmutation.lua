@@ -36,8 +36,21 @@ function CropMutation:Sync()
     end
     if self.mask > 0 then
         self.inst:AddTag("kei_mutant_crop")
+        -- 防止棱镜、Auto Stack 等绕过 CanStackWith 的自动堆叠把变异种子合并进普通种子。
+        if self.inst.components.stackable ~= nil then
+            self.inst:AddTag("no_autostack_all")
+            if not self.inst.legiontag_goldenloot then
+                self.inst.legiontag_goldenloot = true
+                self.inst._kei_no_legion_autostack = true
+            end
+        end
     else
         self.inst:RemoveTag("kei_mutant_crop")
+        self.inst:RemoveTag("no_autostack_all")
+        if self.inst._kei_no_legion_autostack then
+            self.inst.legiontag_goldenloot = nil
+            self.inst._kei_no_legion_autostack = nil
+        end
     end
     self.inst:PushEvent("kei_cropmutationdirty")
 end

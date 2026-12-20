@@ -1,23 +1,16 @@
 local Widget = require("widgets/widget")
 local Image = require("widgets/image")
-local ImageButton = require("widgets/imagebutton")
+local Skin = require("widgets/kei_container_frame")
 local ProtocolSlotUnlocks = require("kei/protocols/slot_unlocks")
 local ProtocolContainers = require("kei/protocols/containers")
 local MINI_ALICE_WIDGET = require("containers").params.kei_mini_alice_box.widget
 
--- Alice and this panel share toprow_inv. Match its rendered 64px slots and
--- row spacing after ContainerWidget's .6 base scale and Alice's own scale.
-local ALICE_SCALE = .6 * (MINI_ALICE_WIDGET.scale or 1)
-local SLOT_SIZE = 64 * ALICE_SCALE
-local SLOT_SPACING = (MINI_ALICE_WIDGET.slotpos[2].x - MINI_ALICE_WIDGET.slotpos[1].x) * ALICE_SCALE
+-- Use the same pitch as the preset box so the orbits clear one another.
+local binder_slots = require("containers").params.kei_protocol_binder.widget.slotpos
+local SLOT_SPACING = binder_slots[2] and (binder_slots[1].y - binder_slots[2].y) or 80
 local FIRST_ROW_Y = MINI_ALICE_WIDGET.pos.y
-local TOGGLE_WIDTH, TOGGLE_HEIGHT = 40, 28
 local SLIDE_TIME = .2
-local ICON_PATH = "images/hud/kei_protocol_slot_"
-local PANEL_ATLAS = "images/hud/kei_protocol_panel.xml"
 local PANEL_PADDING = 8
-local PANEL_WIDTH = SLOT_SIZE + PANEL_PADDING * 2
-local PANEL_CAP_HEIGHT = PANEL_WIDTH * .375
 
 local KeiProtocolSidebar = Class(Widget, function(self, owner, controls)
     Widget._ctor(self, "KeiProtocolSidebar")
@@ -28,22 +21,12 @@ local KeiProtocolSidebar = Class(Widget, function(self, owner, controls)
     self.rows = {}
     self.request_time = 0
 
-    -- The frame is artwork only. Slots and the arrow keep their own input.
-    self.background = self:AddChild(Widget("protocol_panel_background"))
-    self.background:SetClickable(false)
-    self.background_middle = self.background:AddChild(Image(PANEL_ATLAS, "kei_protocol_panel_middle.tex"))
-    self.background_top = self.background:AddChild(Image(PANEL_ATLAS, "kei_protocol_panel_top.tex"))
-    self.background_bottom = self.background:AddChild(Image(PANEL_ATLAS, "kei_protocol_panel_bottom.tex"))
-    for _, part in ipairs({ self.background_middle, self.background_top, self.background_bottom }) do
-        part:SetClickable(false)
-    end
-    self.background_top:SetSize(PANEL_WIDTH, PANEL_CAP_HEIGHT)
-    self.background_bottom:SetSize(PANEL_WIDTH, PANEL_CAP_HEIGHT)
+    self.background = self:AddChild(Skin("rail"))
 
-    for index = 1, ProtocolSlotUnlocks.GetHardMaxSlots() do
+    for index = 1, ProtocolSlotUnlocks.GetMaxSlots() do
         local row = self:AddChild(Widget("protocol_slot_" .. index))
-        row.placeholder = row:AddChild(Image(ICON_PATH .. "locked.xml", "kei_protocol_slot_locked.tex"))
-        row.placeholder:SetSize(SLOT_SIZE, SLOT_SIZE)
+        row.placeholder = row:AddChild(Image("images/hud.xml", "inv_slot.tex"))
+        self.slot_art_size = row.placeholder:GetSize()
         -- Consume clicks while locked, or while the real container is arriving.
         row.placeholder.OnControl = function(_, control)
             return control == CONTROL_ACCEPT or control == CONTROL_SECONDARY
@@ -51,12 +34,6 @@ local KeiProtocolSidebar = Class(Widget, function(self, owner, controls)
         if index > 1 then row:Hide() end
         self.rows[index] = row
     end
-
-    self.toggle = self:AddChild(ImageButton("images/ui.xml", "arrow2_up.tex", "arrow2_up_over.tex", "arrow2_up_down.tex", "arrow2_up_down.tex"))
-    self.toggle.scale_on_focus = false
-    self.toggle:ForceImageSize(TOGGLE_WIDTH, TOGGLE_HEIGHT)
-    self.toggle:SetHoverText("展开协议槽\n或右键冒险手记")
-    self.toggle:SetOnClick(function() self:SetExpanded(not self.expanded) end)
 
     local refresh = function() self:RefreshSlots() end
     self.inst:ListenForEvent("kei_protocol_containers_dirty", refresh, owner)
@@ -109,25 +86,16 @@ function KeiProtocolSidebar:UpdateSlotLayout()
         row:SetPosition(self:GetSlotPosition(index))
         if index == 1 or self.slide > 0 then row:Show() else row:Hide() end
         if row.widget ~= nil and row.widget.inst:IsValid() and row.widget.isopen then
-            -- The inventory parent supplies the scale for every slot and arrow.
+            -- The inventory parent supplies the scale for every slot.
             row.widget:CancelScaleTo()
             row.widget:SetScale(1)
             row.widget:RefreshPosition()
             if index <= unlocked and row:IsVisible() then row.widget:Show() else row.widget:Hide() end
         end
     end
-    local arrow_y = (SLOT_SIZE + TOGGLE_HEIGHT) * .5 + (#self.rows - 1) * SLOT_SPACING * self.slide
-    self.toggle:SetPosition(0, arrow_y, 0)
-
-    -- Keep both caps intact while the middle stretches with the slots. The
-    -- upper bound includes the separate arrow, even in the one-slot state.
-    local bottom = -SLOT_SIZE * .5 - PANEL_PADDING
-    local top = arrow_y + TOGGLE_HEIGHT * .5 + PANEL_PADDING
-    self.background_top:SetPosition(0, top - PANEL_CAP_HEIGHT * .5, 0)
-    self.background_bottom:SetPosition(0, bottom + PANEL_CAP_HEIGHT * .5, 0)
-    self.background_middle:SetPosition(0, (top + bottom) * .5, 0)
-    -- Overlap half a pixel under each cap to avoid seams at fractional scales.
-    self.background_middle:SetSize(PANEL_WIDTH, top - bottom - PANEL_CAP_HEIGHT * 2 + 1)
+    local bottom = -self.slot_art_size * .5 - PANEL_PADDING
+    local top = self:GetSlotPosition(#self.rows).y - bottom
+    self.background:SetBounds(self.slot_art_size + PANEL_PADDING * 2, bottom, top)
 end
 
 function KeiProtocolSidebar:RequestContainers()
@@ -138,14 +106,8 @@ function KeiProtocolSidebar:RequestContainers()
     end
 end
 
-function KeiProtocolSidebar:SetExpanded(expanded, instant)
-    self.expanded = expanded == true
-    local direction = self.expanded and "down" or "up"
-    self.toggle:SetTextures("images/ui.xml", "arrow2_" .. direction .. ".tex",
-        "arrow2_" .. direction .. "_over.tex", "arrow2_" .. direction .. "_down.tex", "arrow2_" .. direction .. "_down.tex")
-    self.toggle:ForceImageSize(TOGGLE_WIDTH, TOGGLE_HEIGHT)
-    self.toggle:SetHoverText((self.expanded and "收起协议槽" or "展开协议槽") .. "\n或右键冒险手记")
-    if instant then self.slide = self.expanded and 1 or 0 end
+function KeiProtocolSidebar:ToggleExpanded()
+    self.expanded = not self.expanded
 
     local inventorybar = self.controls.inv
     local active = inventorybar.active_slot
@@ -191,7 +153,6 @@ function KeiProtocolSidebar:AttachContainerWidget(widget, container)
             local slot = widget.inv[1]
             if slot ~= nil then
                 slot._kei_protocol_sidebar_index = index
-                slot.bgimage:SetSize(SLOT_SIZE, SLOT_SIZE)
             end
             row.placeholder:Hide()
             if row:IsVisible() then widget:Show() else widget:Hide() end
@@ -209,8 +170,7 @@ function KeiProtocolSidebar:RefreshSlots()
         local state = index <= unlocked and "unlocked" or "locked"
         if row.state ~= state then
             row.state = state
-            row.placeholder:SetTexture(ICON_PATH .. state .. ".xml", "kei_protocol_slot_" .. state .. ".tex")
-            row.placeholder:SetSize(SLOT_SIZE, SLOT_SIZE)
+            Skin.SetProtocolSlotTexture(row.placeholder, state)
             row.placeholder:SetHoverText("协议槽 " .. index .. (state == "locked" and "（未解锁）" or ""))
         end
         local container = ProtocolContainers.Get(self.owner, index)
@@ -235,7 +195,6 @@ function KeiProtocolSidebar:OnUpdate(dt)
             self:RefreshPosition()
             self.request_time = 0
         else
-            self:SetExpanded(false, true)
             self:Hide()
             self:UpdateSlotLayout()
         end

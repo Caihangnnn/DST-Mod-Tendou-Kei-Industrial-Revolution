@@ -1,0 +1,10 @@
+<Atlas>
+  <Texture filename="kei_protocol_backgrounds.tex" />
+  <Elements>
+    <Element name="protocol_bg_white.tex" u1="0.0009765625" u2="0.2490234375" v1="0.501953125" v2="0.998046875" />
+    <Element name="protocol_bg_blue.tex" u1="0.2509765625" u2="0.4990234375" v1="0.501953125" v2="0.998046875" />
+    <Element name="protocol_bg_gold.tex" u1="0.5009765625" u2="0.7490234375" v1="0.501953125" v2="0.998046875" />
+    <Element name="protocol_bg_purple.tex" u1="0.7509765625" u2="0.9990234375" v1="0.501953125" v2="0.998046875" />
+    <Element name="protocol_bg_life.tex" u1="0.0009765625" u2="0.2490234375" v1="0.001953125" v2="0.498046875" />
+  </Elements>
+</Atlas>

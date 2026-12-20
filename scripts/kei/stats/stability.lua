@@ -24,6 +24,15 @@ function Stability.Configure(inst)
     end
 
     sanity:SetMax(Stability.GetBaseMax())
+    -- 为爽而虐通过原版接口登记惩罚。保留来源键和负值提供的上限加成。
+    local add_sanity_penalty = sanity.AddSanityPenalty
+    sanity.AddSanityPenalty = function(self, key, modifier, ...)
+        if modifier ~= nil and modifier > 0 then
+            modifier = 0
+        end
+        return add_sanity_penalty(self, key, modifier, ...)
+    end
+
     -- 稳定值不受外界影响
     sanity.rate_modifier = 0
     sanity.no_moisture_penalty = true

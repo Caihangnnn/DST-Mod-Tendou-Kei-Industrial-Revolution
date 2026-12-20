@@ -56,6 +56,8 @@ local function SpawnStalkerShadowStrike(slots, inst, target, damage, offset)
     end
 
     shadow.persists = false
+    shadow:AddComponent("skinner")
+    shadow.components.skinner:CopySkinsFromPlayer(inst, true)
     shadow:Show()
     shadow.Transform:SetPosition((targetpos + offset):Get())
     shadow:FacePoint(targetpos)

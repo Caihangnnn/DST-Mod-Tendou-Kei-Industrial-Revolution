@@ -21,20 +21,86 @@ local POWER_TICK_INTERVAL = 0.2
 -- diagonal route is still allowed, but neither its horizontal nor vertical
 -- span may exceed this many wall cells.
 Power.MAX_CONNECTION_GRID_DISTANCE = 32
+Power.PETROL_GENERATOR_VISUAL_SCALE = 1.2
+Power.GROUND_DEVICE_SCALES = {
+    kei_logic_not = 0.5,
+    kei_logic_filter = 0.5,
+    kei_logic_buffer = 0.5,
+}
+
+-- Upright sensors still snap to the wall grid. The 252-unit base at 0.41
+-- scale spans 0.69 world units. Keep the circle just inside its metal rim.
+local sensor_base = { scale = 0.41, radius = 0.34, shadow = { 1.82, 0.85 } }
+Power.SENSOR_BASES = {
+    kei_sensor_light = sensor_base,
+    kei_sensor_time = sensor_base,
+    kei_sensor_cycle = sensor_base,
+    kei_sensor_temperature = sensor_base,
+}
+
+-- Circular footprints in world units. Fit the base or feet, excluding
+-- overhangs, moving arms and effects. Spacing for wire placement is separate.
+local DEVICE_RADII = {
+    kei_data_miner = 1.45,
+    kei_disc_press = 1.24,
+    kei_oil_well = 1.35,
+    kei_generator_wood = 1.25,
+    kei_solar_panel = 1.45,
+    kei_sky_field = 1.02,
+    kei_pulse_tower = 1.06,
+    kei_em_turret = 1,
+    kei_meteor_cannon = 1.04,
+    kei_star_forge = 1.21,
+    kei_wind_turbine = 0.65,
+    kei_generator_petrol = 0.90,
+    kei_generator_nuclear = 1.35,
+    kei_electrobank_discharger_large = 1.30,
+    kei_smartbattery = 0.75,
+    kei_largebattery = 0.87,
+    kei_dev_generator = 0.60,
+    kei_batterysm = 0.65,
+    kei_research_center = 1.20,
+    kei_research_center2 = 1.45,
+    kei_research_space = 1.50,
+    kei_material_research_centre = 1.60,
+    kei_electrobank_charger_small = 1.35,
+    kei_floorlamp_bristle_blossom = 0.40,
+    kei_space_heater = 0.65,
+    kei_fanice = 1.20,
+    kei_sun_lamp = 1.05,
+    kei_rabbit_wheel = 1.35,
+    kei_genetic_analysis_station = 1.40,
+    kei_plant_projector = 0.90,
+    kei_salt_lure = 0.65,
+    kei_meat_lure = 0.65,
+    kei_portable_generator = 1.05,
+    kei_data_recorder = 0.65,
+}
+
+function Power.MakeDevicePhysics(inst, prefab)
+    local sensor = Power.SENSOR_BASES[prefab]
+    local radius = sensor and sensor.radius or assert(DEVICE_RADII[prefab], "Missing device radius for " .. prefab)
+    inst:SetPhysicsRadiusOverride(radius)
+    MakeObstaclePhysics(inst, radius)
+    inst.Physics:SetDontRemoveOnSleep(true)
+end
+
+function Power.SetGroundDeviceVisual(inst)
+    inst.Transform:SetFourFaced()
+    inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
+    inst.AnimState:SetLayer(LAYER_BACKGROUND)
+    -- Cover the wire ends and bends beneath the faceplate.
+    inst.AnimState:SetSortOrder(2)
+end
 
 -- Prototype electrical quantities.  Energy is measured in watt-seconds, so a
 -- 480W consumer removes 480 energy units per second from its circuit.
 Power.DEFAULT_BATTERY_CAPACITY = 10000
 Power.TEST_GENERATOR_POWER = 1000000
 Power.ELECTROBANK_CHARGER_POWER = 480
--- All wire grades use the high-voltage geometry: pieces are centred on the
--- one-world-unit wall grid and the authored 111-pixel straight artwork is
--- stretched to 180 pixels.  Corner artwork reaches 65 pixels from its bend
--- to each connector.
-local WIRE_GRID_LENGTH = 1
-local WIRE_SCALE = 180 / 111
-local WIRE_CONNECTOR_LENGTH = 65 / 150
-local WIRE_CORNER_TAP_LENGTH = 100 / 150
+-- Nodes and bends supply half a cell per arm. Artwork bleeds slightly
+-- past each cell boundary to keep seams closed when zoomed out.
+local HALF_CELL = 0.5
 
 local function IsValid(inst)
     return inst ~= nil and inst.IsValid ~= nil and inst:IsValid()
@@ -64,12 +130,17 @@ local function GetDirection(from, to)
     if math.abs(dx) > EPSILON then
         return dx < 0 and "L" or "R"
     end
-    -- The ONI asset names use the same ground directions as the wire's
-    -- OnGround animation: negative world Z is U and positive world Z is D.
     return dz < 0 and "U" or "D"
 end
 
 local GetPoint
+
+-- The atlas uses a canonical L/R/U/D order for every combination.
+local function NodeShape(directions)
+    local name = (directions.L and "L" or "") .. (directions.R and "R" or "")
+        .. (directions.U and "U" or "") .. (directions.D and "D" or "")
+    return name ~= "" and name or "None"
+end
 
 local function GetNodeAnimation(inst)
     if not IsValid(inst) or not inst.kei_power_is_node
@@ -119,51 +190,18 @@ local function GetNodeAnimation(inst)
         end
     end
 
-    local has_l = directions.L == true
-    local has_r = directions.R == true
-    local has_u = directions.U == true
-    local has_d = directions.D == true
-    local count = (has_l and 1 or 0)
-        + (has_r and 1 or 0)
-        + (has_u and 1 or 0)
-        + (has_d and 1 or 0)
+    return NodeShape(directions)
+end
 
-    if count == 0 then
-        return "None"
-    elseif count == 1 then
-        return has_l and "L"
-            or has_r and "R"
-            or has_u and "U"
-            or "D"
-    elseif count == 2 then
-        if has_l and has_r then
-            return "LR"
-        elseif has_u and has_d then
-            return "UD"
-        elseif has_l and has_u then
-            -- The authored corner assets use the opposite names for these
-            -- two diagonal cases.  Keep node corners consistent with the
-            -- mapping used by GetCornerAnimation below.
-            return "RD"
-        elseif has_l and has_d then
-            return "LD"
-        elseif has_r and has_u then
-            return "RU"
-        else
-            return "LU"
-        end
-    elseif count == 3 then
-        if not has_l then
-            return "RUD"
-        elseif not has_r then
-            return "LUD"
-        elseif not has_u then
-            return "LRD"
-        else
-            return "LRU"
+local function PreviewNodeShape(node, direction)
+    local directions = { [direction] = true }
+    local current = node.kei_power_wire_animation
+    if type(current) == "string" then
+        for arm in current:gmatch("[LRUD]") do
+            directions[arm] = true
         end
     end
-    return "LRUD"
+    return NodeShape(directions)
 end
 
 local function UpdateNodeAnimation(inst)
@@ -179,27 +217,10 @@ local function GetLineAnimation(from, to)
 end
 
 local function GetCornerAnimation(corner, start, target)
-    local first = GetDirection(corner, start)
-    local second = GetDirection(corner, target)
-    local horizontal = (first == "L" or first == "R") and first or nil
-    if horizontal == nil then
-        horizontal = (second == "L" or second == "R") and second or nil
-    end
-    local vertical = (first == "U" or first == "D") and first or nil
-    if vertical == nil then
-        vertical = (second == "U" or second == "D") and second or nil
-    end
-    -- The authored corner assets name the upper-left and lower-right shapes
-    -- oppositely to their geometric direction.  Keep this mapping shared by
-    -- route corners and node corners.
-    local corner_animations = {
-        L = { U = "RD", D = "LD" },
-        R = { U = "RU", D = "LU" },
-    }
-    if horizontal ~= nil and vertical ~= nil then
-        return corner_animations[horizontal][vertical]
-    end
-    return "LR_UD_Bridge"
+    return NodeShape({
+        [GetDirection(corner, start)] = true,
+        [GetDirection(corner, target)] = true,
+    })
 end
 
 GetPoint = function(inst)
@@ -222,10 +243,11 @@ function Power.IsDeviceTileOccupied(pt)
     if center == nil then
         return true
     end
-    local entities = TheSim:FindEntities(center.x, 0, center.z, 0.75,
+    -- Multi-tile devices sit on the intersection rather than one tile centre.
+    local entities = TheSim:FindEntities(center.x, 0, center.z, TILE_SCALE,
         { "kei_power_device" }, { "INLIMBO" })
     for _, entity in ipairs(entities) do
-        if IsValid(entity) then
+        if IsValid(entity) and entity:GetDistanceSqToPoint(center) < (entity.kei_power_tile_radius or .75) ^ 2 then
             return true
         end
     end
@@ -263,8 +285,17 @@ function Power.IsWireItem(inst)
     return IsValid(inst) and inst:HasTag("kei_power_wire_item")
 end
 
-local function IsCompatibleEndpoint(node, grade, wire_kind)
+function Power.GetWireSource(player)
+    local classified = player and player.player_classified
+    return classified and classified._kei_wire_source and classified._kei_wire_source:value()
+end
+
+local function IsCompatibleEndpoint(node, grade, wire_kind, as_source)
     if not IsValid(node) or not node:HasTag("kei_power_node") then
+        return false
+    end
+    -- Bulk storage can receive a control signal, but cannot originate or relay it.
+    if as_source and wire_kind == "signal" and node.prefab == "kei_largebattery" then
         return false
     end
     if node:HasTag("kei_signal_device") then
@@ -296,7 +327,7 @@ function Power.CanConnectNodes(source, target, grade, wire_kind)
     then
         return false
     end
-    return IsCompatibleEndpoint(source, grade, wire_kind)
+    return IsCompatibleEndpoint(source, grade, wire_kind, true)
         and IsCompatibleEndpoint(target, grade, wire_kind)
 end
 
@@ -305,6 +336,16 @@ function Power.SnapWallPoint(pt)
         return nil
     end
     return Vector3(math.floor(pt.x) + 0.5, 0, math.floor(pt.z) + 0.5)
+end
+
+function Power.PositionAtWallPoint(inst, pt)
+    if inst.Physics ~= nil then
+        inst.Physics:SetCollides(false)
+        inst.Physics:Teleport(pt.x, 0, pt.z)
+        inst.Physics:SetCollides(true)
+    else
+        inst.Transform:SetPosition(pt.x, 0, pt.z)
+    end
 end
 
 -- Place a node at the canonical wall-grid point selected by the player.  The
@@ -337,13 +378,7 @@ function Power.PlaceNode(item, pt, grade, wire_kind)
     -- Match vanilla wall/fence deployment.  Teleporting the active physics
     -- body keeps the visual transform and the collision body's world point
     -- in the same simulation position.
-    if node.Physics ~= nil then
-        node.Physics:SetCollides(false)
-        node.Physics:Teleport(x, 0, z)
-        node.Physics:SetCollides(true)
-    else
-        node.Transform:SetPosition(x, 0, z)
-    end
+    Power.PositionAtWallPoint(node, snapped)
     node.kei_power_grade = grade or item.kei_power_grade or "kei_utilities_electric"
     node.kei_power_wire_kind = wire_kind or item.kei_power_wire_kind or "power"
     if node.SetPowerGrade ~= nil then
@@ -362,19 +397,84 @@ function Power.PlaceNode(item, pt, grade, wire_kind)
     return true
 end
 
--- Build one deterministic Manhattan route. Endpoints are arbitrary world
--- positions, but every segment is horizontal or vertical and there is at
--- most one 90-degree bend.
-function Power.BuildPath(from, to)
+-- World coordinates are fixed even when the camera rotates. A tile-centred
+-- machine owns both diagonals. Wall-grid sensors and gates stay single-pin.
+function Power.GetDevicePorts(inst, kind, point)
+    if not IsValid(inst) or not inst:HasTag("kei_power_device") then
+        return nil
+    end
+    if inst:HasTag("kei_signal_device") and kind ~= "signal" then
+        return nil
+    end
+    point = point or GetPoint(inst)
+    local x, z = math.floor(point.x + HALF_CELL), math.floor(point.z + HALF_CELL)
+    if math.abs(point.x - x) > EPSILON or math.abs(point.z - z) > EPSILON then
+        return nil
+    end
+    local dz = kind == "signal" and -HALF_CELL or HALF_CELL
+    return {
+        CopyPoint(x - HALF_CELL, z - dz),
+        CopyPoint(x + HALF_CELL, z + dz),
+    }
+end
+
+local function SelectPorts(from, to, kind)
+    local a, b = GetPoint(from), GetPoint(to)
+    local starts = Power.GetDevicePorts(from, kind, a)
+    local ends = Power.GetDevicePorts(to, kind, b)
+    if not starts and not ends then
+        return a, b, false, false
+    end
+
+    -- Prefer straight runs, then the shortest Manhattan distance. On ties,
+    -- use opposite lanes for parallel power and signal runs between machines.
+    local along_x = math.abs(b.x - a.x) >= math.abs(b.z - a.z)
+    local best_start, best_end, best_turns, best_length, best_lane
+    local targets = ends or { b }
+    for _, start in ipairs(starts or { a }) do
+        for _, target in ipairs(targets) do
+            local dx, dz = math.abs(target.x - start.x), math.abs(target.z - start.z)
+            if dx <= Power.MAX_CONNECTION_GRID_DISTANCE + EPSILON
+                and dz <= Power.MAX_CONNECTION_GRID_DISTANCE + EPSILON then
+                local turns = dx > EPSILON and dz > EPSILON and 1 or 0
+                local length = dx + dz
+                local lane = along_x and start.z + target.z or start.x + target.x
+                if kind == "signal" then lane = -lane end
+                if not best_start or turns < best_turns
+                    or (turns == best_turns and (length < best_length
+                        or (length == best_length and lane < best_lane))) then
+                    best_start, best_end = start, target
+                    best_turns, best_length, best_lane = turns, length, lane
+                end
+            end
+        end
+    end
+    return best_start, best_end, starts ~= nil, ends ~= nil
+end
+
+-- A hollow machine can take its leads underground at the rim. A junction
+-- placed inside the rim still needs a visible, removable connection.
+local function WireCover(device, other)
+    local radius = device.kei_wire_cover_radius
+    if radius and device:GetDistanceSqToInst(other) > radius * radius then
+        local center = GetPoint(device)
+        center.radius_sq = radius * radius
+        return center
+    end
+end
+
+local function InsideCover(cover, pt)
+    return cover and DistanceSquared(cover, pt) < cover.radius_sq
+end
+
+-- Keep the real entities as graph endpoints. Only the visual path uses pins.
+function Power.BuildPath(from, to, wire_kind)
     if not IsValid(from) or not IsValid(to) or from == to then
         return nil
     end
-
-    local start = GetPoint(from)
-    local target = GetPoint(to)
-    if start == nil or target == nil or DistanceSquared(start, target) <= EPSILON * EPSILON then
-        return nil
-    end
+    local kind = wire_kind or from.kei_power_wire_kind or to.kei_power_wire_kind or "power"
+    local start, target, start_port, end_port = SelectPorts(from, to, kind)
+    if not start or not target then return nil end
 
     local dx = target.x - start.x
     local dz = target.z - start.z
@@ -383,9 +483,17 @@ function Power.BuildPath(from, to)
         target = target,
         source = from,
         target_endpoint = to,
+        wire_kind = kind,
+        start_port = start_port,
+        end_port = end_port,
+        start_cover = WireCover(from, to),
+        end_cover = WireCover(to, from),
         segments = {},
     }
 
+    if math.abs(dx) <= EPSILON and math.abs(dz) <= EPSILON then
+        return route
+    end
     if math.abs(dx) <= EPSILON or math.abs(dz) <= EPSILON then
         table.insert(route.segments, {
             start = CopyPoint(start.x, start.z),
@@ -403,8 +511,10 @@ function Power.BuildPath(from, to)
     local corner = horizontal_first
         and CopyPoint(target.x, start.z)
         or CopyPoint(start.x, target.z)
-    route.corner = corner
-    route.corner_animation = GetCornerAnimation(corner, start, target)
+    if not InsideCover(route.start_cover, corner) and not InsideCover(route.end_cover, corner) then
+        route.corner = corner
+        route.corner_animation = GetCornerAnimation(corner, start, target)
+    end
 
     table.insert(route.segments, {
         start = CopyPoint(start.x, start.z),
@@ -435,108 +545,76 @@ local function AddWirePiece(pieces, point, animation, scale)
     })
 end
 
-local function CountLinks(endpoint)
-    local count = 0
-    for _, target in pairs(endpoint ~= nil and Links(endpoint, "signal") or {}) do
-        if IsValid(target) then
-            count = count + 1
-        end
-    end
-    return count
+-- A short lead sits behind the pin and runs under the device footprint.
+-- Its diagonal is local to the machine and does not form a crossing.
+local function AddDeviceLead(pieces, device, port)
+    local center = GetPoint(device)
+    local dx, dz = port.x - center.x, port.z - center.z
+    table.insert(pieces, {
+        start = center, target = port, animation = "LR",
+        rotation = dx * dz > 0 and -45 or 45,
+        scale = math.sqrt(dx * dx + dz * dz),
+    })
 end
 
-local function ShouldAddSignalEndpointPiece(route, endpoint)
-    if route == nil or endpoint == nil then
-        return true
+-- Distance along an axis-aligned run from a covered pin or bend to the rim.
+-- If the entire leg is hidden, the cut extends beyond the end of the leg.
+local function CoveredLength(cover, a, b)
+    if not InsideCover(cover, a) then return end
+    local dx, dz = cover.x - a.x, cover.z - a.z
+    if math.abs(b.x - a.x) > EPSILON then
+        return math.sqrt(cover.radius_sq - dz * dz) + (b.x > a.x and dx or -dx)
     end
-
-    local count = CountLinks(endpoint)
-    local route_target = route.target_endpoint or route.target
-    local other = route.source == endpoint and route_target or route.source
-    -- During construction the new route is not in the endpoint's link table
-    -- yet.  Include it when deciding whether this endpoint is still a
-    -- single-connection node.  This also makes previews match the final
-    -- route geometry.
-    if other ~= nil
-        and (endpoint.kei_signal_links == nil
-            or endpoint.kei_signal_links[other.GUID] == nil)
-    then
-        count = count + 1
-    end
-    return count <= 1
+    return math.sqrt(cover.radius_sq - dx * dx) + (b.z > a.z and dz or -dz)
 end
 
-local function BuildGridVisualSegments(route, grade, wire_kind)
+-- Real nodes draw their own arms. Virtual ports use a route-owned terminal
+-- so the first and last pieces also sit on wall cells, including one-cell runs.
+function Power.GetVisualSegments(route, grade, wire_kind, preview)
     local pieces = {}
-    if route == nil or route.segments == nil or #route.segments == 0 then
-        return pieces
+    if route == nil or route.segments == nil then return pieces end
+    local start_pin = route.start_port and not route.start_cover
+    local end_pin = route.end_port and not route.end_cover
+    if start_pin then AddDeviceLead(pieces, route.source, route.start) end
+    if end_pin then AddDeviceLead(pieces, route.target_endpoint, route.target) end
+    if #route.segments == 0 then return pieces end
+    local first, last = route.segments[1], route.segments[#route.segments]
+    local start_node = route.source and route.source.kei_power_is_node
+    local end_node = route.target_endpoint and route.target_endpoint.kei_power_is_node
+    if start_pin then
+        AddWirePiece(pieces, route.start, GetDirection(first.start, first.target), 1)
+    elseif preview and start_node then
+        local arm = GetDirection(first.start, first.target)
+        AddWirePiece(pieces, route.start, PreviewNodeShape(route.source, arm), 1)
     end
-
-    local segments = route.segments
-    local first_segment = segments[1]
-    local last_segment = segments[#segments]
-    local first_direction = GetDirection(first_segment.start, first_segment.target)
-    local last_direction = GetDirection(last_segment.target, last_segment.start)
-
-    -- The one-way pieces are anchored on the endpoint wall grids.  Their
-    -- authored connector reaches 65 pixels into the route; the corner piece
-    -- has the same 65-pixel arm on each side.
-    if wire_kind ~= "signal"
-        or ShouldAddSignalEndpointPiece(route, route.source)
-    then
-        AddWirePiece(pieces, route.start, first_direction, 1)
+    if end_pin then
+        AddWirePiece(pieces, route.target, GetDirection(last.target, last.start), 1)
+    elseif preview and end_node then
+        local arm = GetDirection(last.target, last.start)
+        AddWirePiece(pieces, route.target, PreviewNodeShape(route.target_endpoint, arm), 1)
     end
-    if wire_kind ~= "signal"
-        or ShouldAddSignalEndpointPiece(route, route.target_endpoint)
-    then
-        AddWirePiece(pieces, route.target, last_direction, 1)
-    end
-
-    -- Add a one-way connector on each arm of a corner for power wires.  Signal
-    -- wires use the same corner artwork and straight-piece geometry, but do
-    -- not need these extra short one-way pieces.
-    if wire_kind ~= "signal" and route.corner ~= nil and #segments >= 2 then
-        local corner_sides = {
-            { endpoint = segments[1].start },
-            { endpoint = segments[2].target },
-        }
-        for _, side in ipairs(corner_sides) do
-            local dx = side.endpoint.x - route.corner.x
-            local dz = side.endpoint.z - route.corner.z
-            local length = math.sqrt(dx * dx + dz * dz)
-            if length > EPSILON then
-                AddWirePiece(pieces, {
-                    x = route.corner.x + dx / length * WIRE_CORNER_TAP_LENGTH,
-                    z = route.corner.z + dz / length * WIRE_CORNER_TAP_LENGTH,
-                }, GetDirection(side.endpoint, route.corner), 1)
-            end
-        end
-    end
-
-    -- Full straight pieces are centred on intervening wall grids.  A corner
-    -- occupies 65 pixels on each of its two arms, so no straight piece is
-    -- allowed to be placed inside that connector space.
-    for segment_index, segment in ipairs(segments) do
+    for _, segment in ipairs(route.segments) do
         local length = SegmentLength(segment)
-        if length > EPSILON then
-            local dx = (segment.target.x - segment.start.x) / length
-            local dz = (segment.target.z - segment.start.z) / length
-            local cells = math.floor(length + 0.5)
-            for cell = 1, cells - 1 do
-                local distance = cell * WIRE_GRID_LENGTH
-                local from_corner = segment_index > 1
-                    and WIRE_CONNECTOR_LENGTH
-                    or 0
-                local to_corner = segment_index < #segments
-                    and WIRE_CONNECTOR_LENGTH
-                    or 0
-                if distance > from_corner
-                    and length - distance > to_corner
-                then
+        local head = (segment ~= first or start_node or route.start_port) and HALF_CELL or 0
+        local tail = (segment ~= last or end_node or route.end_port) and HALF_CELL or 0
+        local left = CoveredLength(route.start_cover, segment.start, segment.target) or head
+        local right = length - (CoveredLength(route.end_cover, segment.target, segment.start) or tail)
+        local span = length - head - tail
+        if span > EPSILON and right - left > EPSILON then
+            -- Off-grid devices can leave a fractional cell. Divide the exposed
+            -- span evenly so both ends meet without stretching the bend.
+            local count = math.max(1, math.floor(span + 0.5))
+            local scale = span / count
+            for i = 1, count do
+                -- Crop only the boundary pieces so crossings keep their wall cells.
+                local lo = i == 1 and left or math.max(left, head + (i - 1) * scale)
+                local hi = i == count and right or math.min(right, head + i * scale)
+                if hi - lo > EPSILON then
+                    local t = (lo + hi) * .5 / length
                     AddWirePiece(pieces, {
-                        x = segment.start.x + dx * distance,
-                        z = segment.start.z + dz * distance,
-                    }, segment.animation, WIRE_SCALE)
+                        x = segment.start.x + (segment.target.x - segment.start.x) * t,
+                        z = segment.start.z + (segment.target.z - segment.start.z) * t,
+                    }, segment.animation, hi - lo)
                 end
             end
         end
@@ -544,8 +622,50 @@ local function BuildGridVisualSegments(route, grade, wire_kind)
     return pieces
 end
 
-function Power.GetVisualSegments(route, grade, wire_kind)
-    return BuildGridVisualSegments(route, grade, wire_kind or route.wire_kind)
+-- Independent straight runs in the same cell stay electrically separate.
+-- Lift the horizontal run until the last vertical run is removed.
+local crossings = {}
+
+local function RefreshCrossing(cell)
+    local bridge = false
+    for _, axis in pairs(cell) do
+        if axis == "UD" then
+            bridge = true
+            break
+        end
+    end
+    local animation = bridge and "LR_UD_Bridge" or "LR"
+    for piece, axis in pairs(cell) do
+        if axis == "LR" and IsValid(piece) and piece.kei_power_wire_animation ~= animation then
+            piece:SetWireGeometry(animation, piece.kei_power_wire_length, 0)
+        end
+    end
+end
+
+local function UntrackCrossing(piece)
+    local key = piece.kei_wire_cell
+    local cell = crossings[key]
+    cell[piece] = nil
+    if next(cell) then
+        RefreshCrossing(cell)
+    else
+        crossings[key] = nil
+    end
+end
+
+local function TrackCrossing(piece, segment)
+    local axis = segment.animation
+    if (segment.rotation or 0) ~= 0 or (axis ~= "LR" and axis ~= "UD") then return end
+    local key = Power.GetGridKey(segment.start.x, segment.start.z)
+    local cell = crossings[key]
+    if cell == nil then
+        crossings[key] = { [piece] = axis }
+    else
+        cell[piece] = axis
+        RefreshCrossing(cell)
+    end
+    piece.kei_wire_cell = key
+    piece:ListenForEvent("onremove", UntrackCrossing)
 end
 
 local function SpawnWirePiece(segment, grade, route, wire_kind)
@@ -574,85 +694,12 @@ local function SpawnWirePiece(segment, grade, route, wire_kind)
         piece:SetWireKind(piece.kei_power_wire_kind)
     end
     if piece.SetWireGeometry ~= nil then
-        piece:SetWireGeometry(segment.animation, segment.scale or 1, 0)
+        piece:SetWireGeometry(segment.animation, segment.scale or 1, segment.rotation or 0)
     else
         piece.AnimState:PlayAnimation(segment.animation, true)
     end
+    TrackCrossing(piece, segment)
     return piece
-end
-
-local function SpawnWireCorner(route, grade, wire_kind)
-    if route.corner == nil then
-        return nil
-    end
-
-    local corner = SpawnPrefab(wire_kind == "signal"
-        and "kei_logic_wire_segment"
-        or "kei_power_wire_segment")
-    if corner == nil then
-        return nil
-    end
-    corner.Transform:SetPosition(route.corner.x, 0, route.corner.z)
-    corner.kei_power_grade = grade or "kei_utilities_electric"
-    corner.kei_power_wire_kind = wire_kind or "power"
-    corner.kei_power_route = route
-    if corner.SetPowerGrade ~= nil then
-        corner:SetPowerGrade(corner.kei_power_grade)
-    end
-    if corner.SetWireKind ~= nil then
-        corner:SetWireKind(corner.kei_power_wire_kind)
-    end
-    if corner.SetWireGeometry ~= nil then
-        corner:SetWireGeometry(route.corner_animation, 1)
-    else
-        corner.AnimState:PlayAnimation(route.corner_animation, true)
-    end
-    return corner
-end
-
-local RemoveRoutePieces
-
-local function RebuildRouteVisuals(route)
-    if route == nil then
-        return false
-    end
-    RemoveRoutePieces(route)
-    route.signal_colour = nil
-    route.pieces = {}
-    for _, segment in ipairs(Power.GetVisualSegments(
-        route,
-        route.grade,
-        route.wire_kind
-    )) do
-        local piece = SpawnWirePiece(
-            segment,
-            route.grade,
-            route,
-            route.wire_kind
-        )
-        if piece == nil then
-            RemoveRoutePieces(route)
-            return false
-        end
-        table.insert(route.pieces, piece)
-    end
-    local corner = SpawnWireCorner(route, route.grade, route.wire_kind)
-    if route.corner ~= nil and corner == nil then
-        RemoveRoutePieces(route)
-        return false
-    end
-    if corner ~= nil then
-        table.insert(route.pieces, corner)
-    end
-    return true
-end
-
-local function RefreshSignalRoutes(endpoint, except_route)
-    for _, route in pairs(endpoint ~= nil and endpoint.kei_signal_routes or {}) do
-        if route ~= except_route and route.wire_kind == "signal" then
-            RebuildRouteVisuals(route)
-        end
-    end
 end
 
 local function SetDevicePowered(inst, powered)
@@ -682,19 +729,21 @@ local function GetConnectedComponent(start)
     return component
 end
 
-local function GetFuelAvailability(generator, dt)
-    local fueled = generator.components ~= nil and generator.components.fueled or nil
+local function GetGeneratorRunTime(generator)
+    if generator.RefillDischarger then generator:RefillDischarger() end
+    local fueled = generator.components.fueled
     if fueled == nil then
-        return 1
+        return math.huge
     end
-    if fueled.currentfuel <= EPSILON then
+    local available = fueled.currentfuel
+    if generator.kei_power_slot_fuel ~= nil then
+        local _, count = generator.components.container:Has(generator.kei_power_slot_fuel, 1)
+        available = available + count * fueled.maxfuel
+    end
+    if available <= 1e-8 then
         return 0
     end
-    if dt == nil or dt <= 0 or (generator.kei_power_fuel_rate or 0) <= EPSILON then
-        return 1
-    end
-    return math.min(1, fueled.currentfuel /
-        (generator.kei_power_fuel_rate * dt))
+    return generator.kei_power_fuel_rate > 0 and available / generator.kei_power_fuel_rate or math.huge
 end
 
 local function ConsumeGeneratorFuel(generator, dt)
@@ -703,9 +752,19 @@ local function ConsumeGeneratorFuel(generator, dt)
         return
     end
     local amount = (generator.kei_power_fuel_rate or 0) * dt
-    if amount > 0 then
-        fueled:DoDelta(-amount)
+    if amount <= 0 then return end
+    -- The fueled component holds the opened barrel. Keep sealed barrels in the slot
+    -- until this paid interval actually needs them, even when it spans several barrels.
+    local item = generator.kei_power_slot_fuel
+    local deficit = amount - fueled.currentfuel
+    if item ~= nil and deficit > 1e-8 then
+        local container = generator.components.container
+        local _, count = container:Has(item, 1)
+        local barrels = math.min(count, math.ceil((deficit - 1e-8) / fueled.maxfuel))
+        container:ConsumeByName(item, barrels)
+        amount = amount - barrels * fueled.maxfuel
     end
+    fueled:DoDelta(-amount)
 end
 
 local function UpdateBatteryVisual(inst)
@@ -763,76 +822,101 @@ end
 function Power.DescribeCircuit(inst)
     local circuit = inst.kei_power_circuit
     if circuit == nil or next(inst.kei_power_links or {}) == nil then return "未连接电线" end
-    local status = circuit.overload and "线路过载" or (circuit.working and "供电正常" or "供电不足")
-    return string.format("%s | 可发 %.0f W / 负载 %.0f W | 储电 %.0f / %.0f J",
-        status, circuit.generation, circuit.demand, circuit.energy, circuit.capacity)
+    local status = circuit.overload and "线路过载，整网停机" or (circuit.working and "供电正常" or "供电不足，整网停机")
+    return string.format("%s | 机组输出 %.0f W / 可发 %.0f W | 负载 %.0f W / 线路上限 %.0f W | 储电 %.0f / %.0f J",
+        status, circuit.generation, circuit.available_generation, circuit.demand, circuit.wire_capacity,
+        circuit.energy, circuit.capacity)
 end
 
-local function RefreshCircuit(circuit, dt)
-    local generators, consumers, batteries = {}, {}, {}
+local function MeasureCircuit(circuit)
+    local generators, batteries, powered = {}, {}, {}
     local generation, demand, energy, capacity = 0, 0, 0, 0
-    local wire_capacity = circuit.wire_capacity
-    local step = dt > 0 and dt or POWER_TICK_INTERVAL
+    local run_time = math.huge
     for _, device in ipairs(circuit.devices) do
         if next(device.kei_power_links or {}) ~= nil then
             local enabled = device.kei_power_work_signal ~= false
             local generated = math.max(0, device.kei_power_generation or 0)
             local consumed = math.max(0, device.kei_power_consumption or 0)
             if enabled and generated > 0 then
-                local availability = GetFuelAvailability(device, step)
-                if device.GetGenerationAvailability ~= nil then
-                    availability = availability * math.max(0, math.min(1, device:GetGenerationAvailability()))
-                end
-                local output = generated * availability
-                if output > EPSILON then
-                    table.insert(generators, { inst = device, output = output })
-                    generation = generation + output
+                local duration = GetGeneratorRunTime(device)
+                local availability = device.GetGenerationAvailability ~= nil and device:GetGenerationAvailability() or 1
+                if duration > 0 and availability > 0 then
+                    table.insert(generators, device)
+                    powered[device] = true
+                    generation = generation + generated * availability
+                    run_time = math.min(run_time, duration)
                 end
             end
             if enabled and consumed > 0 then
-                table.insert(consumers, device)
+                powered[device] = true
                 demand = demand + consumed
+                if device.GetPowerWorkRemaining then
+                    local remaining = device:GetPowerWorkRemaining()
+                    if remaining > 0 then run_time = math.min(run_time, remaining) end
+                end
             end
-            if (device.kei_power_battery_capacity or 0) > 0 then
+            if enabled and (device.kei_power_battery_capacity or 0) > 0 then
                 table.insert(batteries, device)
                 energy = energy + (device.kei_power_battery_level or 0)
                 capacity = capacity + device.kei_power_battery_capacity
             end
         end
     end
-    local overload = demand > wire_capacity + EPSILON
-    local working = not overload and generation + energy / step + EPSILON >= demand
-    local load = working and demand or 0
-    local discharge = math.max(0, load - generation)
-    -- Even during a brownout, generation can refill batteries for the next tick.
-    local charge = math.min(math.max(0, generation - load),
-        math.max(0, capacity - energy) / step, math.max(0, wire_capacity - load))
-    local used_generation = math.min(generation, load + charge)
-    local delta = (charge - discharge) * dt
+    circuit.generators, circuit.batteries, circuit.powered = generators, batteries, powered
+    circuit.demand, circuit.energy, circuit.capacity = demand, energy, capacity
+    circuit.overload = demand > circuit.wire_capacity + EPSILON
+    circuit.working = not circuit.overload and (demand <= generation + EPSILON or energy > 1e-8)
+    circuit.available_generation = generation
+    circuit.generation = circuit.working and generation or 0
+    circuit.battery_power = 0
+    if not circuit.working then return math.huge end
+
+    local surplus = generation - demand
+    if surplus < -EPSILON then
+        circuit.battery_power = surplus
+        run_time = math.min(run_time, energy / -surplus)
+    elseif surplus > EPSILON and capacity - energy > 1e-8 then
+        circuit.battery_power = math.min(surplus, math.max(0, circuit.wire_capacity - demand))
+        if circuit.battery_power > 0 then
+            run_time = math.min(run_time, (capacity - energy) / circuit.battery_power)
+        end
+    end
+    return run_time
+end
+
+local function AdvanceCircuit(circuit, dt)
+    local delta = math.clamp(circuit.battery_power * dt, -circuit.energy, circuit.capacity - circuit.energy)
     local remaining = delta
-    for _, battery in ipairs(batteries) do
+    -- Wiring and on-load refreshes recompute the circuit without advancing time.
+    -- Show its direction on the first eligible battery without transferring joules.
+    local pending = dt == 0 and circuit.battery_power or 0
+    for _, battery in ipairs(circuit.batteries) do
         local level = battery.kei_power_battery_level or 0
         local change = remaining > 0 and math.min(remaining, battery.kei_power_battery_capacity - level)
             or -math.min(-remaining, level)
-        if dt > 0 then SetBatteryLevel(battery, level + change) end
+        if change ~= 0 then SetBatteryLevel(battery, level + change) end
+        local flow = change
+        if (pending > 0 and level < battery.kei_power_battery_capacity)
+            or (pending < 0 and level > 0) then
+            flow, pending = pending, 0
+        end
+        battery.kei_power_discharging = flow < 0
+        circuit.powered[battery] = flow ~= 0
         remaining = remaining - change
     end
-    local powered = {}
-    for _, generator in ipairs(generators) do
-        -- Fuel is spent only on energy actually supplied or stored.
-        local fraction = generation > 0 and used_generation / generation or 0
-        powered[generator.inst.GUID] = fraction > EPSILON
-        ConsumeGeneratorFuel(generator.inst, dt * fraction
-            * generator.output / generator.inst.kei_power_generation)
+    if circuit.working then
+        for _, generator in ipairs(circuit.generators) do
+            ConsumeGeneratorFuel(generator, dt)
+        end
     end
-    for _, consumer in ipairs(consumers) do powered[consumer.GUID] = working end
-    for _, battery in ipairs(batteries) do powered[battery.GUID] = math.abs(delta) > EPSILON end
-    circuit.generation, circuit.demand = generation, demand
-    circuit.overload, circuit.working = overload, working
-    circuit.capacity, circuit.energy = capacity, math.max(0, math.min(capacity, energy + delta))
+    circuit.energy = circuit.energy + delta
     for _, device in ipairs(circuit.devices) do
+        local active = circuit.working and circuit.powered[device] == true
         device.kei_power_circuit = circuit
-        SetDevicePowered(device, powered[device.GUID] == true)
+        SetDevicePowered(device, active)
+        if dt > 0 and active and device.OnPowerTick ~= nil then
+            device:OnPowerTick(dt)
+        end
     end
 end
 
@@ -863,29 +947,54 @@ function Power.RegisterDevice(inst)
     end)
 end
 
-function Power.RefreshAll(dt)
-    if Power._refreshing then return end
-    Power._refreshing = true
-    dt = math.max(0, dt or 0)
-    Signal.Refresh(Power._devices)
+local function RefreshPowerStep(dt, offset)
+    local next_change = Signal.Refresh(Power._devices, offset)
+    -- Split at a timed gate edge just like a battery boundary, including an
+    -- edge exactly at the end of the tick despite fractional second rounding.
+    if next_change > dt and next_change - dt < 1e-8 then next_change = dt end
     for _, device in pairs(Power._devices) do
         if IsValid(device) and device.components.kei_researchstation ~= nil then
             device.components.kei_researchstation:Prepare()
         end
     end
-    for _, circuit in ipairs(GetCircuits()) do
-        RefreshCircuit(circuit, dt)
+    -- Re-evaluate all signals and loads when a running generator stops or a battery reaches a limit.
+    local circuits = GetCircuits()
+    for _, circuit in ipairs(circuits) do
+        next_change = math.min(next_change, MeasureCircuit(circuit))
+    end
+    local step = math.min(dt, next_change)
+    for _, circuit in ipairs(circuits) do
+        AdvanceCircuit(circuit, step)
     end
     -- Research advances using the exact interval already paid for by its station.
     for _, device in pairs(Power._devices) do
-        if IsValid(device) and device.components.kei_researchstation ~= nil then
-            device.components.kei_researchstation:Advance(dt)
+        if IsValid(device) then
+            if device._kei_gate_remaining ~= nil then Signal.AdvanceGate(device, step) end
+            if device.components.kei_researchstation ~= nil then
+                device.components.kei_researchstation:Advance(step)
+            end
         end
     end
+    return dt - step, dt >= next_change
+end
+
+function Power.RefreshAll(dt)
+    if Power._refreshing then return end
+    Power._refreshing = true
+    local remaining = math.max(0, dt or 0)
+    -- A new input may arrive between periodic ticks. Only a newly observed
+    -- edge needs the partial-tick offset. Later substeps start at exact boundaries.
+    local next_tick = Power._refresh_task and Power._refresh_task:NextTime()
+    local offset = next_tick and math.clamp(POWER_TICK_INTERVAL - (next_tick - GetTime()), 0, POWER_TICK_INTERVAL) or 0
+    local reached_limit
+    repeat
+        remaining, reached_limit = RefreshPowerStep(remaining, offset)
+        offset = 0
+    until not reached_limit
     Power._refreshing = nil
 end
 
-RemoveRoutePieces = function(route)
+local function RemoveRoutePieces(route)
     if route == nil or route.pieces == nil then
         return
     end
@@ -908,8 +1017,6 @@ function Power.DisconnectNodes(source, target, kind)
     Links(source, kind)[target.GUID] = nil
     Links(target, kind)[source.GUID] = nil
     if kind == "power" then Power._circuits = nil end
-    RefreshSignalRoutes(source, route)
-    RefreshSignalRoutes(target, route)
     UpdateNodeAnimation(source)
     UpdateNodeAnimation(target)
     Power.RefreshAll(0)
@@ -933,7 +1040,6 @@ function Power.DisconnectAll(inst)
                 Routes(other, kind)[inst.GUID] = nil
                 Links(other, kind)[inst.GUID] = nil
                 UpdateNodeAnimation(other)
-                RefreshSignalRoutes(other)
             end
         end
     end
@@ -951,24 +1057,24 @@ function Power.ConnectNodes(source, target, grade, wire_kind)
     then
         return false
     end
-    local route = Power.BuildPath(source, target)
-    if route == nil then
-        local from, to = GetPoint(source), GetPoint(target)
-        if from == nil or to == nil or DistanceSquared(from, to) > EPSILON * EPSILON then return false end
-        route = { start = from, target = to, segments = {} }
-    end
+    local route = Power.BuildPath(source, target, kind)
+    if route == nil then return false end
     local build = kind == "signal" and "kei_logic_wires"
         or (grade or source.kei_power_grade or "kei_utilities_electric")
-    route.source, route.target_endpoint = source, target
-    route.grade, route.wire_kind, route.pieces = build, kind, {}
+    route.grade, route.pieces = build, {}
     for _, segment in ipairs(Power.GetVisualSegments(route, build, kind)) do
         local piece = SpawnWirePiece(segment, build, route, kind)
         if piece == nil then RemoveRoutePieces(route); return false end
         table.insert(route.pieces, piece)
     end
-    local corner = SpawnWireCorner(route, build, kind)
-    if route.corner ~= nil and corner == nil then RemoveRoutePieces(route); return false end
-    if corner ~= nil then table.insert(route.pieces, corner) end
+    if route.corner ~= nil then
+        local corner = SpawnWirePiece({
+            start = route.corner, target = route.corner,
+            animation = route.corner_animation, scale = 1,
+        }, build, route, kind)
+        if corner == nil then RemoveRoutePieces(route); return false end
+        table.insert(route.pieces, corner)
+    end
     local linkkey = kind == "signal" and "kei_signal_links" or "kei_power_links"
     local routekey = kind == "signal" and "kei_signal_routes" or "kei_power_routes"
     source[linkkey], target[linkkey] = source[linkkey] or {}, target[linkkey] or {}
@@ -976,8 +1082,6 @@ function Power.ConnectNodes(source, target, grade, wire_kind)
     source[linkkey][target.GUID], target[linkkey][source.GUID] = target, source
     source[routekey][target.GUID], target[routekey][source.GUID] = route, route
     if kind == "power" then Power._circuits = nil end
-    RefreshSignalRoutes(source, route)
-    RefreshSignalRoutes(target, route)
     UpdateNodeAnimation(source)
     UpdateNodeAnimation(target)
     Power.RefreshAll(0)
@@ -1017,8 +1121,8 @@ function Power.LoadConnections(inst, newents, data)
     end
 end
 
-function Power.GetPreviewPath(source, target)
-    return Power.BuildPath(source, target)
+function Power.GetPreviewPath(source, target, wire_kind)
+    return Power.BuildPath(source, target, wire_kind)
 end
 
 return Power

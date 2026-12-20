@@ -4,7 +4,6 @@ local Widget = require "widgets/widget"
 local Text = require "widgets/text"
 local UIAnim = require "widgets/uianim"
 local Skin = require "widgets/kei_task_book_skin"
-local TrueScrollArea = require "widgets/truescrollarea"
 local TEMPLATES = require "widgets/redux/templates"
 local PlayerAvatarPortrait = require "widgets/redux/playeravatarportrait"
 local TaskBook = require "kei/taskbook/defs"
@@ -14,25 +13,28 @@ local ProtocolContainers = require "kei/protocols/containers"
 local MusicAPI = _G.TENDOU_KEI_MUSIC
 
 local ATLAS = Skin.atlas
+local STATUS_ATLAS = "images/hud/kei_task_book_status.xml"
+
+local function StatusArt(parent, name, width, height, x, y)
+    return Skin.Art(parent, name, width, height, x, y, STATUS_ATLAS)
+end
+
+local function StatusButton(parent, family, width, height, label, size)
+    return Skin.Button(parent, family, width, height, label, size, STATUS_ATLAS)
+end
 
 local KEI_SKIN_OPTIONS = {
     { skin = "kei_none", name = "新生" },
     { skin = "kei_skin_decagrammaton", name = "十字神名" },
     { skin = "kei_skin_rulutieh", name = "露露缇耶" },
-    { skin = "kei_skin_ema", name = "艾玛" },
     { skin = "kei_skin_whalemaid", name = "DS娘" },
     { skin = "kei_skin_izumi_konata", name = "泉此方" },
     { skin = "kei_skin_suzumiya_haruhi", name = "凉宫春日" },
 }
-local KEI_SKIN_INDEX = {
-    kei_none = 1,
-    kei_skin_decagrammaton = 2,
-    kei_skin_rulutieh = 3,
-    kei_skin_ema = 4,
-    kei_skin_whalemaid = 5,
-    kei_skin_izumi_konata = 6,
-    kei_skin_suzumiya_haruhi = 7,
-}
+local KEI_SKIN_INDEX = {}
+for index, option in ipairs(KEI_SKIN_OPTIONS) do
+    KEI_SKIN_INDEX[option.skin] = index
+end
 local KEI_PORTRAIT_FACINGS = {
     FACING_DOWN,
     FACING_RIGHT,
@@ -48,7 +50,7 @@ local MUSIC_RULE_LABELS = {
 local function SetKeycapText(button, label)
     button:SetText(label)
     local width = button.text:GetRegionSize()
-    button.text:SetScale(math.min(1, 46 / math.max(1, width)))
+    button.text:SetScale(math.min(1, 60 / math.max(1, width)))
 end
 
 local function GetOwnerSkinName(owner)
@@ -62,7 +64,7 @@ local function GetOwnerSkinName(owner)
 end
 
 local function CreatePortraitArrow(parent, x, y, is_left, size)
-    local button = Skin.Button(parent, is_left and "arrow_left" or "arrow_right", size, size)
+    local button = StatusButton(parent, is_left and "arrow_left" or "arrow_right", size, size)
     button:SetPosition(x, y)
     return button
 end
@@ -424,7 +426,7 @@ function TaskListPage:UpdateCreatureMarkControls(selected)
 end
 
 local function SetDetailText(label, value, width, height)
-    label:SetRegionSize(0, 0)
+    label:ResetRegionSize()
     label:SetTruncatedString(value, width, nil, true)
     label:SetRegionSize(width, height)
 end
@@ -843,31 +845,30 @@ local TaskPage = Class(Widget, function(self, owner)
     self.settings_root:SetPosition(-215, 0)
     Skin.Panel(self.settings_root, 423, 434, 0, 24)
 
-    local settings_title = self.settings_root:AddChild(Skin.Label(NEWFONT, 24, "快捷键设定", Skin.ink))
-    settings_title:SetPosition(-135, 214)
-    local feedback_text = self.settings_root:AddChild(Skin.Label(NEWFONT, 15, "天童凯伊bug反馈Q群: 711300573", Skin.muted))
-    feedback_text:SetRegionSize(251, 24)
-    feedback_text:SetHAlign(ANCHOR_RIGHT)
-    feedback_text:SetPosition(64, 214)
-    Skin.Divider(self.settings_root, 380, 0, 195)
-
-    local function CreateCycleButton(y)
-        local button = Skin.Button(self.settings_root, "setting_cycle", 81, 32, nil, 18)
-        button:SetPosition(151, y)
-        button.text:SetPosition(-9, 0)
-        return button
+    local settings = self.settings_root
+    local function SettingsText(value, size, x, y, width, colour, align)
+        local text = settings:AddChild(Skin.Label(NEWFONT, size, value, colour or Skin.ink))
+        text:SetRegionSize(width, 28)
+        text:SetHAlign(align or ANCHOR_LEFT)
+        text:SetPosition(x + width / 2, y)
+        return text
     end
+
+    local function Section(icon, title, x, y, width)
+        StatusArt(settings, "mark_" .. icon, 19, 19, x + 10, y)
+        SettingsText(title, 21, x + 27, y, width - 27)
+        StatusArt(settings, "rule", width, 2, x + width / 2, y - 18)
+    end
+
+    Section("keys", "快捷键设定", -190, 214, 178)
+    Section("display", "显示设置", 10, 214, 180)
 
     self.key_buttons = {}
     local function AddKeyBinding(label, action, y)
-        local text = self.settings_root:AddChild(Skin.Label(NEWFONT, 18, label, Skin.ink))
-        text:SetRegionSize(94, 30)
-        text:SetHAlign(ANCHOR_LEFT)
-        text:SetPosition(-143, y)
-        local button = Skin.Button(self.settings_root, "keycap", 81, 32, nil, 18)
-        button:SetPosition(-51, y)
-        Skin.Icon(button, "status_" .. action, 17, -25, 1, Skin.white)
-        button.text:SetPosition(11, 1)
+        SettingsText(label, 18, -190, y, 102)
+        local button = StatusButton(settings, "keycap", 72, 32, nil, 19)
+        button:SetPosition(-48, y)
+        button.text:SetPosition(0, 1)
         local key_font = Skin.Font(CODEFONT)
         button:SetFont(key_font)
         button:SetDisabledFont(key_font)
@@ -888,54 +889,31 @@ local TaskPage = Class(Widget, function(self, owner)
     AddKeyBinding("无人机驾驶", "rotor_pilot", 82)
     AddKeyBinding("冒险手记", "task_book", 39)
 
-    local alice_display_mode_button = CreateCycleButton(168)
-    alice_display_mode_button:SetOnClick(function()
+    local function AddSetting(label, y, change)
+        SettingsText(label, 18, 10, y, 98)
+        local button = StatusButton(settings, "setting_cycle", 82, 32, nil, 18)
+        button:SetPosition(149, y)
+        button.text:SetPosition(-7, 0)
+        button:SetOnClick(change)
+        return button
+    end
+
+    self.mini_alice_display_mode_button = AddSetting("爱丽丝格子", 168, function()
         ClientSettings:CycleMiniAliceDisplayMode()
     end)
-    self.mini_alice_display_mode_button = alice_display_mode_button
-    local alice_display_mode_label = self.settings_root:AddChild(Skin.Label(
-        NEWFONT,
-        19,
-        "爱丽丝格子",
-        Skin.ink
-    ))
-    alice_display_mode_label:SetRegionSize(94, 30)
-    alice_display_mode_label:SetHAlign(ANCHOR_LEFT)
-    alice_display_mode_label:SetPosition(55, 168)
-
-    local alice_fusion_pages_button = CreateCycleButton(125)
-    alice_fusion_pages_button:SetOnClick(function()
+    self.mini_alice_fusion_pages_button = AddSetting("融合页数", 125, function()
         ClientSettings:CycleMiniAliceFusionPages()
     end)
-    self.mini_alice_fusion_pages_button = alice_fusion_pages_button
-    local alice_fusion_pages_label = self.settings_root:AddChild(Skin.Label(
-        NEWFONT,
-        19,
-        "融合页数",
-        Skin.ink
-    ))
-    alice_fusion_pages_label:SetRegionSize(94, 30)
-    alice_fusion_pages_label:SetHAlign(ANCHOR_LEFT)
-    alice_fusion_pages_label:SetPosition(55, 125)
-
-    local alice_mode_button = CreateCycleButton(82)
-    alice_mode_button:SetOnClick(function()
+    self.mini_alice_arrow_mode_button = AddSetting("爱丽丝翻页", 82, function()
         ClientSettings:CycleMiniAliceArrowMode()
     end)
-    self.mini_alice_arrow_mode_button = alice_mode_button
-    local alice_mode_label = self.settings_root:AddChild(Skin.Label(
-        NEWFONT,
-        19,
-        "爱丽丝翻页",
-        Skin.ink
-    ))
-    alice_mode_label:SetRegionSize(94, 30)
-    alice_mode_label:SetHAlign(ANCHOR_LEFT)
-    alice_mode_label:SetPosition(55, 82)
+    self.hide_equipment_button = AddSetting("隐藏装备外观", 39, function()
+        ClientSettings:SetHideEquipment(not ClientSettings:GetHideEquipment())
+    end)
+    Skin.Hint(self.hide_equipment_button, "对所有玩家隐藏自己的帽子、衣甲和背包，手持物仍然显示。装备效果不变。")
 
-    local priority_title = self.settings_root:AddChild(Skin.Label(NEWFONT, 18, "右键优先级（重新装备 CD 后生效）", Skin.ink))
-    priority_title:SetPosition(0, -5)
-    Skin.Divider(self.settings_root, 380, 0, -22)
+    Section("priority", "右键优先级", -190, -4, 380)
+    SettingsText("重新装备 CD 后生效", 16, 7, -4, 183, Skin.muted, ANCHOR_RIGHT)
     self.priority_spinners = {}
     local priority_options = {
         { text = "格挡", data = "guard" },
@@ -943,12 +921,10 @@ local TaskPage = Class(Widget, function(self, owner)
         { text = "冲刺", data = "dash" },
     }
     for index = 1, 3 do
-        local label = self.settings_root:AddChild(Skin.Label(NEWFONT, 18, "优先级 " .. tostring(index), Skin.ink))
-        label:SetRegionSize(130, 28)
-        label:SetHAlign(ANCHOR_LEFT)
-        label:SetPosition(-116, -54 - (index - 1) * 48)
-        local spinner = Skin.Spinner(self.settings_root, priority_options, "field_priority", 154, 29)
-        spinner:SetPosition(93, -54 - (index - 1) * 48)
+        local y = -49 - (index - 1) * 43
+        SettingsText("优先级 " .. index, 18, -190, y, 170)
+        local spinner = Skin.Spinner(settings, priority_options, "field_priority", 182, 32, STATUS_ATLAS)
+        spinner:SetPosition(99, y)
         spinner:SetOnChangedFn(function(value)
             if not self.updating_client_settings then
                 ClientSettings:SetPrioritySlot(index, value)
@@ -957,22 +933,24 @@ local TaskPage = Class(Widget, function(self, owner)
         self.priority_spinners[index] = spinner
     end
 
-    self.status_values_root = self.details_root:AddChild(Widget("status_values_root"))
-    local function AddStatusValue(label, y)
-        local label_text = self.status_values_root:AddChild(Skin.Label(NEWFONT, 24, label, Skin.ink))
-        label_text:SetRegionSize(70, 32)
-        label_text:SetHAlign(ANCHOR_LEFT)
-        label_text:SetPosition(-146, y)
-        local value_text = self.status_values_root:AddChild(Text(CODEFONT, 19, "", Skin.accent))
-        value_text:SetPosition(0, y)
-        return value_text
+    SettingsText("天童凯伊反馈 QQ 群  711300573", 15, -190, -170, 380, Skin.muted, ANCHOR_MIDDLE)
+
+    -- 明细保留完整算式，合计独立对齐，长算式不会挤压结果。
+    local function AddStatusValue(icon, label, y)
+        local root = self.details_root
+        StatusArt(root, "mark_" .. icon, 19, 19, -181, y)
+        local label_text = root:AddChild(Skin.Label(NEWFONT, 20, label, Skin.ink))
+        label_text:SetPosition(-145, y)
+        local formula = root:AddChild(Text(CODEFONT, 17, "", Skin.muted))
+        local result = root:AddChild(Text(CODEFONT, 23, "", Skin.accent))
+        return { formula = formula, result = result, y = y }
     end
-    self.attack_status_value = AddStatusValue("攻击", 209)
-    self.defense_status_value = AddStatusValue("防御", 181)
+    self.attack_status_value = AddStatusValue("attack", "攻击", 211)
+    self.defense_status_value = AddStatusValue("defense", "防御", 180)
 
     self.protocol_ring = self.details_root:AddChild(Widget("protocol_ring"))
     self.protocol_ring:SetPosition(0, 10)
-    Skin.Art(self.protocol_ring, "portrait_scene", 384, 265)
+    StatusArt(self.protocol_ring, "portrait_scene", 384, 264)
     self:CreatePlayerPortrait()
     self:CreateMusicControls()
     self:RefreshProtocolRing(true)
@@ -1027,8 +1005,8 @@ function TaskPage:CreatePlayerPortrait()
     self.portrait:SetSkins(prefab, KEI_SKIN_OPTIONS[self.preview_skin_index].skin, clothing or {})
     self.portrait.puppet.anim:SetFacing(KEI_PORTRAIT_FACINGS[self.view_index])
 
-    self.portrait_view_left = CreatePortraitArrow(self.protocol_ring, -81, 0, true, 27)
-    self.portrait_view_right = CreatePortraitArrow(self.protocol_ring, 81, 0, false, 27)
+    self.portrait_view_left = CreatePortraitArrow(self.protocol_ring, -164, 0, true, 32)
+    self.portrait_view_right = CreatePortraitArrow(self.protocol_ring, 164, 0, false, 32)
     self.portrait_view_left:SetOnClick(function()
         self.view_index = (self.view_index - 2) % #KEI_PORTRAIT_FACINGS + 1
         self.portrait.puppet.anim:SetFacing(KEI_PORTRAIT_FACINGS[self.view_index])
@@ -1039,17 +1017,17 @@ function TaskPage:CreatePlayerPortrait()
     end)
 
     self.skin_selector = self.details_root:AddChild(Widget("skin_selector"))
-    self.skin_selector:SetPosition(-52, -156)
-    Skin.Art(self.skin_selector, "field_skin_normal", 208, 30)
-    self.skin_left = Skin.Button(self.skin_selector, "arrow_status_left", 30, 30)
-    self.skin_right = Skin.Button(self.skin_selector, "arrow_status_right", 30, 30)
-    self.skin_left:SetPosition(-89, 0)
-    self.skin_right:SetPosition(89, 0)
-    self.skin_name = self.skin_selector:AddChild(Skin.Label(NEWFONT, 20, "", Skin.white))
-    self.skin_name:SetRegionSize(132, 30)
-    self.dressup_button = Skin.Button(self.details_root, "action_equip", 91, 33, "换装", 20)
-    self.dressup_button:SetPosition(132, -156)
-    self.dressup_button.text:SetPosition(11, 1)
+    self.skin_selector:SetPosition(-62, -156)
+    StatusArt(self.skin_selector, "field_skin_normal", 258, 34)
+    self.skin_left = StatusButton(self.skin_selector, "arrow_status_left", 32, 32)
+    self.skin_right = StatusButton(self.skin_selector, "arrow_status_right", 32, 32)
+    self.skin_left:SetPosition(-112, 0)
+    self.skin_right:SetPosition(112, 0)
+    self.skin_name = self.skin_selector:AddChild(Skin.Label(NEWFONT, 20, "", Skin.ink))
+    self.skin_name:SetRegionSize(180, 30)
+    self.dressup_button = StatusButton(self.details_root, "action_equip", 110, 34, "换装", 20)
+    self.dressup_button:SetPosition(136, -156)
+    self.dressup_button.text:SetPosition(11, 0)
 
     local function SelectSkin(index)
         self.preview_skin_index = (index - 1) % #KEI_SKIN_OPTIONS + 1
@@ -1224,16 +1202,16 @@ end
 function TaskPage:CreateMusicControls()
     self.music_root = self:AddChild(Widget("kei_music_controls"))
     self.music_root:SetPosition(0, -241)
-    Skin.Art(self.music_root, "music_dock", 854, 64)
+    StatusArt(self.music_root, "music_dock", 854, 64)
     Skin.Icon(self.music_root, "sound", 31, -396, 0, Skin.cyan)
-    self.music_track_button = Skin.Button(self.music_root, "media_title", 269, 34, "播放列表", 18)
+    self.music_track_button = StatusButton(self.music_root, "media_title", 269, 34, "播放列表", 18)
     self.music_track_button:SetPosition(-231, 0)
     self.music_track_button.text:SetPosition(-14, 0)
     Skin.Icon(self.music_track_button, "list", 18, 114, 0, Skin.white)
     self.music_track_button:SetOnClick(function() self:OpenMusicList() end)
 
     local function MusicButton(family, x, width, label, icon, help, action)
-        local button = Skin.Button(self.music_root, family, width, 32, label, 17)
+        local button = StatusButton(self.music_root, family, width, 32, label, 17)
         button:SetPosition(x, 0)
         if label and icon then
             button.glyph = Skin.Icon(button, icon, 16, -width / 2 + 15, 1, Skin.white)
@@ -1255,15 +1233,15 @@ function TaskPage:CreateMusicControls()
         if MusicAPI:IsPlaying() then MusicAPI:Pause() else MusicAPI:Play() end
     end)
     self.play_icon = play.glyph
-    MusicButton("media_next", 12, 32, nil, "next", "下一首", function() MusicAPI:Next() end)
+    MusicButton("media_key", 12, 32, nil, "next", "下一首", function() MusicAPI:Next() end)
     self.music_mode_button = MusicButton("media_mode", 84, 88, "独乐乐", "status_audio_local", "切换独乐乐或众乐乐", function()
         MusicAPI:SetMode(MusicAPI:GetMode() == "public" and "local" or "public")
     end)
     self.music_rule_button = MusicButton("media_rule", 191, 106, "顺序播放", "status_audio_sequence", "切换播放规则", function() MusicAPI:CycleRule() end)
-    MusicButton("media_volume", 274, 32, nil, "minus", "减小音量", function() MusicAPI:SetVolume(MusicAPI:GetVolume() - .1) end)
+    MusicButton("media_key", 274, 32, nil, "minus", "减小音量", function() MusicAPI:SetVolume(MusicAPI:GetVolume() - .1) end)
     self.music_volume_value = self.music_root:AddChild(Text(CODEFONT, 18, "50%", Skin.white))
     self.music_volume_value:SetPosition(321, 0)
-    MusicButton("media_plus", 366, 32, nil, "plus", "增大音量", function() MusicAPI:SetVolume(MusicAPI:GetVolume() + .1) end)
+    MusicButton("media_key", 366, 32, nil, "plus", "增大音量", function() MusicAPI:SetVolume(MusicAPI:GetVolume() + .1) end)
     self:RefreshMusicControls()
 end
 
@@ -1297,6 +1275,7 @@ function TaskPage:RefreshClientSettings()
         self.mini_alice_arrow_mode_button:SetText(MiniAlice.GetArrowModeName(mode))
         Skin.Hint(self.mini_alice_arrow_mode_button, MiniAlice.GetArrowModeRule(mode))
     end
+    self.hide_equipment_button:SetText(ClientSettings:GetHideEquipment() and "是" or "否")
     self.updating_client_settings = nil
 end
 
@@ -1306,14 +1285,18 @@ function TaskPage:RefreshCombatStatusValues()
         and owner._kei_status_attack_detail:value() or ""
     local defense_detail = owner ~= nil and owner._kei_status_defense_detail ~= nil
         and owner._kei_status_defense_detail:value() or ""
-    local function FitValue(widget, detail)
-        local value = detail ~= "" and detail or "-"
-        if widget:GetString() ~= value then
-            widget:SetSize(19)
-            widget:SetAutoSizingString(value, 314)
-            local width = widget:GetRegionSize()
-            widget:SetPosition(-120 + width / 2, widget:GetPosition().y)
+    local function FitValue(row, detail)
+        if row.detail == detail then return end
+        row.detail = detail
+        local expression, total = detail:match("^(.-)%s*=%s*(.+)$")
+        local function SetValue(text, size, value, width, edge, align)
+            text:SetSize(size)
+            text:SetAutoSizingString(value, width)
+            local w = text:GetRegionSize()
+            text:SetPosition(edge + align * w / 2, row.y)
         end
+        SetValue(row.formula, 17, expression or "", 237, -112, 1)
+        SetValue(row.result, 23, total or (detail ~= "" and detail or "-"), 61, 189, -1)
     end
     FitValue(self.attack_status_value, attack_detail)
     FitValue(self.defense_status_value, defense_detail)
@@ -1518,130 +1501,151 @@ function DataPage:RefreshEntries()
 end
 
 local Research = require("kei/research/manager")
-local TECH_LEVELS = require("kei/research/defs").LEVELS
+local ResearchMaterials = require("kei/research/materials")
+local LayoutResearchChart = require("kei/research/chart_layout")
+local TextButton = require("widgets/textbutton")
 local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
-local TECH_DETAILS_Y = -210
-local TECH_DETAILS_HEIGHT = 132
-local TECH_VIEW_WIDTH = 780
-local TECH_VIEW_TOP = 235
-local TECH_VIEW_BOTTOM = TECH_DETAILS_Y + TECH_DETAILS_HEIGHT / 2 + 8
-local TECH_VIEW_HEIGHT = TECH_VIEW_TOP - TECH_VIEW_BOTTOM
-local TECH_LEVEL_SPACING = 100
-local TECH_RESEARCH_X = 112
-local TECH_RESEARCH_COLUMN_SPACING = 72
-local TECH_BRANCH_DROP = 40
-local TECH_BRANCH_ROW_SPACING = 76
-local TECH_NODE_SIZE = 50
-local TECH_NODE_PADDING = TECH_NODE_SIZE / 2 + 11
+local TREE_ATLAS = "images/hud/kei_research_tree.xml"
+local VIEW_W, VIEW_H, VIEW_Y = 810, 348, 61
+local BAR_Y = -VIEW_H / 2 - 11
+local LINK = { .50, .62, .67, 1 }
+local ARROW = { .22, .47, .55, 1 }
+local HIGHLIGHT = { .00, .43, .53, 1 }
+local STATE_TEXT = { idle = "未研究", active = "研究中", complete = "研究完成" }
+local STATE_COLOUR = { idle = Skin.muted, active = { .50, .30, .03, 1 }, complete = Skin.success }
+local STAGE_UNITS = { slots = "槽", alice = "页", armor = "级" }
+local SUMMARY_LEFT, SUMMARY_WIDTH = -326, 390
+local FACT_LABEL_WIDTH, FACT_VALUE_LEFT, FACT_VALUE_WIDTH = 68, 76, 234
+local STATUS_WIDTH = 450
 
-local function AddTechLink(tree, x, y, width, height)
-    Skin.Art(tree, "pixel", width, height, x, y):SetTint(.31, .58, .68, 1)
-end
-
-local function LinkTechFocusVertically(above, below)
-    if above ~= nil then
-        above:SetFocusChangeDir(MOVE_DOWN, below)
-        below:SetFocusChangeDir(MOVE_UP, above)
+local function AddResearchIcon(parent, def, size)
+    local icon
+    if def.anim then
+        icon = parent:AddChild(UIAnim())
+        local anim = icon:GetAnimState()
+        local bank = def.bank or "drone_icons_kei"
+        anim:SetBank(bank)
+        anim:SetBuild(def.build or bank)
+        anim:PlayAnimation(def.anim, false)
+        if bank == "drone_icons_kei" then anim:Hide("mouseover") end
+        if not FitUIAnim(icon, anim, size, size, 0, 0) then icon:SetScale(.4) end
+    else
+        local texture = def.image or def.prefab .. ".tex"
+        local atlas = def.atlas or (Research.Defs.STATIONS[def.id] and TECH_ICON_ATLAS) or GetInventoryItemAtlas(texture)
+        icon = parent:AddChild(Image(atlas, texture))
+        icon:ScaleToSize(size, size)
     end
+    icon:SetClickable(false)
+    return icon
 end
 
-local function LinkTechPrerequisiteFocus(nodes)
-    for _, node in pairs(nodes) do
-        for _, id in ipairs(node.tech_requirements or {}) do
-            local prerequisite = nodes[id]
-            if prerequisite ~= nil and prerequisite.is_research
-                and prerequisite:GetPosition().y ~= node:GetPosition().y then
-                LinkTechFocusVertically(prerequisite, node)
+local function Stroke(parent, x1, y1, x2, y2, width, colour)
+    -- Layout Y grows down the page; widget Y grows up.
+    local dx, dy = x2 - x1, y2 - y1
+    local line = Skin.Art(parent, "pixel", math.sqrt(dx * dx + dy * dy), width, (x1+x2)/2, -(y1+y2)/2)
+    if dy ~= 0 then line:SetRotation(math.atan2(dy, dx) * RADIANS) end
+    line:SetTint(unpack(colour))
+    return line
+end
+
+local function SetNodeStyle(node, style)
+    if node.style == style then return end
+    node.style = style
+    local normal, focus = style .. ".tex", style .. "_focus.tex"
+    node:SetTextures(TREE_ATLAS, normal, focus, normal, focus, focus)
+    node:ForceImageSize(node.size, node.size)
+    Skin.Hint(node, node.tech_name .. " · " .. STATE_TEXT[style], node.size / 2 + 6)
+end
+
+local function LinkChartFocus(nodes)
+    local columns, at_x = {}, {}
+    for _, node in ipairs(nodes) do
+        local x = node.point.x
+        if not at_x[x] then
+            at_x[x] = {}
+            table.insert(columns, x)
+        end
+        table.insert(at_x[x], node)
+    end
+    table.sort(columns)
+    for index, x in ipairs(columns) do
+        local column = at_x[x]
+        table.sort(column, function(a, b) return a.point.y < b.point.y end)
+        for row, node in ipairs(column) do
+            if row > 1 then node:SetFocusChangeDir(MOVE_UP, column[row - 1]) end
+            if row < #column then node:SetFocusChangeDir(MOVE_DOWN, column[row + 1]) end
+            for step = -1, 1, 2 do
+                local adjacent = at_x[columns[index + step]]
+                if adjacent then
+                    local nearest = adjacent[1]
+                    for _, other in ipairs(adjacent) do
+                        if math.abs(other.point.y - node.point.y) < math.abs(nearest.point.y - node.point.y) then
+                            nearest = other
+                        end
+                    end
+                    node:SetFocusChangeDir(step < 0 and MOVE_LEFT or MOVE_RIGHT, nearest)
+                end
             end
         end
     end
 end
 
-local function GetTechBranchRowOffset(rows, row_count, index)
-    local spare_rows = row_count - #rows
-    local inset = spare_rows / 2
-    -- Keep the shorter side between rows even when the row counts differ by two.
-    if spare_rows > 0 and spare_rows % 2 == 0 then
-        inset = inset - .5
-    end
-    return (inset + index - 1) * TECH_BRANCH_ROW_SPACING
-end
-
-local function GetTechBranchSpan(rows, row_count)
-    local span = 0
-    for index, row in ipairs(rows) do
-        local depth = GetTechBranchRowOffset(rows, row_count, index) + TECH_BRANCH_DROP
-        if row.lower_nodes ~= nil and #row.lower_nodes > 0 then
-            depth = depth + TECH_BRANCH_ROW_SPACING
-        end
-        span = math.max(span, depth)
-    end
-    return span
-end
-
 local TechPage = Class(Widget, function(self, owner)
     Widget._ctor(self, "KeiTaskBookTechPage")
     self.owner = owner
+    self.layout = LayoutResearchChart()
+    self.nodes, self.by_id, self.edges, self.taps = {}, {}, {}, {}
+    Skin.Art(self, "blueprint", 850, 383, 0, 49.5)
+    self.viewport = self:AddChild(Widget("tech_viewport"))
+    self.viewport:SetPosition(0, VIEW_Y)
+    self.viewport:SetScissor(-VIEW_W/2, -VIEW_H/2, VIEW_W, VIEW_H)
+    self.scale_marker = self.viewport:AddChild(Widget("tech_scale_marker"))
+    self.scale_marker:SetPosition(100, 100)
+    local hit = Skin.Art(self.viewport, "pixel", VIEW_W, VIEW_H)
+    hit:SetTint(1, 1, 1, .01)
+    hit:SetClickable(true)
+    self.tree = self.viewport:AddChild(Widget("research_tree"))
+    self:BuildChart()
 
-    Skin.Art(self, "blueprint", 850, TECH_VIEW_HEIGHT + 12, 0, (TECH_VIEW_TOP + TECH_VIEW_BOTTOM) / 2)
-    local tree = Widget("tech_tree")
-    self.tech_nodes = {}
-    local building_depth = TECH_LEVEL_SPACING / 2
-    local last_branch_depth
-    local first_building, previous_building, previous_left, previous_right
-    for level, def in ipairs(TECH_LEVELS) do
-        local left_rows, right_rows = def.left_rows or {}, def.right_rows or {}
-        local row_count = math.max(#left_rows, #right_rows)
-        local first_branch_depth = building_depth + TECH_LEVEL_SPACING / 2
-        -- Keep the branch junctions alternating even when both sides have the same number of rows.
-        local right_stagger = row_count > 0 and #left_rows == #right_rows and TECH_BRANCH_ROW_SPACING / 2 or 0
-        last_branch_depth = first_branch_depth + math.max(
-            GetTechBranchSpan(left_rows, row_count), GetTechBranchSpan(right_rows, row_count) + right_stagger)
-        local next_building_depth = last_branch_depth + TECH_LEVEL_SPACING / 2
-
-        local trunk_start = building_depth + TECH_NODE_SIZE / 2
-        local trunk_end = level < #TECH_LEVELS and next_building_depth - TECH_NODE_SIZE / 2 or last_branch_depth
-        AddTechLink(tree, 0, -(trunk_start + trunk_end) / 2, 3, trunk_end - trunk_start)
-
-        local building = self:AddTechNode(tree, 0, -building_depth, def.building)
-        previous_left = self:AddTechBranchRows(tree, building, first_branch_depth, -1, left_rows, row_count, previous_left)
-        previous_right = self:AddTechBranchRows(tree, building, first_branch_depth + right_stagger, 1, right_rows, row_count, previous_right)
-        LinkTechFocusVertically(previous_building, building)
-        first_building = first_building or building
-        previous_building = building
-        building_depth = next_building_depth
-    end
-    LinkTechPrerequisiteFocus(self.tech_nodes)
-    tree.focus_forward = function() return self.selected_node end
-
-    self.scroll_area = self:AddChild(TrueScrollArea({
-        widget = tree,
-        offset = { x = TECH_VIEW_WIDTH / 2, y = TECH_VIEW_HEIGHT / 2 },
-        size = { height = last_branch_depth + TECH_NODE_PADDING },
-    }, {
-        x = 0, y = -TECH_VIEW_HEIGHT / 2, width = TECH_VIEW_WIDTH, height = TECH_VIEW_HEIGHT,
-    }, {
-        scroll_per_click = 48,
-        h_offset = -32,
-        v_offset = -8, -- Leave room between the lower arrow and the details frame.
-    }))
-    self.scroll_area:SetPosition(-TECH_VIEW_WIDTH / 2, (TECH_VIEW_TOP + TECH_VIEW_BOTTOM) / 2)
-    Skin.Scrollbar(self.scroll_area, self.scroll_area:GetSlideRange() + 20)
-    self.focus_forward = self.scroll_area
+    self.max_scroll = math.max(0, self.layout.width - VIEW_W)
+    self.thumb_width = math.min(VIEW_W, VIEW_W * VIEW_W / self.layout.width)
+    self.bar = self:AddChild(Widget("research_scrollbar"))
+    self.bar:SetPosition(0, VIEW_Y + BAR_Y)
+    local trackhit = Skin.Art(self.bar, "pixel", VIEW_W, 21)
+    trackhit:SetTint(1, 1, 1, .01)
+    trackhit:SetClickable(true)
+    Skin.Art(self.bar, "pixel", VIEW_W, 5):SetTint(.77,.86,.90,1)
+    self.thumb = Skin.Art(self.bar, "pixel", self.thumb_width, 8)
+    self.thumb:SetTint(.37,.50,.57,1)
+    for i=-1,1 do Skin.Art(self.thumb, "pixel", 1, 4, i*3, 0):SetTint(.84,.90,.93,1) end
+    self:SetScroll(0)
+    self.focus_forward = function() return self.selected_node end
 
     local details = self:AddChild(Widget("tech_details"))
-    details:SetPosition(0, TECH_DETAILS_Y)
-    Skin.Art(details, "research_panel", 850, TECH_DETAILS_HEIGHT)
+    details:SetPosition(0, -210)
+    Skin.Art(details, "research_panel", 850, 132)
+    self.detail_icon = details:AddChild(Widget("research_icon"))
+    self.detail_icon:SetPosition(-371, 17)
+    local summary_x = SUMMARY_LEFT + SUMMARY_WIDTH / 2
+    self.detail_name = DetailLabel(details, "", 25, summary_x, 39, SUMMARY_WIDTH, Skin.ink)
+    self.detail_description = DetailLabel(details, "", 18, summary_x, 3, SUMMARY_WIDTH, Skin.muted)
+    self.detail_description:SetVAlign(ANCHOR_TOP)
+    self.material_cost = DetailLabel(details, "", 16, summary_x, -12, SUMMARY_WIDTH, Skin.ink)
+    Skin.Art(details, "pixel", 1, 56, 72, 17):SetTint(.82, .87, .89, 1)
+    self.detail_facts = details:AddChild(Widget("research_facts"))
+    self.detail_facts:SetPosition(88, 38)
 
-    self.detail_name = details:AddChild(Skin.Label(NEWFONT, 23, nil, Skin.ink))
-    self.detail_description = details:AddChild(Skin.Label(CHATFONT, 20, nil, Skin.ink))
-    self.detail_description:SetHAlign(ANCHOR_LEFT)
-    self.detail_requirements = details:AddChild(Skin.Label(CHATFONT, 18, nil, Skin.ink))
-    self.detail_requirements:Hide()
+    self.state_marker = Skin.Art(details, "pixel", 3, 17, -395, -40)
+    self.detail_state = DetailLabel(details, "", 18, -348, -40, 74, Skin.muted)
+    self.research_status = DetailLabel(details, "", 17, -296 + STATUS_WIDTH / 2, -40, STATUS_WIDTH, Skin.ink)
 
     self.research_button = Skin.Button(details, "action_research", 132, 31, nil, 19)
     self.research_button:SetPosition(328, -40)
     self.research_button:SetOnClick(function() self:SubmitResearch() end)
+    self.disk_button = Skin.Button(details, "pause_research", 101, 31, "交磁盘", 18)
+    self.disk_button:SetPosition(206, -40)
+    self.disk_button:SetOnClick(function() self:SubmitResearch(true) end)
+    self.disk_button:Hide()
     self.pause_button = Skin.Button(details, "pause_research", 76, 31, "暂停", 18)
     self.pause_button:SetPosition(212, -40)
     self.pause_button:SetOnClick(function()
@@ -1649,215 +1653,356 @@ local TechPage = Class(Widget, function(self, owner)
         if id ~= nil then SendModRPCToServer(MOD_RPC.TendouKei.Research, id, true) end
     end)
     self.pause_button:Hide()
-    self.research_status = details:AddChild(Skin.Label(CHATFONT, 17, "", Skin.ink))
-    self.research_status:SetPosition(-140, -40)
-    self.research_status:SetRegionSize(490, 28)
-    self.research_status:SetHAlign(ANCHOR_LEFT)
     self.inst:ListenForEvent("kei_research_dirty", function() self:RefreshResearch() end, owner)
     self.inst:DoPeriodicTask(1, function() self:RefreshResearch() end)
-    self:SelectTechNode(first_building)
+    local saved = owner and owner._kei_research_view
+    self:SelectTechNode(saved and self.by_id[saved.selected] or self.nodes[1])
+    if saved then self:SetScroll(saved.scroll or 0) end
+    if owner then
+        self.saved_view = { selected = self.selected_node.point.id, scroll = self.scroll }
+        owner._kei_research_view = self.saved_view
+    end
 end)
 
-local function GetTechColumnOffset(column)
-    return TECH_RESEARCH_X + (column - 1) * TECH_RESEARCH_COLUMN_SPACING
-end
-
-function TechPage:AddTechBranchRows(tree, building, depth, side, rows, row_count, previous)
-    for index, row in ipairs(rows) do
-        local row_depth = depth + GetTechBranchRowOffset(rows, row_count, index)
-        local lower_nodes = row.lower_nodes or {}
-        local column_count = math.max(#row, #lower_nodes)
-        if column_count > 0 then
-            local width = GetTechColumnOffset(column_count)
-            -- The lower nodes also attach directly to this rail.
-            AddTechLink(tree, side * width / 2, -row_depth, width, 3)
-            previous = self:AddTechBranchNodes(tree, building, row_depth, side, row, previous, index == 1, TECH_BRANCH_DROP)
-            previous = self:AddTechBranchNodes(tree, building, row_depth, side, lower_nodes, previous, false,
-                TECH_BRANCH_DROP + TECH_BRANCH_ROW_SPACING)
+function TechPage:BuildChart()
+    local links = self.tree:AddChild(Widget("research_links"))
+    local layout = self.layout
+    Stroke(links, layout.start, layout.top, layout.taps[#layout.taps], layout.top, 2.5, { .26,.43,.51,1 })
+    for _, edge in ipairs(layout.edges) do
+        local group = links:AddChild(Widget("research_edge"))
+        local from, to = edge.from, edge.to
+        local function line(x1,y1,x2,y2)
+            Stroke(group,x1,y1,x2,y2,edge.tap and 1.6 or 2,edge.tap and LINK or ARROW)
         end
-    end
-    return previous
-end
-
-local function GetNearestBranchNode(nodes, x)
-    local nearest, distance
-    for _, node in ipairs(nodes or {}) do
-        local dx = math.abs(node:GetPosition().x - x)
-        if distance == nil or dx < distance then
-            nearest, distance = node, dx
-        end
-    end
-    return nearest
-end
-
-function TechPage:AddTechBranchNodes(tree, building, depth, side, points, previous, is_entry_row, drop)
-    if #points == 0 then return previous end
-
-    local nodes = {}
-    local y = -depth - drop
-    local stem_height = drop - TECH_NODE_SIZE / 2
-    for index, point in ipairs(points) do
-        -- Rows are listed left to right and fill consecutive columns from the trunk.
-        local column = side < 0 and (#points - index + 1) or index
-        local x = side * GetTechColumnOffset(column)
-        AddTechLink(tree, x, -depth - stem_height / 2, 3, stem_height)
-        nodes[index] = self:AddTechNode(tree, x, y, point.prefab, point)
-    end
-
-    local outward = side < 0 and MOVE_LEFT or MOVE_RIGHT
-    local inward = side < 0 and MOVE_RIGHT or MOVE_LEFT
-    local nearest = nodes[side < 0 and #nodes or 1]
-    if is_entry_row then
-        building:SetFocusChangeDir(outward, nearest)
-    end
-    nearest:SetFocusChangeDir(inward, building)
-    for index, node in ipairs(nodes) do
-        if index > 1 then
-            nodes[index - 1]:SetFocusChangeDir(MOVE_RIGHT, node)
-            node:SetFocusChangeDir(MOVE_LEFT, nodes[index - 1])
-        end
-        node:SetFocusChangeDir(MOVE_UP, GetNearestBranchNode(previous, node:GetPosition().x) or building)
-    end
-    for _, node in ipairs(previous or {}) do
-        node:SetFocusChangeDir(MOVE_DOWN, GetNearestBranchNode(nodes, node:GetPosition().x))
-    end
-    return nodes
-end
-
-function TechPage:AddTechNode(tree, x, y, prefab, research)
-    local node = Skin.Button(tree, "node", TECH_NODE_SIZE, TECH_NODE_SIZE)
-    node.book_style = "node"
-    node.AllowOnControlWhenSelected = true
-    node.tech_prefab = prefab
-    node.tech_id = research ~= nil and (research.id or prefab) or prefab
-    node.is_research = research ~= nil
-    node.tech_name = research ~= nil and research.name or nil
-    node.tech_description = research ~= nil and research.description or nil
-    node.tech_requirements = research ~= nil and research.requirements or nil
-    self.tech_nodes[research ~= nil and research.id or prefab] = node
-    node:SetPosition(x, y)
-
-    local icon
-    if research ~= nil and research.anim ~= nil then
-        icon = node:AddChild(UIAnim())
-        local animstate = icon:GetAnimState()
-        local bank = research.bank or "drone_icons_kei"
-        animstate:SetBank(bank)
-        animstate:SetBuild(research.build or bank)
-        animstate:PlayAnimation(research.anim, false)
-        if bank == "drone_icons_kei" then
-            animstate:Hide("mouseover")
-        end
-        if not FitUIAnim(icon, animstate, 34, 32, 0, 4) then
-            icon:SetScale(.4)
-            icon:SetPosition(0, 4)
-        end
-    else
-        local texture = research ~= nil and research.image or prefab .. ".tex"
-        local atlas = research ~= nil and (research.atlas or GetInventoryItemAtlas(texture)) or TECH_ICON_ATLAS
-        icon = node:AddChild(Image(atlas, texture))
-        icon:ScaleToSize(33, 33)
-        icon:SetPosition(0, 4)
-    end
-    icon:SetClickable(false)
-
-    if research ~= nil and research.rank ~= nil then
-        node.rank = node:AddChild(Text(CODEFONT, 13, research.rank, Skin.ink))
-        node.rank:SetPosition(7, -16)
-        node.rank:SetClickable(false)
-    end
-
-    node:SetOnClick(function()
-        if self.selected_node == node then
-            -- ImageButton switches to its focus texture on release, including repeat clicks.
-            node:Select()
-            if TheInput:ControllerAttached() then self:SubmitResearch() end
+        if edge.tap then
+            local x, d, y = edge.tap, edge.direction, to.y
+            line(x,layout.top,x,y-8)
+            local bend = group:AddChild(Image(TREE_ATLAS,"bend.tex"))
+            bend:SetSize(9,9)
+            bend:SetPosition(x+4*d,-y+4)
+            bend:SetScale(d,1)
+            bend:SetTint(unpack(LINK))
+            bend:SetClickable(false)
+            line(x+8*d,y,to.x-22*d,y)
         else
-            self:SelectTechNode(node)
+            local tip = to.x-24
+            local mid = (from.x+to.x)/2
+            line(from.x+22,from.y,mid,from.y)
+            if from.y ~= to.y then line(mid,from.y,mid,to.y) end
+            line(mid,to.y,tip,to.y)
+            line(tip-5,to.y-3,tip,to.y)
+            line(tip-5,to.y+3,tip,to.y)
         end
-    end)
-    node:SetOnGainFocus(function()
-        if TheInput:ControllerAttached() then
-            self:SelectTechNode(node)
-            self:ScrollToDepth(-y)
+        table.insert(self.edges, { def = edge, group = group })
+    end
+    self.tap_layer = links:AddChild(Widget("research_junctions"))
+    for _, x in ipairs(layout.taps) do
+        local dot = self.tap_layer:AddChild(Image(TREE_ATLAS,"tap.tex"))
+        dot:SetSize(8,8)
+        dot:SetPosition(x,-layout.top)
+        dot:SetClickable(false)
+        self.taps[x] = dot
+    end
+    for _, point in ipairs(layout.nodes) do
+        local node = self.tree:AddChild(ImageButton(TREE_ATLAS,"idle.tex","idle_focus.tex"))
+        node.scale_on_focus, node.move_on_click, node.AllowOnControlWhenSelected = false, false, true
+        node.point, node.tech_id, node.size = point, point.def.id, point.lab and 54 or 46
+        node.tech_name = point.def.name or TaskBook.GetPrefabName(point.def.prefab)
+        node:SetPosition(point.x,-point.y)
+        AddResearchIcon(node, point.def, point.lab and 43 or 35)
+        if point.def.rank then
+            local rank = node:AddChild(Skin.Label(CODEFONT, 14, point.def.rank, Skin.ink))
+            local width = rank:GetRegionSize()
+            local backing = Skin.Art(node, "pixel", width + 5, 13, 16 - width/2, -14)
+            backing:SetTint(.92, .96, .97, .94)
+            rank:SetPosition(16 - width/2, -14)
+            rank:MoveToFront()
+            rank:SetClickable(false)
         end
-    end)
-    return node
+        node:SetOnClick(function()
+            if self.selected_node ~= node then self:SelectTechNode(node)
+            elseif TheInput:ControllerAttached() then self:SubmitResearch() end
+        end)
+        node:SetOnGainFocus(function()
+            if TheInput:ControllerAttached() and self.selected_node ~= node then self:RevealNode(node) end
+        end)
+        self.by_id[point.id] = node
+        table.insert(self.nodes, node)
+    end
+    LinkChartFocus(self.nodes)
+end
+
+function TechPage:SetScroll(x)
+    self.scroll = math.clamp(x, 0, self.max_scroll)
+    if self.saved_view then self.saved_view.scroll = self.scroll end
+    self.tree:SetPosition(-VIEW_W/2-self.scroll, VIEW_H/2)
+    local travel = VIEW_W-self.thumb_width
+    self.thumb:SetPosition(-travel/2 + (self.max_scroll > 0 and travel*self.scroll/self.max_scroll or 0), 0)
+end
+
+function TechPage:ScrollTo(x)
+    local target = math.clamp(x,0,self.max_scroll)
+    if not self.target or (self.target-self.scroll)*(target-self.scroll) <= 0 then self.lead = self.scroll end
+    self.target = target
+    self:StartUpdating()
+end
+
+function TechPage:MouseInChart(x,y)
+    local origin = self.viewport:GetWorldPosition()
+    local scale = self.scale_marker:GetWorldPosition() - origin
+    return (x-origin.x)*100/scale.x, (y-origin.y)*100/scale.y
+end
+
+function TechPage:OnControl(control,down)
+    if control == CONTROL_MENU_MISC_1 and TheInput:ControllerAttached() and self.disk_button:IsVisible() then
+        if not down then self:SubmitResearch(true) end
+        return true
+    end
+    if control == CONTROL_SCROLLBACK or control == CONTROL_SCROLLFWD then
+        local mouse = TheInput:GetScreenPosition()
+        local x,y = self:MouseInChart(mouse.x,mouse.y)
+        if math.abs(x)<=VIEW_W/2 and y>=BAR_Y-11 and y<=VIEW_H/2 then
+            if down then
+                local step = control == CONTROL_SCROLLBACK and -72 or 72
+                local base = self.target and (self.target-self.scroll)*step>0 and self.target or self.scroll
+                self:ScrollTo(base+step)
+            end
+            return true
+        end
+    end
+    return Widget.OnControl(self,control,down)
+end
+
+function TechPage:OnMouseButton(button,down,x,y)
+    if button == MOUSEBUTTON_LEFT then
+        local mx,my = self:MouseInChart(x,y)
+        if down and self.max_scroll>0 and math.abs(my-BAR_Y)<=11 and math.abs(mx)<=VIEW_W/2 then
+            local center = self.thumb:GetPosition().x
+            if math.abs(mx-center)<=self.thumb_width/2 then
+                self.drag_offset = mx-center
+                self.target = nil
+                self:StartUpdating()
+            else
+                self:ScrollTo((mx/(VIEW_W-self.thumb_width)+.5)*self.max_scroll)
+            end
+            return true
+        elseif not down and self.drag_offset then
+            self:DragThumb(mx)
+            self.drag_offset = nil
+            self:StopUpdating()
+            return true
+        end
+    end
+    return Widget.OnMouseButton(self,button,down,x,y)
+end
+
+function TechPage:DragThumb(mx)
+    self:SetScroll(((mx-self.drag_offset)/(VIEW_W-self.thumb_width)+.5)*self.max_scroll)
+end
+
+function TechPage:OnUpdate(dt)
+    if self.drag_offset then
+        if TheInput:IsMouseDown(MOUSEBUTTON_LEFT) then
+            local m = TheInput:GetScreenPosition()
+            self:DragThumb(self:MouseInChart(m.x,m.y))
+        else
+            self.drag_offset = nil
+            self:StopUpdating()
+        end
+    elseif self.target then
+        local mix = 1-math.exp(-math.min(dt,.05)/.035)
+        self.lead = self.lead+(self.target-self.lead)*mix
+        self:SetScroll(self.scroll+(self.lead-self.scroll)*mix)
+        if math.abs(self.target-self.scroll)<.45 then
+            self:SetScroll(self.target)
+            self.target = nil
+            self:StopUpdating()
+        end
+    end
+end
+
+function TechPage:RevealNode(node)
+    self.target, self.drag_offset = nil, nil
+    self:StopUpdating()
+    local x = node.point.x
+    if x-self.scroll<28 or x-self.scroll>VIEW_W-28 then self:SetScroll(x-VIEW_W/2) end
+    self:SelectTechNode(node)
+end
+
+function TechPage:HighlightPath(point)
+    local path,taps = {},{}
+    local function mark(id)
+        if path[id] then return end
+        path[id]=true
+        for _, e in ipairs(self.edges) do
+            if e.def.to.id==id and not e.def.tap then mark(e.def.from.id) end
+        end
+    end
+    if not point.lab then mark(point.id) end
+    for _, e in ipairs(self.edges) do
+        local edge=e.def
+        local active=path[edge.to.id] or (not point.lab and edge.from.id==point.id) or false
+        if active~=e.highlight then
+            local colour=active and HIGHLIGHT or (edge.tap and LINK or ARROW)
+            for part in pairs(e.group.children) do part:SetTint(unpack(colour)) end
+            e.highlight=active
+        end
+        if active then
+            e.group:MoveToFront()
+            if edge.tap then taps[edge.tap]=true end
+        end
+    end
+    for x,dot in pairs(self.taps) do
+        local texture = taps[x] and "tap_lit.tex" or "tap.tex"
+        if dot.texture ~= texture then
+            dot:SetTexture(TREE_ATLAS, texture)
+            dot:SetSize(8,8)
+        end
+    end
+    self.tap_layer:MoveToFront()
+end
+
+function TechPage:ShowResearchFacts(point)
+    local facts, def = self.detail_facts, point.def
+    facts:KillAllChildren()
+    local y = 0
+    local function field(label, value, x, width)
+        DetailLabel(facts, label, 16, x + FACT_LABEL_WIDTH / 2, y, FACT_LABEL_WIDTH, Skin.muted)
+        if value then
+            DetailLabel(facts, value, 17, x + FACT_VALUE_LEFT + width / 2, y, width, Skin.ink)
+        end
+    end
+    if point.cap then
+        field("研究条件", string.format("%d 级实验室 · 每次 %d 秒", def.tier, def.duration), 0, FACT_VALUE_WIDTH)
+        y = y - 22
+        field("阶段强化", string.format("可强化 %d 次 · 上限 %d %s", point.count, point.cap,
+            STAGE_UNITS[def.upgrade]), 0, FACT_VALUE_WIDTH)
+    else
+        local condition = def.bootstrap and "初始解锁"
+            or string.format("%d 级实验室 · %d 秒", def.tier, def.duration)
+        field("研究条件", condition, 0, FACT_VALUE_WIDTH)
+    end
+    y = y - 22
+    if def.scans > 0 then
+        field("生物扫描", string.format("%d 种", def.scans), 0, 65)
+    end
+    if point.lab then
+        field("运行功率", Research.Defs.STATIONS[def.id].power .. " W", def.scans > 0 and 148 or 0, 82)
+    end
+    if def.scans > 0 or point.lab then y = y - 22 end
+
+    local requires = point.requires or def.prerequisites
+    if #requires == 0 then return end
+    field("前置科技", nil, 0)
+    local x = FACT_VALUE_LEFT
+    for i, id in ipairs(requires) do
+        local prior = self.by_id[id]
+        if prior then
+            local link = facts:AddChild(TextButton())
+            link:SetFont(Skin.Font(NEWFONT))
+            link:SetTextSize(17)
+            link:SetTextColour(Skin.accent)
+            link:SetTextFocusColour(Skin.ink)
+            local name = prior.tech_name
+            if prior.point.cap then
+                name = string.format("%s（%d %s）", name, prior.point.cap, STAGE_UNITS[prior.point.def.upgrade])
+            end
+            link:SetText(name)
+            local remaining = #requires - i
+            local max_width = (FACT_VALUE_LEFT + FACT_VALUE_WIDTH - x - 8 * remaining) / (remaining + 1)
+            local width, height = link:GetSize()
+            if width > max_width then
+                link.text:SetTruncatedString(name, max_width, nil, true)
+                width = link.text:GetRegionSize()
+                link.image:SetSize(width, height)
+                Skin.Hint(link, name)
+            end
+            link:SetPosition(x + width / 2, y)
+            link:SetOnClick(function() self:RevealNode(prior) end)
+            x = x + width + 8
+        end
+    end
 end
 
 function TechPage:SelectTechNode(node)
     if self.selected_node == node then return end
-    if self.selected_node ~= nil then
-        Skin.SetSelected(self.selected_node, false)
-    end
-
+    if self.selected_node then Skin.SetSelected(self.selected_node,false) end
     self.selected_node = node
-    Skin.SetSelected(node, true)
-    local prefab = node.tech_prefab
-    local key = prefab:upper()
-    local description = node.tech_description
-        or (node.is_research and STRINGS.RECIPE_DESC[key] or STRINGS.CHARACTERS.GENERIC.DESCRIBE[key])
-    self.detail_name:SetString(node.tech_name or TaskBook.GetPrefabName(prefab))
-    local requirements = {}
-    local def = Research.Defs.NODES[node.tech_id]
-    for _, id in ipairs(def ~= nil and def.prerequisites or node.tech_requirements or {}) do
-        local prerequisite = self.tech_nodes[id]
-        if prerequisite ~= nil then
-            table.insert(requirements, prerequisite.tech_name or TaskBook.GetPrefabName(prerequisite.tech_prefab))
-        end
+    if self.saved_view then self.saved_view.selected = node.point.id end
+    Skin.SetSelected(node,true)
+    self:HighlightPath(node.point)
+    local point,def = node.point,node.point.def
+    self.detail_icon:KillAllChildren()
+    AddResearchIcon(self.detail_icon,def,48)
+    SetDetailText(self.detail_name, node.tech_name, SUMMARY_WIDTH, 31)
+    local key = def.prefab:upper()
+    local description=def.description or (point.lab and STRINGS.CHARACTERS.GENERIC.DESCRIBE[key]) or STRINGS.RECIPE_DESC[key]
+    self.detail_description:ResetRegionSize()
+    local cost = def.materials and next(def.materials) and ResearchMaterials.Describe(def.materials)
+    self.detail_description:SetMultilineTruncatedString(type(description) == "string" and description or "",
+        cost and 1 or 2, SUMMARY_WIDTH, nil, true)
+    self.detail_description:SetPosition(SUMMARY_LEFT + SUMMARY_WIDTH / 2, cost and 10 or 3)
+    self.detail_description:SetRegionSize(SUMMARY_WIDTH, cost and 20 or 39)
+    SetDetailText(self.material_cost, cost and ("材料：" .. cost) or "", SUMMARY_WIDTH, 21)
+    Skin.Hint(self.research_button, cost and ("娇小爱丽丝：" .. cost) or nil)
+    if def.disk_cost then
+        Skin.Hint(self.disk_button, string.format("从娇小爱丽丝消耗 %d 张数据磁盘，替代本次全部材料", def.disk_cost))
     end
-    if def ~= nil and not def.bootstrap and not def.planned then
-        table.insert(requirements, string.format("%d 级实验室 · %d 秒", def.tier, def.duration))
-        if def.scans > 0 then table.insert(requirements, string.format("扫描 %d 种", def.scans)) end
-    end
-    local has_requirements = #requirements > 0
-    self.detail_name:SetPosition(0, has_requirements and 45 or 35)
-    self.detail_description:SetPosition(0, has_requirements and 22 or 6)
-    self.detail_description:SetMultilineTruncatedString(description or "", has_requirements and 1 or 2, 650, nil, nil, true, 14)
-    if has_requirements then
-        self.detail_requirements:SetMultilineTruncatedString(
-            "条件：" .. table.concat(requirements, "、"), 1, 650, nil, nil, true, 14)
-        self.detail_requirements:Show()
-    else
-        self.detail_requirements:Hide()
-    end
+    self:ShowResearchFacts(point)
     self:RefreshResearch()
 end
 
-function TechPage:SubmitResearch()
+function TechPage:SubmitResearch(use_disk)
     local node = self.selected_node
     if node == nil or self.research_button == nil or not self.research_button:IsEnabled() then return end
     local state = Research.GetState(self.owner)
     SendModRPCToServer(MOD_RPC.TendouKei.Research, node.tech_id,
-        state.active == node.tech_id and state.attached == true)
+        state.active == node.tech_id and state.attached == true, use_disk == true)
 end
 
 function TechPage:RefreshResearch()
     local state = Research.GetState(self.owner)
-    for id, node in pairs(self.tech_nodes) do
-        local complete = Research.IsComplete(self.owner, id, state)
-        local style = complete and "node_complete" or (state.active == id and "node_active" or "node")
-        if node.book_style ~= style then
-            node.book_style = style
-            Skin.ReskinButton(node, style, TECH_NODE_SIZE, TECH_NODE_SIZE)
-            if node.rank then node.rank:SetColour(complete and Skin.white or Skin.ink) end
-        end
+    for _, node in ipairs(self.nodes) do
+        local point, def = node.point, node.point.def
+        local complete
+        if point.cap then complete = Research.GetUpgradeLevel(self.owner,def.upgrade) >= point.cap
+        else complete = Research.IsComplete(self.owner,node.tech_id,state) end
+        SetNodeStyle(node, complete and "complete" or (state.active == node.tech_id and "active" or "idle"))
     end
     local node = self.selected_node
-    if node == nil then return end
-    local def = Research.Defs.NODES[node.tech_id]
-    local complete = node.book_style == "node_complete"
+    if not node then return end
+    local def, complete = node.point.def, node.style == "complete"
+    self.detail_state:SetString(STATE_TEXT[node.style])
+    self.detail_state:SetColour(STATE_COLOUR[node.style])
+    self.state_marker:SetTint(unpack(STATE_COLOUR[node.style]))
+    self.research_button:Show()
     local active = not complete and state.active == node.tech_id
     local allowed, reason = Research.CanResearch(self.owner, node.tech_id, state)
     local progress = state.progress ~= nil and state.progress[node.tech_id] or 0
+    local started = state.progress ~= nil and state.progress[node.tech_id] ~= nil
+    local needs_payment = def.materials and next(def.materials) and not complete and not started and not active
+    local choose_payment = needs_payment and def.disk_cost ~= nil
+    if choose_payment then
+        self.disk_button:Show()
+        if allowed and state.active == nil then self.disk_button:Enable() else self.disk_button:Disable() end
+        local label = string.format("磁盘 ×%d", def.disk_cost)
+        if TheInput:ControllerAttached() then
+            label = TheInput:GetLocalizedControl(TheInput:GetControllerID(), CONTROL_MENU_MISC_1) .. " " .. label
+        end
+        self.disk_button:SetText(label)
+    else
+        self.disk_button:Hide()
+    end
     if active and not state.attached then self.pause_button:Show() else self.pause_button:Hide() end
     local action = "开始研究"
     if complete then
         action = "已完成"
     elseif active and state.attached then
         action = "暂停研究"
-    elseif active or progress > 0 then
+    elseif active or started then
         action = "继续研究"
+    elseif needs_payment then
+        action = choose_payment and "交材料研究" or "交磁盘研究"
     end
     self.research_button:SetText(action)
     if active or (allowed and state.active == nil) then self.research_button:Enable() else self.research_button:Disable() end
@@ -1865,7 +2010,10 @@ function TechPage:RefreshResearch()
     if state.notice_id == node.tech_id and state.notice ~= nil then
         text = state.notice
     elseif active then
-        text = string.format("%s · %d / %d 秒", state.status or "研究中", progress, def.duration)
+        text = string.format("%d / %d 秒", progress, def.duration)
+        if state.status and state.status ~= "研究中" then text = state.status .. " · " .. text end
+    elseif complete then
+        text = def.upgrade and "本阶段升级已满" or ""
     elseif not allowed then
         text = reason
         if reason == Research.SCAN_REQUIRED then
@@ -1873,20 +2021,14 @@ function TechPage:RefreshResearch()
         end
     elseif state.active ~= nil then
         text = "请先暂停正在进行的研究"
+    elseif node.point.cap then
+        text = string.format("当前 %d / %d %s · 每次强化 1 次", Research.GetUpgradeLevel(self.owner, def.upgrade), def.cap, STAGE_UNITS[def.upgrade])
     elseif def.upgrade ~= nil then
         text = string.format("当前 %d / %d 级 · 靠近实验室启动", Research.GetUpgradeLevel(self.owner, def.upgrade), Research.GetCap(def))
     else
-        text = string.format("已扫描 %d 种 · 靠近实验室启动", state.scans or 0)
+        text = "靠近已供电的实验室启动"
     end
-    self.research_status:SetTruncatedString(text or "", 490, nil, true)
-end
-
-function TechPage:ScrollToDepth(depth)
-    local area = self.scroll_area
-    local min_scroll = math.max(0, depth + TECH_NODE_PADDING - TECH_VIEW_HEIGHT)
-    local max_scroll = math.min(area.scroll_pos_end, depth - TECH_NODE_PADDING)
-    local target = math.clamp(area.target_scroll_pos, min_scroll, max_scroll)
-    area:Scroll(target - area.target_scroll_pos)
+    SetDetailText(self.research_status, text or "", STATUS_WIDTH, 23)
 end
 
 local TASK_BOOK_TABS = {
@@ -1896,7 +2038,7 @@ local TASK_BOOK_TABS = {
     { label = "研究", icon = "tech", build_page = TechPage },
 }
 
-local KeiTaskBookWidget = Class(Widget, function(self, owner, initial_tab)
+local KeiTaskBookWidget = Class(Widget, function(self, owner, initial_tab, on_close)
     Widget._ctor(self, "KeiTaskBookWidget")
     self.owner = owner
     self.root = self:AddChild(Widget("root"))
@@ -1917,7 +2059,7 @@ local KeiTaskBookWidget = Class(Widget, function(self, owner, initial_tab)
     close:SetPosition(419, 284)
     Skin.Icon(close, "close", 20)
     close:SetHelpTextMessage("关闭手记")
-    close:SetOnClick(function() TheFrontEnd:PopScreen() end)
+    close:SetOnClick(on_close)
     self:SelectTab(initial_tab or (owner ~= nil and owner._kei_taskbook_selected_tab) or 1)
 end)
 
@@ -1939,7 +2081,6 @@ function KeiTaskBookWidget:SelectTab(index)
     local def = TASK_BOOK_TABS[index]
     self.panel = def ~= nil and self.root:AddChild(def.build_page(self.owner)) or nil
     self.focus_forward = self.panel
-    if self.on_tab_selected ~= nil then self.on_tab_selected(index) end
 end
 
 return KeiTaskBookWidget

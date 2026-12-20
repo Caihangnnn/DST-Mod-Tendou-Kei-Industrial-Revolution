@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Atlas>
+  <Texture filename="kei_time_sensor_panel.tex" />
+  <Elements>
+    <Element name="panel.tex" u1="0.00390625" u2="0.609375" v1="0.1875" v2="0.9921875" />
+    <Element name="key.tex" u1="0.625" u2="0.6640625" v1="0.9140625" v2="0.984375" />
+    <Element name="key_hi.tex" u1="0.671875" u2="0.7109375" v1="0.9140625" v2="0.984375" />
+    <Element name="apply.tex" u1="0.625" u2="0.751953125" v1="0.80078125" v2="0.8828125" />
+    <Element name="apply_hi.tex" u1="0.76171875" u2="0.888671875" v1="0.80078125" v2="0.8828125" />
+    <Element name="apply_off.tex" u1="0.625" u2="0.751953125" v1="0.703125" v2="0.78515625" />
+    <Element name="close.tex" u1="0.625" u2="0.654296875" v1="0.61328125" v2="0.671875" />
+    <Element name="close_hi.tex" u1="0.662109375" u2="0.69140625" v1="0.61328125" v2="0.671875" />
+    <Element name="segment.tex" u1="0.705078125" u2="0.71484375" v1="0.6171875" v2="0.671875" />
+    <Element name="hand.tex" u1="0.732421875" u2="0.748046875" v1="0.640625" v2="0.671875" />
+    <Element name="led.tex" u1="0.7587890625" u2="0.7724609375" v1="0.64453125" v2="0.671875" />
+  </Elements>
+</Atlas>

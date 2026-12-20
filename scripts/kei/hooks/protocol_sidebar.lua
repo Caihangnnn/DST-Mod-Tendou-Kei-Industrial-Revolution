@@ -23,7 +23,7 @@ local function BindInspectToggle(inventorybar)
                     widget._kei_protocol_right_down = true
                 elseif widget._kei_protocol_right_down then
                     widget._kei_protocol_right_down = nil
-                    sidebar:SetExpanded(not sidebar.expanded)
+                    sidebar:ToggleExpanded()
                 end
                 -- Consume both edges so right-click does not reach world actions.
                 return true
@@ -71,13 +71,23 @@ AddClassPostConstruct("widgets/inventorybar", function(self)
 
     -- Protocol slots inherit the inventory scale once, just like the adjacent
     -- inventory tiles. Do not apply ContainerWidget's additional scale to them.
-    local old_OnNewContainerWidget = self.OnNewContainerWidget
-    self.OnNewContainerWidget = function(inventorybar, widget, ...)
-        local result = old_OnNewContainerWidget(inventorybar, widget, ...)
-        if widget.container ~= nil and widget.container:HasTag("kei_protocol_slot") then
+    local function MatchInventoryScale(widget)
+        local container = widget.container
+        if container and (container:HasTag("kei_protocol_slot") or container:HasTag("kei_mini_alice")) then
             widget:CancelScaleTo()
             widget:SetScale(1)
         end
+    end
+    local function MatchOpenInventoryChildren(inventorybar)
+        local hud = inventorybar.owner.HUD
+        if hud and hud.controls then
+            for _, widget in pairs(hud.controls.containers) do MatchInventoryScale(widget) end
+        end
+    end
+    local old_OnNewContainerWidget = self.OnNewContainerWidget
+    self.OnNewContainerWidget = function(inventorybar, widget, ...)
+        local result = old_OnNewContainerWidget(inventorybar, widget, ...)
+        MatchInventoryScale(widget)
         return result
     end
 
@@ -101,15 +111,13 @@ AddClassPostConstruct("widgets/inventorybar", function(self)
     local old_OpenControllerInventory = self.OpenControllerInventory
     self.OpenControllerInventory = function(inventorybar, ...)
         local result = old_OpenControllerInventory(inventorybar, ...)
-        local sidebar = GetSidebar(inventorybar)
-        if sidebar ~= nil then sidebar:SetExpanded(true) end
+        MatchOpenInventoryChildren(inventorybar)
         return result
     end
     local old_CloseControllerInventory = self.CloseControllerInventory
     self.CloseControllerInventory = function(inventorybar, ...)
         local result = old_CloseControllerInventory(inventorybar, ...)
-        local sidebar = GetSidebar(inventorybar)
-        if sidebar ~= nil then sidebar:SetExpanded(false) end
+        MatchOpenInventoryChildren(inventorybar)
         return result
     end
 end)

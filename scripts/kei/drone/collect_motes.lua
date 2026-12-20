@@ -30,14 +30,20 @@ local function CreateMote(field)
     if field.projection.accent ~= nil and #field.active % 3 == 2 then
         colour = field.projection.accent
     end
-    mote.AnimState:SetMultColour(unpack(colour))
+    mote.colour = colour
     return mote
 end
 
 -- depth 为距出光口的相对深度。上行、下行沿同一束微光反向运动。
-local function PositionMote(mote, depth, aperture_height)
+local function PositionMote(mote, depth, aperture_height, cutoff)
     local spread = .035 + .965 * depth
     local y = aperture_height - mote.height * depth * (.82 + .18 * depth)
+    local alpha = math.clamp(1 + (y - cutoff) / .22, 0, 1)
+    if alpha ~= mote.alpha then
+        mote.alpha = alpha
+        local c = mote.colour
+        mote.AnimState:SetMultColour(c[1], c[2], c[3], alpha * (c[4] or 1))
+    end
     local turn = depth * mote.turn
     mote.Transform:SetPosition(
         (mote.start_x - turn * mote.start_z) * spread, y,
@@ -65,7 +71,7 @@ local function EmitMote(field, aperture_height)
     mote.AnimState:SetScale(size, field.rising and size or -size)
     mote.AnimState:SetDeltaTimeMultiplier(MOTE_ANIMATION_TIME / mote.life)
     mote.AnimState:PlayAnimation("beam_mote")
-    PositionMote(mote, field.rising and 1 or 0, aperture_height)
+    PositionMote(mote, field.rising and 1 or 0, aperture_height, field.cutoff)
     mote:Show()
     table.insert(field.active, mote)
 end
@@ -82,7 +88,7 @@ local function UpdateMotes(field, dt)
             table.remove(field.active, i)
             table.insert(field.idle, mote)
         else
-            PositionMote(mote, field.rising and 1 - t or t, aperture_height)
+            PositionMote(mote, field.rising and 1 - t or t, aperture_height, field.cutoff)
         end
     end
 
@@ -101,6 +107,7 @@ end
 return function(decal, drone, projection)
     if projection.motes == nil then return end
     local field = CreateLocalFX(decal)
+    field.cutoff = math.huge
     field.drone = drone
     field.projection = projection
     field.rising = projection.motes ~= "down"

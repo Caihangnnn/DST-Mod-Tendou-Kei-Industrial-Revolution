@@ -282,6 +282,34 @@ end
 
 local RuntimeLootCache = {}
 local RuntimeTaskTargets = {}
+TaskBook.ENCOUNTER_TAG = "kei_taskbook_target"
+local encounter_prefabs = {}
+local pending_encounter_prefabs = {}
+
+-- Remember saved task targets as well: an older task may still refer to a
+-- species which is no longer in the current random-task catalogue.
+function TaskBook.TrackEncounterPrefab(prefab)
+    if type(prefab) == "string" and not encounter_prefabs[prefab] then
+        encounter_prefabs[prefab] = true
+        pending_encounter_prefabs[prefab] = true
+    end
+end
+
+function TaskBook.TagEncounterInstance(inst)
+    if encounter_prefabs[inst.prefab] then inst:AddTag(TaskBook.ENCOUNTER_TAG) end
+end
+
+function TaskBook.PrepareEncounterQuery()
+    TaskBook.EnsureTargetsDiscovered()
+    -- Instances can predate catalogue discovery, a mod registration or a
+    -- player's arrival. Backfill new species together, once across all Kei.
+    if next(pending_encounter_prefabs) then
+        for _, inst in pairs(Ents) do
+            if pending_encounter_prefabs[inst.prefab] then inst:AddTag(TaskBook.ENCOUNTER_TAG) end
+        end
+        pending_encounter_prefabs = {}
+    end
+end
 local RuntimeTargetRarityCache = {}
 local AllScrapbookTargetsDiscovered = false
 local ExcludedScrapbookTargets = {}
@@ -423,6 +451,7 @@ function TaskBook.RegisterTaskTarget(prefab, rarity, loot, visual)
     end
     if #TaskBook.GetTargetLoot(prefab) < 1 then return false end
     RuntimeTaskTargets[prefab] = { rarity = rarity, visual = CopyVisual(visual) }
+    TaskBook.TrackEncounterPrefab(prefab)
     return true
 end
 

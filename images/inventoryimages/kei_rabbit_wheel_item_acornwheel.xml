@@ -1,0 +1,7 @@
+<Atlas>
+    <Texture filename="kei_rabbit_wheel_item_acornwheel.tex"/>
+    <Elements>
+        <Element name="kei_rabbit_wheel_item_acornwheel.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+        <Element name="kei_rabbit_wheel_acornwheel.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+    </Elements>
+</Atlas>

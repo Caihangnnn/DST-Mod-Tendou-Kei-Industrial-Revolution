@@ -4,6 +4,7 @@ local ACTION_MODULES = {
     "dormant_and_teleport",
     "combat",
     "analysis_and_recorder",
+    "ore",
     "component_actions",
 }
 

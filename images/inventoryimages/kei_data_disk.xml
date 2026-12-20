@@ -1,0 +1,4 @@
+<Atlas>
+    <Texture filename="kei_data_disk.tex" />
+    <Elements><Element name="kei_data_disk.tex" u1="0" u2="1" v1="0" v2="1" /></Elements>
+</Atlas>

@@ -1,8 +1,0 @@
-<Atlas>
-    <Texture filename="kei_protocol_panel.tex" />
-    <Elements>
-        <Element name="kei_protocol_panel_top.tex" u1="0.017578125" u2="0.982421875" v1="0.811523438" v2="0.991210938" />
-        <Element name="kei_protocol_panel_middle.tex" u1="0.017578125" u2="0.982421875" v1="0.311523438" v2="0.793945312" />
-        <Element name="kei_protocol_panel_bottom.tex" u1="0.017578125" u2="0.982421875" v1="0.114257812" v2="0.293945312" />
-    </Elements>
-</Atlas>

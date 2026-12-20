@@ -619,7 +619,8 @@ function KeiTaskBook:MarkCreatureDeathWitnessed(prefab)
     return self:ApplyCreatureMarks(prefab, { "encountered", "witnessed_death" })
 end
 
-local ENCOUNTER_CANT_TAGS = { "INLIMBO", "FX", "DECOR" }
+local ENCOUNTER_MUST_TAGS = { TaskBook.ENCOUNTER_TAG }
+local ENCOUNTER_CANT_TAGS = { "INLIMBO", "FX", "player" }
 
 function KeiTaskBook:ScanNearbyCreatures()
     if TheSim == nil
@@ -629,29 +630,33 @@ function KeiTaskBook:ScanNearbyCreatures()
         or self.inst:IsInLimbo()
         or self.inst.Transform == nil
     then
+        if self.inst and self.inst._kei_near_unscanned then self.inst._kei_near_unscanned:set(false) end
         return
     end
 
     local x, y, z = self.inst.Transform:GetWorldPosition()
     local radius = TUNING.KEI_TASK_ENCOUNTER_RADIUS or 24
-    for _, ent in ipairs(TheSim:FindEntities(x, y, z, radius, nil, ENCOUNTER_CANT_TAGS) or {}) do
-        if ent ~= self.inst
-            and ent:IsValid()
-            and not ent:HasTag("player")
-            and type(ent.prefab) == "string"
+    local nearby = false
+    TaskBook.PrepareEncounterQuery()
+    for _, ent in ipairs(TheSim:FindEntities(x, y, z, radius, ENCOUNTER_MUST_TAGS, ENCOUNTER_CANT_TAGS)) do
+        if ent:IsValid()
             and (TaskBook.IsTaskTargetPrefab(ent.prefab) or self:IsTargetInTasks(ent.prefab))
         then
-            local health = ent.components ~= nil and ent.components.health or nil
-            local is_dead = (health ~= nil and health:IsDead())
-                or ent:HasTag("corpse")
-                or ent.defeated == true
-            if is_dead then
-                self:MarkCreatureDeathWitnessed(ent.prefab)
-            else
-                self:MarkCreatureEncountered(ent.prefab)
+            nearby = nearby or not self:IsCreatureScanned(ent.prefab)
+            if not ent:HasTag("DECOR") then
+                local health = ent.components ~= nil and ent.components.health or nil
+                local is_dead = (health ~= nil and health:IsDead())
+                    or ent:HasTag("corpse")
+                    or ent.defeated == true
+                if is_dead then
+                    self:MarkCreatureDeathWitnessed(ent.prefab)
+                else
+                    self:MarkCreatureEncountered(ent.prefab)
+                end
             end
         end
     end
+    self.inst._kei_near_unscanned:set(nearby)
 end
 
 function KeiTaskBook:OnSave()
@@ -685,6 +690,7 @@ function KeiTaskBook:OnLoad(data)
         end
     end
     self.tasks = data ~= nil and data.tasks or {}
+    for _, task in ipairs(self.tasks) do TaskBook.TrackEncounterPrefab(task.target_prefab) end
     self.task_serial = tonumber(data ~= nil and data.task_serial) or 0
     self.last_generated_day = tonumber(data ~= nil and data.last_generated_day) or -1
     self.waiting_for_task_targets = data == nil or data.waiting_for_task_targets ~= false

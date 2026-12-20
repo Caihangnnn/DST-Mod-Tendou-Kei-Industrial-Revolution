@@ -1,0 +1,4 @@
+<Atlas>
+    <Texture filename="kei_petrol_fuel_slot.tex" />
+    <Elements><Element name="kei_petrol_fuel_slot.tex" u1="0.20703125" u2="0.79296875" v1="0.20703125" v2="0.79296875" /></Elements>
+</Atlas>

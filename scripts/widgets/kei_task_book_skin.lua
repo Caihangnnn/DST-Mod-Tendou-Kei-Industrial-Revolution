@@ -31,8 +31,8 @@ function Skin.Label(font, size, value, colour)
     return Text(Skin.Font(font), size, value, colour)
 end
 
-function Skin.Art(parent, name, width, height, x, y)
-    local image = parent:AddChild(Image(Skin.atlas, name .. ".tex"))
+function Skin.Art(parent, name, width, height, x, y, atlas)
+    local image = parent:AddChild(Image(atlas or Skin.atlas, name .. ".tex"))
     image:SetSize(width, height)
     image:SetPosition(x or 0, y or 0)
     image:SetClickable(false)
@@ -73,10 +73,10 @@ function Skin.Divider(parent, width, x, y)
     return rule
 end
 
-local function Textures(family)
+local function Textures(family, atlas)
     local prefix = family .. "_"
     local selected = family:sub(1, 6) == "arrow_" and "focus" or "selected"
-    return Skin.atlas, prefix .. "normal.tex", prefix .. "focus.tex", prefix .. "disabled.tex",
+    return atlas or Skin.atlas, prefix .. "normal.tex", prefix .. "focus.tex", prefix .. "disabled.tex",
         prefix .. "down.tex", prefix .. selected .. ".tex"
 end
 
@@ -86,10 +86,10 @@ local function SizeButton(button, width, height)
     button:ForceImageSize(width, height)
 end
 
-function Skin.Button(parent, family, width, height, label, size)
-    local button = parent:AddChild(ImageButton(Textures(family)))
+function Skin.Button(parent, family, width, height, label, size, atlas)
+    local button = parent:AddChild(ImageButton(Textures(family, atlas)))
     SizeButton(button, width, height)
-    local primary = family:sub(1, 7) == "action_" or family == "keycap"
+    local primary = family:sub(1, 7) == "action_" or family:sub(1, 6) == "media_"
     local font = Skin.Font(NEWFONT)
     button:SetFont(font)
     button:SetDisabledFont(font)
@@ -174,9 +174,10 @@ end
 local filter_arrows = SpinnerTextures("arrow_inline")
 local priority_arrows = SpinnerTextures("arrow_status")
 
-function Skin.Spinner(parent, options, field, width, height)
+function Skin.Spinner(parent, options, field, width, height, atlas)
+    atlas = atlas or Skin.atlas
     local spinner = parent:AddChild(Spinner(options, width, height, { font = Skin.Font(NEWFONT), size = 18 },
-        nil, Skin.atlas, field == "field_priority" and priority_arrows or filter_arrows, true))
+        nil, atlas, field == "field_priority" and priority_arrows or filter_arrows, true))
     spinner:SetTextColour(Skin.ink)
     for _, arrow in ipairs({ spinner.leftimage, spinner.rightimage }) do
         arrow.move_on_click = false
@@ -184,7 +185,7 @@ function Skin.Spinner(parent, options, field, width, height)
     end
     spinner.UpdateBG = function(self)
         local texture = field .. ((self.focus or self.changing) and "_focus.tex" or "_normal.tex")
-        if self.background.texture ~= texture then self.background:SetTexture(Skin.atlas, texture) end
+        if self.background.texture ~= texture then self.background:SetTexture(atlas, texture) end
         self.background:ScaleToSize(self.width, self.height)
         self.background:SetTint(1, 1, 1, 1)
     end

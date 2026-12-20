@@ -14,6 +14,8 @@ author = "StellarVoyage"
 version = "0.0.24"
 name = "Tendou Kei"
 description = "First playable code pass for Tendou Kei."
+icon_atlas = "modicon.xml"
+icon = "modicon.tex"
 
 -- DST 模组基础兼容配置。
 api_version = 10

@@ -1,0 +1,7 @@
+<Atlas>
+    <Texture filename="kei_generator_wood_item_smokecap.tex"/>
+    <Elements>
+        <Element name="kei_generator_wood_item_smokecap.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+        <Element name="kei_generator_wood_smokecap.tex" u1="0.0078125" u2="0.9921875" v1="0.0078125" v2="0.9921875"/>
+    </Elements>
+</Atlas>

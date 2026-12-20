@@ -27,7 +27,7 @@ local function BindTaskBookButton(inventorybar)
     end
     button.icon:SetTexture(TaskBookSkin.atlas, "journal.tex")
     button.icon:ScaleToSize(width * scale_x * TASK_BOOK_LAUNCHER_SCALE, height * scale_y * TASK_BOOK_LAUNCHER_SCALE)
-    TaskBookSkin.Hint(button, "冒险手记", 45)
+    TaskBookSkin.Hint(button, "冒险手记（右键展开或收起协议槽）", 45)
     button:SetOnClick(function()
         local owner = inventorybar.owner
         if owner ~= nil and owner:IsValid() and POPUPS.KEI_TASK_BOOK ~= nil then

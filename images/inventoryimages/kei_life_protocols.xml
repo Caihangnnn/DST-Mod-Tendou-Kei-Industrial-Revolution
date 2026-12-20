@@ -1,0 +1,15 @@
+<Atlas>
+  <Texture filename="kei_life_protocols.tex" />
+  <Elements>
+    <Element name="kei_life_cd_map_teleport.tex" u1="0" u2="0.25" v1="0.75" v2="1" />
+    <Element name="kei_life_cd_durability_restore.tex" u1="0.25" u2="0.5" v1="0.75" v2="1" />
+    <Element name="kei_life_cd_growth_acceleration.tex" u1="0.5" u2="0.75" v1="0.75" v2="1" />
+    <Element name="kei_life_cd_trade_boost.tex" u1="0.75" u2="1" v1="0.75" v2="1" />
+    <Element name="kei_life_cd_fish_call.tex" u1="0" u2="0.25" v1="0.5" v2="0.75" />
+    <Element name="kei_life_cd_fullmoon_recipe.tex" u1="0.25" u2="0.5" v1="0.5" v2="0.75" />
+    <Element name="kei_life_cd_newmoon_recipe.tex" u1="0.5" u2="0.75" v1="0.5" v2="0.75" />
+    <Element name="kei_life_cd_water_walk.tex" u1="0.75" u2="1" v1="0.5" v2="0.75" />
+    <Element name="kei_life_cd_ripen.tex" u1="0" u2="0.25" v1="0.25" v2="0.5" />
+    <Element name="kei_life_cd_weather.tex" u1="0.25" u2="0.5" v1="0.25" v2="0.5" />
+  </Elements>
+</Atlas>

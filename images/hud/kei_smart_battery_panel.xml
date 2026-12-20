@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Atlas>
+  <Texture filename="kei_smart_battery_panel.tex" />
+  <Elements>
+    <Element name="panel.tex" u1="0.00390625" u2="0.609375" v1="0.1875" v2="0.9921875" />
+    <Element name="track.tex" u1="0.625" u2="0.890625" v1="0.93359375" v2="0.9921875" />
+    <Element name="track_hi.tex" u1="0.625" u2="0.890625" v1="0.84765625" v2="0.90625" />
+    <Element name="thumb.tex" u1="0.626953125" u2="0.64453125" v1="0.76171875" v2="0.806640625" />
+    <Element name="lowmark.tex" u1="0.6630859375" u2="0.6767578125" v1="0.78125" v2="0.806640625" />
+    <Element name="highmark.tex" u1="0.6943359375" u2="0.7080078125" v1="0.78125" v2="0.806640625" />
+    <Element name="cell.tex" u1="0.73046875" u2="0.76953125" v1="0.787109375" v2="0.806640625" />
+    <Element name="line.tex" u1="0.79296875" u2="0.80078125" v1="0.798828125" v2="0.806640625" />
+  </Elements>
+</Atlas>

@@ -1,5 +1,7 @@
 local Cores = require("kei/power/generator_cores")
 local Charging = require("kei/power/generator_charging")
+local Skin = require("kei/skins/floorlamp")
+local Lotus = require("kei/skins/starlotus")
 local Generator = {}
 local BANK = "kei_portable_generator"
 local ATLAS = "images/inventoryimages/kei_portable_generators.xml"
@@ -41,10 +43,16 @@ local function Show(anim, symbol, enabled)
     if enabled then anim:Show(symbol) else anim:Hide(symbol) end
 end
 
-local function SetCoreSymbols(anim, name, shardfx)
+local function SetCoreSymbols(anim, name, shardfx, lotus)
     local gem = name ~= nil and name:sub(-3) == "gem"
     Show(anim, "gem3", gem)
-    if gem then anim:OverrideSymbol("gem3", "gems", "swap_" .. name) end
+    if lotus then
+        anim:ClearOverrideSymbol("gem3")
+        Show(anim, "crystal_sheen", name ~= nil)
+        Show(anim, "bloom_east", name ~= nil)
+    elseif gem then
+        anim:OverrideSymbol("gem3", "gems", "swap_" .. name)
+    end
     Show(anim, "lunar_seed_core", name == "lunar_seed")
     Show(anim, "shard", name == "alterguardianhatshard" and not shardfx)
     local large = name == "lunar_seed"
@@ -54,17 +62,22 @@ local function SetCoreSymbols(anim, name, shardfx)
     Show(anim, "lunar_scan_back", large)
     Show(anim, "lunar_scan_front", large)
     for symbol, override in pairs(LUNAR_OVERRIDES) do
-        if large then anim:OverrideSymbol(symbol, BANK, override) else anim:ClearOverrideSymbol(symbol) end
+        if large and not lotus then anim:OverrideSymbol(symbol, BANK, override) else anim:ClearOverrideSymbol(symbol) end
     end
     if name ~= nil then
-        anim:OverrideSymbol("folded", BANK, "folded_socketed")
+        anim:OverrideSymbol("folded", lotus and Skin.PORTABLE.BUILD or BANK, "folded_socketed")
     else
         anim:ClearOverrideSymbol("folded")
     end
 end
 
-function Generator.SetPlacerCore(anim, id)
-    SetCoreSymbols(anim, Cores.FromID(id))
+function Generator.SetPlacerCore(anim, id, lotus)
+    local name = Cores.FromID(id)
+    SetCoreSymbols(anim, name, nil, lotus)
+    if lotus then
+        Lotus.SetAppearance(anim, true)
+        if name then Lotus.Tint(anim, name, COLOURS[name], 1) end
+    end
     anim:Hide("core_halo")
 end
 
@@ -82,8 +95,9 @@ function Generator.InitializeArt(inst)
     Generator.SetPlacerCore(anim, 0)
 end
 
-local function SetFieldLight(anim, level, touch)
+local function SetFieldLight(anim, level, touch, lotus)
     local power = .42 + .58 * level
+    if lotus then Lotus.SetFieldLight(anim, power, touch) end
     for _, layer in ipairs(FIELD_LAYERS) do
         local idle = layer:sub(1, 4) == "arc_" and .92 or .79
         anim:SetSymbolMultColour(layer, .87, .98, 1, power * (idle + (1 - idle) * touch))
@@ -112,25 +126,28 @@ function Generator.SetTouching(inst, active)
         local mix = t < 1 and start + (target - start) * t * t * (3 - 2 * t) or target
         inst._kei_field_mix = mix
         inst.AnimState:SetDeltaTimeMultiplier(1 + mix)
-        SetFieldLight(inst.AnimState, inst._kei_brightness / 100, mix)
+        SetFieldLight(inst.AnimState, inst._kei_brightness / 100, mix, Skin.IsEnabled(inst))
         if t >= 1 then CancelRamp(inst) end
     end, 2 * FRAMES)
 end
 
-local function ApplyPower(anim, name, level, shardfx, touch)
-    local rgb = COLOURS[name]
-    if shardfx ~= nil then
-        rgb = shardfx.colour == "r" and COLOURS.redgem or shardfx.colour == "g" and COLOURS.greengem
-            or shardfx.colour == "b" and COLOURS.bluegem or rgb
-    end
+local SPORES = { _red = COLOURS.redgem, _green = COLOURS.greengem, _blue = COLOURS.bluegem }
+
+local function ApplyPower(anim, core, level, touch, lotus)
+    local name = core.name
+    local rgb = core.item and SPORES[core.item._shardcolour] or COLOURS[name]
     Show(anim, "core_halo", rgb ~= nil)
     if rgb ~= nil then
-        SetFieldLight(anim, level, touch or 0)
-        local value = .28 + .72 * level
-        anim:SetSymbolMultColour("gem3", value * (.32 + .68 * rgb[1]), value * (.32 + .68 * rgb[2]),
-            value * (.32 + .68 * rgb[3]), 1)
-        anim:SetSymbolLightOverride("gem3", .08 + .62 * level)
-        anim:SetSymbolMultColour("core_halo", rgb[1], rgb[2], rgb[3], level)
+        SetFieldLight(anim, level, touch or 0, lotus)
+        if lotus then
+            Lotus.Tint(anim, name, rgb, level)
+        else
+            local value = .28 + .72 * level
+            anim:SetSymbolMultColour("gem3", value * (.32 + .68 * rgb[1]), value * (.32 + .68 * rgb[2]),
+                value * (.32 + .68 * rgb[3]), 1)
+            anim:SetSymbolLightOverride("gem3", .08 + .62 * level)
+            anim:SetSymbolMultColour("core_halo", rgb[1], rgb[2], rgb[3], level)
+        end
     end
     return rgb
 end
@@ -143,6 +160,38 @@ local function ShowShard(inst, item)
     return fx
 end
 
+-- An unskinned shard uses the game's follower. The lotus draws its own
+-- prism between the two halves of the orbit, preserving the spore colour.
+local function RefreshAppearance(inst, core, lotus)
+    local item, name = inst.components.inventoryitem, core.name
+    local style = Skin.PORTABLE
+    local icon = lotus and (item and style.ICON or style.BUILD) or BANK
+    if name ~= nil then icon = icon .. "_socketed" end
+    if inst._kei_shard_fx ~= nil then
+        inst._kei_shard_fx:Remove()
+        inst._kei_shard_fx = nil
+    end
+    if item then
+        item.atlasname = lotus and style.ATLAS or ATLAS
+        item:ChangeImageName(icon)
+    else
+        if not lotus and name == "alterguardianhatshard" then
+            inst._kei_shard_fx = ShowShard(inst, core.item)
+        end
+        inst.MiniMapEntity:SetIcon(icon .. ".png")
+    end
+    SetCoreSymbols(inst.AnimState, name, inst._kei_shard_fx, lotus)
+end
+
+function Generator.SwapSkin(inst, bank, enabled)
+    local core = inst.components.kei_generator_coreholder
+    local idle = inst.components.inventoryitem and "idle_ground" or (core.name and "idle_charge" or "idle_empty")
+    Lotus.Switch(inst.AnimState, bank, idle)
+    Lotus.SetAppearance(inst.AnimState, enabled)
+    RefreshAppearance(inst, core, enabled)
+    ApplyPower(inst.AnimState, core, inst._kei_brightness / 100, inst._kei_field_mix, enabled)
+end
+
 function Generator.Refresh(inst)
     local core = inst.components.kei_generator_coreholder
     local name = core.name
@@ -150,26 +199,14 @@ function Generator.Refresh(inst)
     local level = math.ceil(100 * core:GetPercent())
     if not changed and inst._kei_brightness == level then return end
     inst._kei_display_gem, inst._kei_brightness = name, level
-    local item = inst.components.inventoryitem
-    local icon = name ~= nil and BANK .. "_socketed" or BANK
-    if item ~= nil then
-        SetCoreSymbols(inst.AnimState, name)
-        item.atlasname = ATLAS
-        item:ChangeImageName(icon)
-        return
-    end
+    local lotus = Skin.IsEnabled(inst)
+    if changed then RefreshAppearance(inst, core, lotus) end
+    if inst.components.inventoryitem then return end
     if changed then
-        if inst._kei_shard_fx ~= nil then
-            inst._kei_shard_fx:Remove()
-            inst._kei_shard_fx = nil
-        end
-        if name == "alterguardianhatshard" then inst._kei_shard_fx = ShowShard(inst, core.item) end
         CancelRamp(inst)
         inst._kei_field_mix = 0
         inst.AnimState:SetDeltaTimeMultiplier(1)
         inst.AnimState:PlayAnimation(name ~= nil and "idle_charge" or "idle_empty", true)
-        SetCoreSymbols(inst.AnimState, name, inst._kei_shard_fx)
-        inst.MiniMapEntity:SetIcon(icon .. ".png")
         if name ~= nil then
             inst.components.trader:Disable()
             if inst._kei_core_fx == nil then
@@ -186,7 +223,7 @@ function Generator.Refresh(inst)
             inst._kei_core_fx = nil
         end
     end
-    local rgb = ApplyPower(inst.AnimState, name, level / 100, inst._kei_shard_fx, inst._kei_field_mix)
+    local rgb = ApplyPower(inst.AnimState, core, level / 100, inst._kei_field_mix, lotus)
     if inst._kei_core_fx ~= nil then
         inst._kei_core_fx.Light:SetColour(unpack(rgb))
         inst._kei_core_fx.Light:SetRadius(.30 + 1.55 * level / 100)
@@ -197,8 +234,14 @@ end
 function Generator.PlayCollapse(inst, item, into_inventory)
     local core = item.components.kei_generator_coreholder
     local fx = item
+    local lotus = Skin.IsEnabled(item)
     if into_inventory then
         fx = SpawnPrefab("kei_generator_packup_fx")
+        if lotus then
+            fx.AnimState:SetBankAndPlayAnimation(Skin.PORTABLE.BUILD, "collapse", false)
+            fx.AnimState:SetBuild(Skin.PORTABLE.BUILD)
+            Lotus.SetAppearance(fx.AnimState, true)
+        end
         local x, y, z = inst.Transform:GetWorldPosition()
         local platform = inst:GetCurrentPlatform()
         if platform ~= nil then
@@ -210,10 +253,16 @@ function Generator.PlayCollapse(inst, item, into_inventory)
         fx.AnimState:PlayAnimation("collapse")
         fx.AnimState:PushAnimation("idle_ground", true)
     end
-    local shard = core.name == "alterguardianhatshard" and ShowShard(fx, core.item) or nil
-    SetCoreSymbols(fx.AnimState, core.name, shard)
-    ApplyPower(fx.AnimState, core.name, core:GetPercent(), shard)
-    if shard ~= nil and fx == item then shard:DoTaskInTime(fx.AnimState:GetCurrentAnimationLength(), shard.Remove) end
+    local shard = not lotus and core.name == "alterguardianhatshard" and ShowShard(fx, core.item) or nil
+    SetCoreSymbols(fx.AnimState, core.name, shard, lotus)
+    ApplyPower(fx.AnimState, core, core:GetPercent(), 0, lotus)
+    if shard ~= nil and fx == item then
+        item._kei_shard_fx = shard
+        shard:DoTaskInTime(fx.AnimState:GetCurrentAnimationLength(), function()
+            item._kei_shard_fx = nil
+            shard:Remove()
+        end)
+    end
 end
 
 return Generator

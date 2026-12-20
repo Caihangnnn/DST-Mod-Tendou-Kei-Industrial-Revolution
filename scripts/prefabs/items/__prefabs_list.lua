@@ -6,4 +6,6 @@ return {
     "scripts/prefabs/items/drone/surveyor.lua",
     "scripts/prefabs/items/drone/controller.lua",
     "scripts/prefabs/items/kei_power.lua",
+    "scripts/prefabs/items/kei_data_disk.lua",
+    "scripts/prefabs/items/kei_ore_scanner.lua",
 }

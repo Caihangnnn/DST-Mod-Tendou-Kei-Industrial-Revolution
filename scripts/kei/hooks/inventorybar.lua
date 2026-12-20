@@ -19,7 +19,11 @@ local function InstallInventoryBarGuards(inventorybar)
             self.rebuild_pending = true
             return
         end
-        return old_rebuild(self, ...)
+        local result = old_rebuild(self, ...)
+        if self.toprow_inv and self.owner.HUD then
+            self.owner.HUD.inst:PushEvent("kei_inventory_row_ready")
+        end
+        return result
     end
 
     local old_refresh = inventorybar.Refresh

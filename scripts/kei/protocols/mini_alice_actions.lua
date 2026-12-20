@@ -119,7 +119,7 @@ local function GetPerishablePercent(item)
     return 0
 end
 
-local function SortMiniAliceItems(alice, owner)
+local function SortMiniAliceItems(alice)
     local slots = {}
     local items = {}
     for slot = 1, alice:GetNumSlots() do
@@ -156,15 +156,28 @@ local function SortMiniAliceItems(alice, owner)
         return a.slot < b.slot
     end)
 
-    local removed = {}
-    for _, entry in ipairs(items) do
-        removed[entry.slot] = alice:RemoveItemBySlot(entry.slot)
+    -- 先确认目标槽可用，避免遇到锁定槽或额外存放限制时拆散原布局。
+    for index, entry in ipairs(items) do
+        if entry.slot ~= slots[index] and not alice:CanTakeItemInSlot(entry.item, slots[index]) then
+            return
+        end
     end
+
+    -- 整理只在同一个无限堆叠容器内换位。和原版无限容器互移一样，
+    -- 取出整组时临时跳过 DropOverstackedExcess，放回前恢复原设置。
+    local old_ignoreoverstacked = alice.ignoreoverstacked
+    alice.ignoreoverstacked = true
+    for index, entry in ipairs(items) do
+        if entry.slot ~= slots[index] then
+            entry.moving = alice:RemoveItemBySlot(entry.slot)
+        end
+    end
+    alice.ignoreoverstacked = old_ignoreoverstacked
 
     local old_ignoresound = alice.ignoresound
     alice.ignoresound = true
     for index, entry in ipairs(items) do
-        local item = removed[entry.slot]
+        local item = entry.moving
         if item ~= nil and not alice:GiveItem(item, slots[index], nil, false) then
             -- Keep the item in the original slot if an external container hook
             -- rejects the sorted destination.
@@ -190,7 +203,7 @@ function MiniAliceActions.Perform(inst, action)
     end
 
     if action == MINI_ALICE_ACTION_SORT then
-        SortMiniAliceItems(alice, inst)
+        SortMiniAliceItems(alice)
         return true
     end
 

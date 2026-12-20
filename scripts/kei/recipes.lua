@@ -2,6 +2,7 @@ local KEI_ROTOR_FILTER = "KEI_ROTOR"
 local KEI_PROTOCOL_FILTER = "KEI_PROTOCOL"
 local KEI_POWER_FILTER = "KEI_POWER"
 local CombatProtocolDefs = require("kei/protocols/combat")
+local LifeProtocolDefs = require("kei/protocols/life")
 local GrowthRecipes = require("kei/growth_recipes")
 local ROTOR_ICON = "kei_drone_zap_remote_close.tex"
 local ROTOR_ATLAS = "images/inventoryimages/kei_items.xml"
@@ -112,13 +113,13 @@ local rotor_filters = { KEI_ROTOR_FILTER }
 local protocol_filters = { KEI_PROTOCOL_FILTER }
 local power_filters = { KEI_POWER_FILTER }
 
-local function AddPowerRecipe(name, ingredients, image_name)
+local function AddPowerRecipe(name, ingredients, image_name, atlas)
     AddRecipe2(
         name,
         ingredients,
         TECH.NONE,
         kei_config({
-            atlas = "images/inventoryimages/kei_items_ir.xml",
+            atlas = atlas or "images/inventoryimages/kei_items_ir.xml",
             image = image_name .. ".tex",
             product = name,
             nounlock = true,
@@ -129,9 +130,14 @@ end
 
 -- The infinite developer generator remains console-only.
 AddPowerRecipe("kei_generator_wood_item", { Ingredient("boards", 4), Ingredient("cutstone", 2), Ingredient("transistor", 2) }, "kei_generator_wood")
-AddPowerRecipe("kei_batterysm_item", { Ingredient("goldnugget", 2), Ingredient("transistor", 1) }, "kei_batterysm")
+AddPowerRecipe("kei_rabbit_wheel_item", { Ingredient("boards", 2), Ingredient("rope", 2), Ingredient("transistor", 1) },
+    "kei_rabbit_wheel", "images/inventoryimages/kei_rabbit_wheel.xml")
+AddPowerRecipe("kei_oil_well_item", { Ingredient("cutstone", 2), Ingredient("gears", 1), Ingredient("transistor", 2) }, "kei_geyser_oil_cap")
+AddPowerRecipe("kei_data_miner_item", { Ingredient("cutstone", 3), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_data_miner", "images/inventoryimages/kei_data_miner.xml")
+AddPowerRecipe("kei_disc_press_item", { Ingredient("gears", 2), Ingredient("transistor", 4), Ingredient("moonglass", 4) },
+    "kei_disc_press", "images/inventoryimages/kei_disc_press.xml")
 AddPowerRecipe("kei_electrobank", { Ingredient("goldnugget", 2), Ingredient("transistor", 1) }, "kei_electrobank")
-AddPowerRecipe("kei_electrobank_charger_small_item", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_electrobank_charger_small")
+AddPowerRecipe("kei_electrobank_charger_small_item", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_electrobank_charger_small", "images/inventoryimages/kei_electrobank_charger_small.xml")
 AddPowerRecipe("kei_research_center_item", { Ingredient("boards", 4), Ingredient("cutstone", 4), Ingredient("goldnugget", 2) }, "kei_research_center")
 AddPowerRecipe("kei_research_center2_item", { Ingredient("boards", 6), Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_research_center2")
 AddPowerRecipe("kei_material_research_centre_item", { Ingredient("cutstone", 8), Ingredient("transistor", 6), Ingredient("thulecite", 4) }, "kei_material_research_centre")
@@ -140,21 +146,43 @@ AddPowerRecipe("kei_utilities_electric_conduct_item", { Ingredient("goldnugget",
 AddPowerRecipe("kei_utilities_electric_conduct_hiwatt_item", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_utilities_electric_conduct_hiwatt")
 AddPowerRecipe("kei_logic_wires_item", { Ingredient("twigs", 2), Ingredient("transistor", 1) }, "kei_logic_wires")
 AddPowerRecipe("kei_research_space_item", { Ingredient("boards", 6), Ingredient("transistor", 4), Ingredient("moonrocknugget", 4) }, "kei_research_space")
-AddPowerRecipe("kei_smartbattery_item", { Ingredient("goldnugget", 4), Ingredient("transistor", 2) }, "kei_smartbattery")
-AddPowerRecipe("kei_solar_panel_item", { Ingredient("goldnugget", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) }, "kei_solar_panel")
+AddPowerRecipe("kei_smartbattery_item", { Ingredient("goldnugget", 4), Ingredient("transistor", 2) },
+    "kei_smartbattery", "images/inventoryimages/kei_smartbattery.xml")
+AddPowerRecipe("kei_largebattery_item", { Ingredient("goldnugget", 8), Ingredient("transistor", 4), Ingredient("cutstone", 4) },
+    "kei_largebattery", "images/inventoryimages/kei_largebattery.xml")
+AddPowerRecipe("kei_solar_panel_item", { Ingredient("goldnugget", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) }, "kei_solar_panel", "images/inventoryimages/kei_solar_panel.xml")
+AddPowerRecipe("kei_star_gate_item", { Ingredient("cutstone", 4), Ingredient("transistor", 4), Ingredient("moonrocknugget", 6) },
+    "kei_star_gate", "images/inventoryimages/kei_star_gate.xml")
+AddPowerRecipe("kei_star_forge_item", { Ingredient("gears", 2), Ingredient("transistor", 5), Ingredient("moonglass", 6) },
+    "kei_star_forge", "images/inventoryimages/kei_star_forge.xml")
+AddPowerRecipe("kei_sky_field_item", { Ingredient("cutstone", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) },
+    "kei_sky_field", "images/inventoryimages/kei_sky_field.xml")
+AddPowerRecipe("kei_pulse_tower_item", { Ingredient("cutstone", 4), Ingredient("goldnugget", 4), Ingredient("transistor", 3) },
+    "kei_pulse_tower", "images/inventoryimages/kei_pulse_tower.xml")
+AddPowerRecipe("kei_wind_turbine_item", { Ingredient("cutstone", 4), Ingredient("gears", 2), Ingredient("transistor", 3) },
+    "kei_wind_turbine", "images/inventoryimages/kei_wind_turbine.xml")
+AddPowerRecipe("kei_turbine_reef_item", { Ingredient("driftwood_log", 4), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_turbine_reef", "images/inventoryimages/kei_turbine_reef.xml")
+AddPowerRecipe("kei_generator_petrol_item", { Ingredient("cutstone", 4), Ingredient("gears", 2), Ingredient("transistor", 2) }, "kei_generator_petrol")
 AddPowerRecipe("kei_generator_nuclear_item", { Ingredient("cutstone", 8), Ingredient("transistor", 6), Ingredient("moonrocknugget", 8) }, "kei_generator_nuclear")
-AddPowerRecipe("kei_electrobank_discharger_large_item", { Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_electrobank_discharger_large")
-AddPowerRecipe("kei_logic_not_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) }, "kei_logic_wires")
-AddPowerRecipe("kei_sensor_light_item", { Ingredient("transistor", 1), Ingredient("lightbulb", 2) }, "kei_floorlamp_bristle_blossom")
-AddPowerRecipe("kei_sensor_time_item", { Ingredient("transistor", 1), Ingredient("gears", 1) }, "kei_research_space")
-AddPowerRecipe("kei_sensor_temperature_item", { Ingredient("transistor", 1), Ingredient("redgem", 1) }, "kei_space_heater")
+AddPowerRecipe("kei_electrobank_discharger_large_item", { Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_electrobank_discharger_large", "images/inventoryimages/kei_electrobank_discharger_large.xml")
+AddPowerRecipe("kei_logic_not_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
+    "kei_logic_not", "images/inventoryimages/kei_logic_not.xml")
+AddPowerRecipe("kei_logic_filter_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
+    "kei_logic_filter", "images/inventoryimages/kei_logic_filter.xml")
+AddPowerRecipe("kei_logic_buffer_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
+    "kei_logic_buffer", "images/inventoryimages/kei_logic_buffer.xml")
+local sensor_atlas = "images/inventoryimages/kei_sensors.xml"
+AddPowerRecipe("kei_sensor_light_item", { Ingredient("transistor", 1), Ingredient("lightbulb", 2) }, "kei_sensor_light", sensor_atlas)
+AddPowerRecipe("kei_sensor_time_item", { Ingredient("transistor", 1), Ingredient("gears", 1) }, "kei_sensor_time", sensor_atlas)
+AddPowerRecipe("kei_sensor_cycle_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1), Ingredient("lightbulb", 1) }, "kei_sensor_cycle", "images/inventoryimages/kei_sensor_cycle.xml")
+AddPowerRecipe("kei_sensor_temperature_item", { Ingredient("transistor", 1), Ingredient("redgem", 1) }, "kei_sensor_temperature", sensor_atlas)
 
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_floorlamp_bristle_blossom.tex")
 AddPowerRecipe("kei_floorlamp_bristle_blossom_item", { Ingredient("twigs", 2), Ingredient("transistor", 1), Ingredient("lightbulb", 1) }, "kei_floorlamp_bristle_blossom")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_space_heater.tex")
-AddPowerRecipe("kei_space_heater_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("charcoal", 2) }, "kei_space_heater")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_fanice.tex")
-AddPowerRecipe("kei_fanice_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("ice", 4) }, "kei_fanice")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_space_heater.xml", "kei_space_heater.tex")
+AddPowerRecipe("kei_space_heater_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("charcoal", 2) }, "kei_space_heater", "images/inventoryimages/kei_space_heater.xml")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_fanice.xml", "kei_fanice.tex")
+AddPowerRecipe("kei_fanice_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("ice", 4) }, "kei_fanice", "images/inventoryimages/kei_fanice.xml")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_sun_lamp.tex")
 AddPowerRecipe("kei_sun_lamp_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("lightbulb", 4) }, "kei_sun_lamp")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_genetic_analysis_station.tex")
@@ -170,6 +198,67 @@ AddRecipe2(
     }),
     power_filters
 )
+
+local projector_atlas = "images/inventoryimages/kei_plant_projector.xml"
+RegisterInventoryItemAtlas(projector_atlas, "kei_plant_projector.tex")
+AddRecipe2("kei_plant_projector",
+    { Ingredient("boards", 3), Ingredient("transistor", 2), Ingredient("purplegem", 1) },
+    TECH.NONE, kei_config({
+        placer = "kei_plant_projector_placer", atlas = projector_atlas,
+        image = "kei_plant_projector.tex", nounlock = true,
+    }), power_filters)
+
+local function AddLureRecipe(prefab, material)
+    local atlas = "images/inventoryimages/kei_holo_lures.xml"
+    RegisterInventoryItemAtlas(atlas, prefab .. ".tex")
+    AddRecipe2(prefab,
+        { Ingredient("cutstone", 2), Ingredient("transistor", 1), Ingredient(material, 2) },
+        TECH.NONE, kei_config({
+            placer = prefab .. "_placer", min_spacing = 2, nounlock = true,
+            atlas = atlas, image = prefab .. ".tex",
+        }), power_filters)
+end
+AddLureRecipe("kei_salt_lure", "nitre")
+AddLureRecipe("kei_meat_lure", "houndstooth")
+
+local turret_atlas = "images/inventoryimages/kei_em_turret.xml"
+RegisterInventoryItemAtlas(turret_atlas, "kei_em_turret.tex")
+AddRecipe2("kei_em_turret",
+    { Ingredient("cutstone", 4), Ingredient("transistor", 3), Ingredient("gears", 2) },
+    TECH.NONE, kei_config({
+        placer = "kei_em_turret_placer", min_spacing = 3, nounlock = true,
+        atlas = turret_atlas, image = "kei_em_turret.tex",
+    }), power_filters)
+
+local meteor_atlas = "images/inventoryimages/kei_meteor_cannon.xml"
+RegisterInventoryItemAtlas(meteor_atlas, "kei_meteor_cannon.tex")
+AddRecipe2("kei_meteor_cannon",
+    { Ingredient("cutstone", 4), Ingredient("transistor", 3), Ingredient("gears", 2), Ingredient("moonrocknugget", 4) },
+    TECH.NONE, kei_config({
+        placer = "kei_meteor_cannon_placer", min_spacing = 3, nounlock = true,
+        atlas = meteor_atlas, image = "kei_meteor_cannon.tex",
+    }), power_filters)
+
+local OreSite = require("kei/ore/site")
+local ore_atlas = "images/inventoryimages/kei_ores.xml"
+RegisterInventoryItemAtlas(ore_atlas, "kei_ore_reconstructor.tex")
+RegisterInventoryItemAtlas(ore_atlas, "kei_ore_scanner.tex")
+RegisterInventoryItemAtlas(ore_atlas, "kei_ore_scanner_loaded.tex")
+AddRecipe2("kei_ore_reconstructor",
+    { Ingredient("cutstone", 3), Ingredient("transistor", 2), Ingredient("purplegem", 1) },
+    TECH.NONE, kei_config({
+        placer = "kei_ore_reconstructor_placer", atlas = ore_atlas,
+        min_spacing = OreSite.RADIUS * 2,
+        overridecandeployrecipeatpointfn = OreSite.CanBuild,
+        -- Check the whole pad again after the walk to the build site.
+        canbuild = function(_, _, pt) return pt ~= nil and OreSite.CanBuild(pt) end,
+        image = "kei_ore_reconstructor.tex", nounlock = true,
+    }), power_filters)
+AddRecipe2("kei_ore_scanner",
+    { Ingredient("flint", 2), Ingredient("goldnugget", 1), Ingredient("transistor", 1) },
+    TECH.NONE, kei_config({
+        atlas = ore_atlas, image = "kei_ore_scanner.tex", nounlock = true,
+    }), power_filters)
 
 -- 空白 CD 和可直接制作的协议 CD 统一放在协议栏。
 AddRecipe2(
@@ -337,8 +426,8 @@ AddRecipe2(
     },
     TECH.NONE,
     kei_config({
-        atlas = "images/inventoryimages/kei_life_cd_item.xml",
-        image = "kei_life_cd.tex",
+        atlas = LifeProtocolDefs.ICON_ATLAS,
+        image = "kei_life_cd_durability_restore.tex",
         product = "kei_life_cd_durability_restore",
         nounlock = true,
     }),
@@ -353,8 +442,8 @@ AddRecipe2(
     },
     TECH.NONE,
     kei_config({
-        atlas = "images/inventoryimages/kei_life_cd_item.xml",
-        image = "kei_life_cd.tex",
+        atlas = LifeProtocolDefs.ICON_ATLAS,
+        image = "kei_life_cd_map_teleport.tex",
         product = "kei_life_cd_map_teleport",
         nounlock = true,
     }),
@@ -387,72 +476,28 @@ AddRecipe2(
     filters
 )
 
--- 唤鱼魔法：大霜鲨生活协议插入时临时解锁；制作时直接施法，不生成物品。
-AddRecipe2(
-    "kei_fish_call_spell",
-    { fixed_experience_ingredient(TUNING.KEI_LIFE_FISH_CALL_EXPERIENCE_COST or 50) },
-    TECH.LOST,
-    kei_config({
-        atlas = GetInventoryItemAtlas("book_fish.tex"),
-        image = "book_fish.tex",
-        product = "kei_fish_call_spell",
-        nounlock = true,
-    }),
-    filters
-)
--- 满月魔法：满月生活协议插入时临时解锁；制作时直接施法，不生成物品。
-AddRecipe2(
-    "kei_fullmoon_spell",
-    { fixed_experience_ingredient(TUNING.KEI_LIFE_FULLMOON_EXPERIENCE_COST or 100) },
-    TECH.LOST,
-    kei_config({
-        atlas = GetInventoryItemAtlas("book_moon.tex"),
-        image = "book_moon.tex",
-        product = "kei_fullmoon_spell",
-        nounlock = true,
-    }),
-    filters
-)
--- 新月魔法：新月生活协议插入时临时解锁；制作时直接施法，不生成物品。
-AddRecipe2(
-    "kei_newmoon_spell",
-    { fixed_experience_ingredient(TUNING.KEI_LIFE_NEWMOON_EXPERIENCE_COST or 100) },
-    TECH.LOST,
-    kei_config({
-        atlas = GetInventoryItemAtlas("book_moon.tex"),
-        image = "book_moon.tex",
-        product = "kei_newmoon_spell",
-        nounlock = true,
-    }),
-    filters
-)
--- 催熟魔法：催熟生活协议插入时临时解锁；制作时直接施法，不生成物品。
-AddRecipe2(
-    "kei_ripen_spell",
-    { fixed_experience_ingredient(TUNING.KEI_LIFE_RIPEN_EXPERIENCE_COST or 50) },
-    TECH.LOST,
-    kei_config({
-        atlas = GetInventoryItemAtlas("book_horticulture_upgraded.tex"),
-        image = "book_horticulture_upgraded.tex",
-        product = "kei_ripen_spell",
-        nounlock = true,
-    }),
-    filters
-)
+-- Installing a life protocol exposes its spell under the same name and cover.
+local function AddLifeSpellRecipe(protocol, cost)
+    local def = LifeProtocolDefs.LIFE_PROTOCOLS[protocol]
+    AddRecipe2(
+        def.spell_recipe,
+        { fixed_experience_ingredient(cost) },
+        TECH.LOST,
+        kei_config({
+            atlas = LifeProtocolDefs.ICON_ATLAS,
+            image = def.prefab .. ".tex",
+            product = def.spell_recipe,
+            nounlock = true,
+        }),
+        filters
+    )
+end
 
--- 晴雨魔法：晴雨生活协议插入时临时解锁；制作时直接切换晴天与降水，不生成物品。
-AddRecipe2(
-    "kei_weather_spell",
-    { fixed_experience_ingredient(TUNING.KEI_LIFE_WEATHER_EXPERIENCE_COST or 50) },
-    TECH.LOST,
-    kei_config({
-        atlas = GetInventoryItemAtlas("book_rain.tex"),
-        image = "book_rain.tex",
-        product = "kei_weather_spell",
-        nounlock = true,
-    }),
-    filters
-)
+AddLifeSpellRecipe("fish_call", TUNING.KEI_LIFE_FISH_CALL_EXPERIENCE_COST or 50)
+AddLifeSpellRecipe("fullmoon_recipe", TUNING.KEI_LIFE_FULLMOON_EXPERIENCE_COST or 100)
+AddLifeSpellRecipe("newmoon_recipe", TUNING.KEI_LIFE_NEWMOON_EXPERIENCE_COST or 100)
+AddLifeSpellRecipe("ripen", TUNING.KEI_LIFE_RIPEN_EXPERIENCE_COST or 50)
+AddLifeSpellRecipe("weather", TUNING.KEI_LIFE_WEATHER_EXPERIENCE_COST or 50)
 -- 凯伊单独制作胶带和便携发电机。
 AddCharacterRecipe(
     "kei_sewing_tape",
