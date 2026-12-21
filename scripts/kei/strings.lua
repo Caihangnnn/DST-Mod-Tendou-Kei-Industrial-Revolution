@@ -331,6 +331,11 @@ STRINGS.NAMES.KEI_DATA_MINER = "数据挖掘机"
 STRINGS.NAMES.KEI_DATA_MINER_ITEM = "数据挖掘机套件"
 STRINGS.RECIPE_DESC.KEI_DATA_MINER_ITEM = "通电写入数据磁盘，供研究使用。"
 STRINGS.NAMES.KEI_DATA_DISK = "数据磁盘"
+STRINGS.NAMES.KEI_BATTERY_SYNTH = "电池合成机"
+STRINGS.NAMES.KEI_BATTERY_SYNTH_ITEM = "电池合成机套件"
+STRINGS.RECIPE_DESC.KEI_BATTERY_SYNTH_ITEM = "接入电网，用硝石和金块合成便携电池。"
+STRINGS.CHARACTERS.GENERIC.DESCRIBE.KEI_BATTERY_SYNTH_ITEM = "把它安在电网旁边吧。"
+STRINGS.CHARACTERS.GENERIC.DESCRIBE.KEI_BATTERY_SYNTH = "玻璃舱里闪着电光。"
 STRINGS.NAMES.KEI_DISC_PRESS = "制碟机"
 STRINGS.NAMES.KEI_DISC_PRESS_ITEM = "制碟机套件"
 STRINGS.RECIPE_DESC.KEI_DISC_PRESS_ITEM = "消耗数据磁盘，刻录随机协议礼盒。"
@@ -655,6 +660,8 @@ KEI_DESCRIBE.KEI_ELECTROBANK_DISCHARGER_LARGE_ITEM = "大型放电器套件，�
 KEI_DESCRIBE.KEI_DATA_DISK = "存满运算数据的磁盘。拿去实验室做研究，或者塞进制碟机都行。"
 KEI_DESCRIBE.KEI_DATA_MINER = "2000 W 满载运转的数据挖掘机。呼呼的散热声听着还挺安心的。"
 KEI_DESCRIBE.KEI_DATA_MINER_ITEM = "数据挖掘机套件，得先确认电网能扛得住 2000 W 负载哦。"
+KEI_DESCRIBE.KEI_BATTERY_SYNTH = "有它在，出门前就能备好口粮了。"
+KEI_DESCRIBE.KEI_BATTERY_SYNTH_ITEM = "先接好电，再往漏斗里放硝石和金块。"
 KEI_DESCRIBE.KEI_DISC_PRESS = "消耗数据磁盘刻录协议礼盒的机器——来吧，让我看看这次出了什么！"
 KEI_DESCRIBE.KEI_DISC_PRESS_ITEM = "制碟机套件，摆好接线后再装入数据磁盘就能开工。"
 
@@ -733,3 +740,18 @@ KEI_DESCRIBE.KEI_SENSOR_CYCLE = "周期传感器。白天、黄昏、夜晚各�
 KEI_DESCRIBE.KEI_SENSOR_CYCLE_ITEM = "周期传感器套件，按昼夜节奏自动切换信号。"
 KEI_DESCRIBE.KEI_SENSOR_TEMPERATURE = "温度传感器。高于设定温度就亮绿灯，拿来联动冰风扇和加热器简直绝配。"
 KEI_DESCRIBE.KEI_SENSOR_TEMPERATURE_ITEM = "温度传感器套件，自动温控就交给它了。"
+
+-- 直接部署的建筑配方沿用原套件的制作栏描述。
+local direct_recipe_descs = {}
+for key, desc in pairs(STRINGS.RECIPE_DESC) do
+    local base = key:match("^KEI_(.+)_ITEM$")
+    if base ~= nil and base ~= "PORTABLE_GENERATOR" and base ~= "DATA_RECORDER" then
+        local direct = "KEI_" .. base
+        if STRINGS.RECIPE_DESC[direct] == nil then
+            direct_recipe_descs[direct] = desc
+        end
+    end
+end
+for direct, desc in pairs(direct_recipe_descs) do
+    STRINGS.RECIPE_DESC[direct] = desc
+end

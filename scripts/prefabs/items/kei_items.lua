@@ -49,10 +49,10 @@ local ITEM_VISUALS = {
         scale = 1.5,
     },
     battery = {
-        bank = COMMON_ITEM_BANK,
-        build = COMMON_ITEM_BUILD,
+        bank = "kei_battery",
+        build = "kei_battery",
         anim = "kei_battery_ground",
-        atlas = COMMON_ITEM_ATLAS,
+        atlas = "images/inventoryimages/kei_battery.xml",
         image = "kei_battery",
         scale = 1.5,
     },

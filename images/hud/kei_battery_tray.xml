@@ -1,0 +1,8 @@
+<Atlas>
+  <Texture filename="kei_battery_tray.tex" />
+  <Elements>
+    <Element name="tray.tex" u1="0" u2="0.65625" v1="0.5625" v2="1" />
+    <Element name="input.tex" u1="0" u2="0.125" v1="0.25" v2="0.5" />
+    <Element name="output.tex" u1="0.15625" u2="0.28125" v1="0.25" v2="0.5" />
+  </Elements>
+</Atlas>

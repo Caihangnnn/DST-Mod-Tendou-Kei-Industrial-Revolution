@@ -22,7 +22,7 @@ local function RecipeStyle(name)
     local recipe = AllRecipes[name]
     local product = recipe and recipe.product or name
     local style = Skin.KITS[product] or Skin.DEVICES[product]
-    if style and (style.KIT or style.DEVICE) == product then return style end
+    if style and (style.DEVICE == product or style.KIT == product) then return style end
 end
 
 -- A free mod cosmetic is available offline too. Do not change TheInventory
@@ -93,7 +93,7 @@ AddComponentPostInit("builder", function(builder)
     local menu, make, build = builder.MakeRecipeFromMenu, builder.MakeRecipe, builder.DoBuild
     local selected
     function builder:MakeRecipeFromMenu(recipe, skin, ...)
-        local style = recipe and Skin.KITS[recipe.product]
+        local style = recipe and (Skin.KITS[recipe.product] or Skin.DEVICES[recipe.product])
         if not style or skin ~= style.ICON then
             return menu(self, recipe, skin, ...)
         end
@@ -105,7 +105,7 @@ AddComponentPostInit("builder", function(builder)
         return ok, reason
     end
     function builder:MakeRecipe(recipe, pt, rot, skin, ...)
-        if selected and recipe and recipe.product == selected.KIT then skin = selected.ICON end
+        if selected and recipe and (recipe.product == selected.KIT or recipe.product == selected.DEVICE) then skin = selected.ICON end
         return make(self, recipe, pt, rot, skin, ...)
     end
     function builder:DoBuild(name, pt, rot, skin, ...)

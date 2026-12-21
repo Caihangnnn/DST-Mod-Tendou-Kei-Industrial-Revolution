@@ -44,6 +44,15 @@ containers.params.kei_star_forge = {
     itemtestfn = OutputSlot.ItemTest("kei_star_orb"),
 }
 
+containers.params.kei_battery_synth = {
+    type = "chest",
+    widget = MachineWidgets.kei_battery_synth,
+    usespecificslotsforitems = true,
+    acceptsstacks = true,
+    openlimit = 1,
+    itemtestfn = require("kei/power/battery_synth").ItemTest,
+}
+
 containers.params.kei_disc_press = {
     type = "chest",
     widget = MachineWidgets.kei_disc_press,

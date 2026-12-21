@@ -43,6 +43,7 @@ Power.SENSOR_BASES = {
 local DEVICE_RADII = {
     kei_data_miner = 1.45,
     kei_disc_press = 1.24,
+    kei_battery_synth = 1.2,
     kei_oil_well = 1.35,
     kei_generator_wood = 1.25,
     kei_solar_panel = 1.45,

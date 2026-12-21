@@ -14,6 +14,7 @@ return {
     ["kei_mini_alice_page_unlock@1"] = { disks = 1, materials = { papyrus = 2, silk = 1 } },
     ["kei_analysis_armor_upgrade@1"] = { disks = 1, materials = { log = 6, rope = 1 } },
     kei_genetic_analysis_station = { disks = 1, materials = { seeds = 4, petals = 2, red_cap = 1 } },
+    kei_battery_synth = { disks = 1, materials = { nitre = 2, goldnugget = 1 } },
     researchlab = { disks = 1, materials = { log = 4, rocks = 4, goldnugget = 1 } },
     kei_floorlamp_bristle_blossom_item = { disks = 1, materials = { fireflies = 1, petals = 3 } },
     kei_data_miner = { disks = 2, materials = { papyrus = 1, transistor = 1, cutstone = 2 } },

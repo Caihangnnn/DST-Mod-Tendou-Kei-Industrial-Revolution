@@ -128,63 +128,105 @@ local function AddPowerRecipe(name, ingredients, image_name, atlas)
     )
 end
 
+local Power = require("kei/power/system")
+local OilWell = require("kei/power/oil_well")
+local Tide = require("kei/power/tidal")
+
+local function CanBuildDeviceAt(pt)
+    if pt == nil then return false end
+    local center = Power.GetDeviceTileCenter(pt)
+    if center == nil or Power.IsDeviceTileOccupied(center) then return false end
+    return TheWorld.Map:CanDeployAtPoint(center)
+end
+
+local function AddBuildingRecipe(prefab, ingredients, image_name, atlas, opts)
+    opts = opts or {}
+    local cfg = {
+        atlas = atlas or "images/inventoryimages/kei_items_ir.xml",
+        image = image_name .. ".tex",
+        product = prefab,
+        placer = prefab .. "_placer",
+        nounlock = true,
+    }
+    if opts.wall_grid then
+        cfg.build_mode = BUILDMODE.WALL
+    elseif opts.water then
+        cfg.build_mode = BUILDMODE.WATER
+        cfg.overridecandeployrecipeatpointfn = opts.can_build
+        cfg.canbuild = function(_, _, pt) return pt ~= nil and opts.can_build(pt) end
+        cfg.extra_deploy_distance = TILE_SCALE
+    else
+        local check = opts.can_build or CanBuildDeviceAt
+        cfg.overridecandeployrecipeatpointfn = check
+        cfg.canbuild = function(_, _, pt) return pt ~= nil and check(pt) end
+    end
+    AddRecipe2(prefab, ingredients, TECH.NONE, kei_config(cfg), power_filters)
+end
+
 -- The infinite developer generator remains console-only.
-AddPowerRecipe("kei_generator_wood_item", { Ingredient("boards", 4), Ingredient("cutstone", 2), Ingredient("transistor", 2) }, "kei_generator_wood")
-AddPowerRecipe("kei_rabbit_wheel_item", { Ingredient("twigs", 4), Ingredient("log", 4), Ingredient("goldnugget", 2) },
+AddBuildingRecipe("kei_generator_wood", { Ingredient("boards", 4), Ingredient("cutstone", 2), Ingredient("transistor", 2) }, "kei_generator_wood")
+AddBuildingRecipe("kei_rabbit_wheel", { Ingredient("twigs", 4), Ingredient("log", 4), Ingredient("goldnugget", 2) },
     "kei_rabbit_wheel", "images/inventoryimages/kei_rabbit_wheel.xml")
-AddPowerRecipe("kei_oil_well_item", { Ingredient("cutstone", 2), Ingredient("gears", 1), Ingredient("transistor", 2) }, "kei_geyser_oil_cap")
-AddPowerRecipe("kei_data_miner_item", { Ingredient("cutstone", 3), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_data_miner", "images/inventoryimages/kei_data_miner.xml")
-AddPowerRecipe("kei_disc_press_item", { Ingredient("gears", 2), Ingredient("transistor", 4), Ingredient("moonglass", 4) },
+AddBuildingRecipe("kei_oil_well", { Ingredient("cutstone", 2), Ingredient("gears", 1), Ingredient("transistor", 2) }, "kei_geyser_oil_cap", nil, {
+    can_build = function(pt) return pt ~= nil and OilWell.FindSite(pt) ~= nil end,
+})
+AddBuildingRecipe("kei_data_miner", { Ingredient("cutstone", 3), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_data_miner", "images/inventoryimages/kei_data_miner.xml")
+AddBuildingRecipe("kei_battery_synth", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("goldnugget", 2) },
+    "kei_battery_synth", "images/inventoryimages/kei_battery_synth.xml")
+AddBuildingRecipe("kei_disc_press", { Ingredient("gears", 2), Ingredient("transistor", 4), Ingredient("moonglass", 4) },
     "kei_disc_press", "images/inventoryimages/kei_disc_press.xml")
 AddPowerRecipe("kei_electrobank", { Ingredient("goldnugget", 2), Ingredient("transistor", 1) }, "kei_electrobank")
-AddPowerRecipe("kei_electrobank_charger_small_item", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_electrobank_charger_small", "images/inventoryimages/kei_electrobank_charger_small.xml")
-AddPowerRecipe("kei_research_center_item", { Ingredient("boards", 4), Ingredient("cutstone", 4), Ingredient("goldnugget", 2) }, "kei_research_center")
-AddPowerRecipe("kei_research_center2_item", { Ingredient("boards", 6), Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_research_center2")
-AddPowerRecipe("kei_material_research_centre_item", { Ingredient("cutstone", 8), Ingredient("transistor", 6), Ingredient("thulecite", 4) }, "kei_material_research_centre")
+AddBuildingRecipe("kei_electrobank_charger_small", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_electrobank_charger_small", "images/inventoryimages/kei_electrobank_charger_small.xml")
+AddBuildingRecipe("kei_research_center", { Ingredient("boards", 4), Ingredient("cutstone", 4), Ingredient("goldnugget", 2) }, "kei_research_center")
+AddBuildingRecipe("kei_research_center2", { Ingredient("boards", 6), Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_research_center2")
+AddBuildingRecipe("kei_material_research_centre", { Ingredient("cutstone", 8), Ingredient("transistor", 6), Ingredient("thulecite", 4) }, "kei_material_research_centre")
 AddPowerRecipe("kei_utilities_electric_item", { Ingredient("twigs", 2), Ingredient("transistor", 1) }, "kei_utilities_electric")
 AddPowerRecipe("kei_utilities_electric_conduct_item", { Ingredient("goldnugget", 1), Ingredient("transistor", 1) }, "kei_utilities_electric_conduct")
 AddPowerRecipe("kei_utilities_electric_conduct_hiwatt_item", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_utilities_electric_conduct_hiwatt")
 AddPowerRecipe("kei_logic_wires_item", { Ingredient("twigs", 2), Ingredient("transistor", 1) }, "kei_logic_wires")
-AddPowerRecipe("kei_research_space_item", { Ingredient("boards", 6), Ingredient("transistor", 4), Ingredient("moonrocknugget", 4) }, "kei_research_space")
-AddPowerRecipe("kei_smartbattery_item", { Ingredient("goldnugget", 4), Ingredient("transistor", 2) },
+AddBuildingRecipe("kei_research_space", { Ingredient("boards", 6), Ingredient("transistor", 4), Ingredient("moonrocknugget", 4) }, "kei_research_space")
+AddBuildingRecipe("kei_smartbattery", { Ingredient("goldnugget", 4), Ingredient("transistor", 2) },
     "kei_smartbattery", "images/inventoryimages/kei_smartbattery.xml")
-AddPowerRecipe("kei_largebattery_item", { Ingredient("goldnugget", 8), Ingredient("transistor", 4), Ingredient("cutstone", 4) },
+AddBuildingRecipe("kei_largebattery", { Ingredient("goldnugget", 8), Ingredient("transistor", 4), Ingredient("cutstone", 4) },
     "kei_largebattery", "images/inventoryimages/kei_largebattery.xml")
-AddPowerRecipe("kei_solar_panel_item", { Ingredient("goldnugget", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) }, "kei_solar_panel", "images/inventoryimages/kei_solar_panel.xml")
-AddPowerRecipe("kei_star_gate_item", { Ingredient("cutstone", 4), Ingredient("transistor", 4), Ingredient("moonrocknugget", 6) },
+AddBuildingRecipe("kei_solar_panel", { Ingredient("goldnugget", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) }, "kei_solar_panel", "images/inventoryimages/kei_solar_panel.xml")
+AddBuildingRecipe("kei_star_gate", { Ingredient("cutstone", 4), Ingredient("transistor", 4), Ingredient("moonrocknugget", 6) },
     "kei_star_gate", "images/inventoryimages/kei_star_gate.xml")
-AddPowerRecipe("kei_star_forge_item", { Ingredient("gears", 2), Ingredient("transistor", 5), Ingredient("moonglass", 6) },
+AddBuildingRecipe("kei_star_forge", { Ingredient("gears", 2), Ingredient("transistor", 5), Ingredient("moonglass", 6) },
     "kei_star_forge", "images/inventoryimages/kei_star_forge.xml")
-AddPowerRecipe("kei_sky_field_item", { Ingredient("cutstone", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) },
+AddBuildingRecipe("kei_sky_field", { Ingredient("cutstone", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) },
     "kei_sky_field", "images/inventoryimages/kei_sky_field.xml")
-AddPowerRecipe("kei_pulse_tower_item", { Ingredient("cutstone", 4), Ingredient("goldnugget", 4), Ingredient("transistor", 3) },
+AddBuildingRecipe("kei_pulse_tower", { Ingredient("cutstone", 4), Ingredient("goldnugget", 4), Ingredient("transistor", 3) },
     "kei_pulse_tower", "images/inventoryimages/kei_pulse_tower.xml")
-AddPowerRecipe("kei_wind_turbine_item", { Ingredient("cutstone", 4), Ingredient("gears", 2), Ingredient("transistor", 3) },
+AddBuildingRecipe("kei_wind_turbine", { Ingredient("cutstone", 4), Ingredient("gears", 2), Ingredient("transistor", 3) },
     "kei_wind_turbine", "images/inventoryimages/kei_wind_turbine.xml")
-AddPowerRecipe("kei_turbine_reef_item", { Ingredient("driftwood_log", 4), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_turbine_reef", "images/inventoryimages/kei_turbine_reef.xml")
-AddPowerRecipe("kei_generator_petrol_item", { Ingredient("cutstone", 4), Ingredient("gears", 2), Ingredient("transistor", 2) }, "kei_generator_petrol")
-AddPowerRecipe("kei_generator_nuclear_item", { Ingredient("cutstone", 8), Ingredient("transistor", 6), Ingredient("moonrocknugget", 8) }, "kei_generator_nuclear")
-AddPowerRecipe("kei_electrobank_discharger_large_item", { Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_electrobank_discharger_large", "images/inventoryimages/kei_electrobank_discharger_large.xml")
-AddPowerRecipe("kei_logic_not_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
-    "kei_logic_not", "images/inventoryimages/kei_logic_not.xml")
-AddPowerRecipe("kei_logic_filter_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
-    "kei_logic_filter", "images/inventoryimages/kei_logic_filter.xml")
-AddPowerRecipe("kei_logic_buffer_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
-    "kei_logic_buffer", "images/inventoryimages/kei_logic_buffer.xml")
+AddBuildingRecipe("kei_turbine_reef", { Ingredient("driftwood_log", 4), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_turbine_reef", "images/inventoryimages/kei_turbine_reef.xml", {
+    water = true,
+    can_build = function(pt) return pt ~= nil and Tide.FindSite(pt) ~= nil end,
+})
+AddBuildingRecipe("kei_generator_petrol", { Ingredient("cutstone", 4), Ingredient("gears", 2), Ingredient("transistor", 2) }, "kei_generator_petrol")
+AddBuildingRecipe("kei_generator_nuclear", { Ingredient("cutstone", 8), Ingredient("transistor", 6), Ingredient("moonrocknugget", 8) }, "kei_generator_nuclear")
+AddBuildingRecipe("kei_electrobank_discharger_large", { Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_electrobank_discharger_large", "images/inventoryimages/kei_electrobank_discharger_large.xml")
+AddBuildingRecipe("kei_logic_not", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
+    "kei_logic_not", "images/inventoryimages/kei_logic_not.xml", { wall_grid = true })
+AddBuildingRecipe("kei_logic_filter", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
+    "kei_logic_filter", "images/inventoryimages/kei_logic_filter.xml", { wall_grid = true })
+AddBuildingRecipe("kei_logic_buffer", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
+    "kei_logic_buffer", "images/inventoryimages/kei_logic_buffer.xml", { wall_grid = true })
 local sensor_atlas = "images/inventoryimages/kei_sensors.xml"
-AddPowerRecipe("kei_sensor_light_item", { Ingredient("transistor", 1), Ingredient("lightbulb", 2) }, "kei_sensor_light", sensor_atlas)
-AddPowerRecipe("kei_sensor_time_item", { Ingredient("transistor", 1), Ingredient("gears", 1) }, "kei_sensor_time", sensor_atlas)
-AddPowerRecipe("kei_sensor_cycle_item", { Ingredient("transistor", 1), Ingredient("goldnugget", 1), Ingredient("lightbulb", 1) }, "kei_sensor_cycle", "images/inventoryimages/kei_sensor_cycle.xml")
-AddPowerRecipe("kei_sensor_temperature_item", { Ingredient("transistor", 1), Ingredient("redgem", 1) }, "kei_sensor_temperature", sensor_atlas)
+AddBuildingRecipe("kei_sensor_light", { Ingredient("transistor", 1), Ingredient("lightbulb", 2) }, "kei_sensor_light", sensor_atlas, { wall_grid = true })
+AddBuildingRecipe("kei_sensor_time", { Ingredient("transistor", 1), Ingredient("gears", 1) }, "kei_sensor_time", sensor_atlas, { wall_grid = true })
+AddBuildingRecipe("kei_sensor_cycle", { Ingredient("transistor", 1), Ingredient("goldnugget", 1), Ingredient("lightbulb", 1) }, "kei_sensor_cycle", "images/inventoryimages/kei_sensor_cycle.xml", { wall_grid = true })
+AddBuildingRecipe("kei_sensor_temperature", { Ingredient("transistor", 1), Ingredient("redgem", 1) }, "kei_sensor_temperature", sensor_atlas, { wall_grid = true })
 
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_floorlamp_bristle_blossom.tex")
-AddPowerRecipe("kei_floorlamp_bristle_blossom_item", { Ingredient("twigs", 2), Ingredient("transistor", 1), Ingredient("lightbulb", 1) }, "kei_floorlamp_bristle_blossom")
+AddBuildingRecipe("kei_floorlamp_bristle_blossom", { Ingredient("twigs", 2), Ingredient("transistor", 1), Ingredient("lightbulb", 1) }, "kei_floorlamp_bristle_blossom", nil, { wall_grid = true })
 RegisterInventoryItemAtlas("images/inventoryimages/kei_space_heater.xml", "kei_space_heater.tex")
-AddPowerRecipe("kei_space_heater_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("charcoal", 2) }, "kei_space_heater", "images/inventoryimages/kei_space_heater.xml")
+AddBuildingRecipe("kei_space_heater", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("charcoal", 2) }, "kei_space_heater", "images/inventoryimages/kei_space_heater.xml")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_fanice.xml", "kei_fanice.tex")
-AddPowerRecipe("kei_fanice_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("ice", 4) }, "kei_fanice", "images/inventoryimages/kei_fanice.xml")
+AddBuildingRecipe("kei_fanice", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("ice", 4) }, "kei_fanice", "images/inventoryimages/kei_fanice.xml")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_sun_lamp.tex")
-AddPowerRecipe("kei_sun_lamp_item", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("lightbulb", 4) }, "kei_sun_lamp")
+AddBuildingRecipe("kei_sun_lamp", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("lightbulb", 4) }, "kei_sun_lamp")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_genetic_analysis_station.tex")
 AddRecipe2(
     "kei_genetic_analysis_station",
@@ -379,7 +421,7 @@ for _, def in ipairs(CombatProtocolDefs.COMBAT_PROTOCOL_LIST) do
     end
 end
 
--- 数据记录仪部署包：部署后创建场景中的记录仪结构。
+-- 数据记录仪部署包：部署后创建场景中的记录仪结构，并支持收回。
 AddRecipe2(
     "kei_data_recorder_item",
     { Ingredient("transistor", 2), Ingredient("gears", 1) },

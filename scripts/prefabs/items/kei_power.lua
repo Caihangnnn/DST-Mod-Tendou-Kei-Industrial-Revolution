@@ -13,6 +13,7 @@ local Thermal = require("kei/power/thermal_visual")
 local ResearchDefs = require("kei/research/defs")
 
 local IR_ATLAS = "images/inventoryimages/kei_items_ir.xml"
+local prefabs = {}
 
 -- InventoryItem:ChangeImageName receives the atlas element basename and adds
 -- ".tex" itself when it is networked.  Passing "foo.tex" would therefore
@@ -233,10 +234,14 @@ local function MakeDeviceItem(prefab, deployed_prefab, bank, build, image, item_
         inst.components.deployable:SetDeploySpacing(DEPLOYSPACING.LESS)
         return inst
     end
+    local postinit = ground_scale and GroundPlacerPostInit or (placement and placement.placer_postinit)
+    table.insert(prefabs, MakePlacer(deployed_prefab .. "_placer", bank or build, build, placer_animation or "ui_place",
+        ground_scale ~= nil, not wall_grid, wall_grid, ground_scale or (sensor and sensor.scale) or visual_scale or 2, nil,
+        facing, postinit))
     return Prefab(prefab, fn, assets),
         MakePlacer(prefab .. "_placer", bank or build, build, placer_animation or "ui_place",
             ground_scale ~= nil, not wall_grid, wall_grid, ground_scale or (sensor and sensor.scale) or visual_scale or 2, nil,
-            facing, ground_scale and GroundPlacerPostInit or (placement and placement.placer_postinit))
+            facing, postinit)
 end
 
 local function MakeWireItem(prefab, build, image, wire_kind, node_prefab)
@@ -293,7 +298,6 @@ end
 
 local TILE_PLACEMENT = { placer_postinit = DeviceTilePlacerPostInit }
 
-local prefabs = {}
 local wheel, wheel_placer = MakeDeviceItem("kei_rabbit_wheel_item", "kei_rabbit_wheel", "kei_rabbit_wheel",
     "kei_rabbit_wheel", "kei_rabbit_wheel.tex", "ui", "idle", 1, TILE_PLACEMENT, "images/inventoryimages/kei_rabbit_wheel.xml")
 table.insert(prefabs, wheel)
@@ -423,6 +427,12 @@ local press, press_placer = MakeDeviceItem("kei_disc_press_item", "kei_disc_pres
     { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/kei_disc_press.xml")
 table.insert(prefabs, press)
 table.insert(prefabs, press_placer)
+
+local synth, synth_placer = MakeDeviceItem("kei_battery_synth_item", "kei_battery_synth", "kei_battery_synth",
+    "kei_battery_synth", "kei_battery_synth.tex", "ui", "preview", 1,
+    { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/kei_battery_synth.xml")
+table.insert(prefabs, synth)
+table.insert(prefabs, synth_placer)
 
 local wood, wood_placer = MakeDeviceItem("kei_generator_wood_item", "kei_generator_wood",
     "kei_generator_wood", "kei_generator_wood", "kei_generator_wood.tex", "on", "on", 2,

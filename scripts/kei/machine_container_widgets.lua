@@ -90,6 +90,20 @@ local function DiscPressTray()
 end
 
 return {
+    kei_battery_synth = {
+        bgatlas = "images/hud/kei_battery_tray.xml", bgimage = "tray.tex",
+        slotpos = { Vector3(-112, 0, 0), Vector3(-26, 0, 0), Vector3(112, 0, 0) },
+        slotbg = {
+            { atlas = "images/hud/kei_battery_tray.xml", image = "input.tex" },
+            { atlas = "images/hud/kei_battery_tray.xml", image = "input.tex" },
+            { atlas = "images/hud/kei_battery_tray.xml", image = "output.tex",
+              icon_atlas = "images/inventoryimages/kei_battery.xml" },
+        },
+        silhouettes = { "nitre.tex", "goldnugget.tex", "kei_battery.tex" },
+        slotscale = 1.1, slothighlightscale = 1.19,
+        pos = Vector3(0, 200, 0), side_align_tip = 176,
+        plate_width = 336, plate_height = 112, roof = Vector3(0, -390, 0),
+    },
     kei_disc_press = DiscPressTray(),
     kei_rabbit_wheel = InputTray("wheel", Vector3(0, -503, 0), { "rabbit.tex" }),
     kei_fanice = InputTray("fan", Vector3(12, -200, 0), { "ice.tex", "oceanfish_medium_8_inv.tex" }),

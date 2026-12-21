@@ -6,6 +6,7 @@ local Automation = require("kei/power/automation")
 local ResearchDefs = require("kei/research/defs")
 local DataMiner = require("kei/power/data_miner")
 local DiscPress = require("kei/power/disc_press")
+local Synth = require("kei/power/battery_synth")
 local MinerVisual = require("kei/power/miner_visual")
 local BatterySlots = require("kei/power/battery_slots")
 local Charger = require("kei/power/charger")
@@ -184,6 +185,7 @@ end
 
 local function SetDeviceAnimation(inst, powered)
     if inst.prefab == "kei_disc_press" then return DiscPress.SetPowered(inst, powered) end
+    if inst.prefab == "kei_battery_synth" then return Synth.SetPowered(inst, powered) end
     if inst._star_kind then return Star.SetPowered(inst, powered) end
     if inst._storage_frames then return Storage.SetFlow(inst, powered) end
     if inst.prefab == "kei_sky_field" then return SkyField.SetPowered(inst, powered) end
@@ -314,6 +316,7 @@ local function DeviceOnSave(inst, data)
     data.powered = inst._kei_powered:value()
     if inst._kei_device_style then DeviceSkin.Save(inst, data) end
     data.star_seconds = inst._star_seconds
+    data.synth_seconds = inst._synth_seconds
     data.press_seconds, data.press_target = inst._press_seconds, inst._press_target
     if inst._pulse_charge ~= nil then data.pulse_charge = inst._pulse_charge end
     data.disk_progress, data.disk_calibrated = inst.kei_disk_progress, inst.kei_disk_calibrated
@@ -331,6 +334,7 @@ local function DeviceOnLoad(inst, data)
     if inst._kei_device_style then DeviceSkin.Load(inst, data) end
     if inst._star_seconds ~= nil then Star.Load(inst, data) end
     if inst._press_seconds ~= nil and data then DiscPress.Load(inst, data) end
+    if inst._synth_seconds ~= nil and data then Synth.Load(inst, data) end
     if inst.kei_disk_progress ~= nil and data then DataMiner.Load(inst, data) end
     if inst._pulse_charge ~= nil and data then
         inst._pulse_charge = math.clamp(tonumber(data.pulse_charge) or 0, 0, Pulse.PERIOD)
@@ -390,7 +394,7 @@ local function OnDeviceHammered(inst)
         end
     end
     if inst.kei_power_slot_fuel ~= nil or inst.kei_power_core_item ~= nil or inst.kei_disk_progress ~= nil
-        or inst._star_seconds ~= nil or inst._press_seconds ~= nil then
+        or inst._star_seconds ~= nil or inst._press_seconds ~= nil or inst._synth_seconds ~= nil then
         inst.components.container:DropEverything()
     end
     if inst.components.lootdropper ~= nil then
@@ -570,7 +574,7 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         if sensor then
             inst.Transform:SetFourFaced()
         elseif not ground_scale and not station and not config.tidal and not config.wind and not config.pulse and not config.sky_field and not config.star and not config.storage_frames
-            and not config.thermal_frames and not cell_station and not config.is_oil_well and not config.disc_press then
+            and not config.thermal_frames and not cell_station and not config.is_oil_well and not config.disc_press and not config.synth then
             inst.Transform:SetEightFaced()
         end
 
@@ -581,7 +585,7 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         if prefab == "kei_generator_petrol" then PetrolVisual.SetUp(inst) end
         if prefab == "kei_generator_wood" then WoodVisual.SetUp(inst) end
         if config.data_miner then MinerVisual.SetUp(inst) end
-        if config.disc_press then
+        if config.disc_press or config.synth then
             inst.entity:AddMiniMapEntity()
             inst.MiniMapEntity:SetIcon(prefab .. ".tex")
         end
@@ -701,7 +705,7 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
         if config.thermal_frames then Thermal.Attach(inst, config.thermal_frames) end
         if cell_station then Cell.Attach(inst) end
         if (station or config.core_item or config.wind or config.pulse or config.sky_field or config.storage_frames or config.thermal_frames
-            or cell_station or config.data_miner or config.disc_press or config.star) and not TheNet:IsDedicated() then
+            or cell_station or config.data_miner or config.disc_press or config.synth or config.star) and not TheNet:IsDedicated() then
             if config.core_item or config.data_miner then inst.RefreshReactorLighting = UpdateStationLighting end
             inst.OnEntityWake = StartStationLighting
             inst.OnEntitySleep = StopStationLighting
@@ -740,11 +744,15 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
 
         inst:AddComponent("inspectable")
         inst:AddComponent("lootdropper")
+        if device_style then
+            inst.onPreBuilt = DeviceSkin.OnPreBuilt
+        end
         if config.data_miner then
             DataMiner.SetUp(inst)
         end
         if config.star then Star.SetUp(inst) end
         if config.disc_press then DiscPress.SetUp(inst) end
+        if config.synth then Synth.SetUp(inst) end
         if station then
             inst:AddComponent("kei_researchstation")
             inst.components.kei_researchstation.definition = station
@@ -771,6 +779,7 @@ local function MakePowerDevice(prefab, bank, build, tags, config, on_work)
             if config.pulse then text = text .. "\n" .. Pulse.Describe(entity) end
             if config.star then text = text .. "\n" .. Star.Describe(entity) end
             if config.disc_press then text = text .. "\n" .. DiscPress.Describe(entity) end
+            if config.synth then text = text .. "\n" .. Synth.Describe(entity) end
             if config.storage_frames then
                 text = text .. string.format("\n本机储电 %.0f / %.0f J", entity.kei_power_battery_level, entity.kei_power_battery_capacity)
             end
@@ -1029,6 +1038,10 @@ end
 
 local prefabs = {
     Prefab("kei_tidal_vent", RetiredTidalVent),
+    MakePowerDevice("kei_battery_synth", "kei_battery_synth", "kei_battery_synth", { "kei_power_consumer" }, {
+        synth = true, visual_scale = 1, shadow_size = { 2.72, 1.28 },
+        idle_animation = "off", work_animation = "working_loop", prefabs = Synth.ITEMS,
+    }),
     MakePowerDevice("kei_disc_press", "kei_disc_press", "kei_disc_press", { "kei_power_consumer" }, {
         disc_press = true, visual_scale = 1, shadow_size = { 3.05, 1.28 },
         idle_animation = "off", work_animation = "working_loop", prefabs = DiscPress.ITEMS,

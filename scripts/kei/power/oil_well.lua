@@ -286,6 +286,10 @@ function OilWell.SetUp(inst, save_device, load_device, hammer_device)
     inst.kei_oil_progress = 0
     UpdateMeter(inst)
     inst:ListenForEvent("onbuilt", function(well)
+        if not well._kei_fissure then
+            local _, site = OilWell.FindSite(well:GetPosition())
+            if site then OilWell.Bind(well, site) end
+        end
         well.AnimState:PlayAnimation("deploy")
         well._kei_pump_assembling = well:DoTaskInTime(45 * FRAMES, FinishDeploy)
     end)

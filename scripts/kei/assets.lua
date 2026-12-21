@@ -21,6 +21,8 @@ local ANIM_ASSETS = {
     "anim/kei_data_miner.zip",
     "anim/kei_data_miner_lightcore.zip",
     "anim/kei_disc_press.zip",
+    "anim/kei_battery_synth.zip",
+    "anim/kei_battery.zip",
     "anim/kei_sky_field.zip",
     "anim/kei_pulse_tower.zip",
     "anim/kei_star_gate.zip",
@@ -148,6 +150,9 @@ local ATLAS_ASSETS = {
     "images/inventoryimages/kei_data_miner",
     "images/inventoryimages/kei_data_miner_item_lightcore",
     "images/inventoryimages/kei_disc_press",
+    "images/inventoryimages/kei_battery_synth",
+    "images/inventoryimages/kei_battery",
+    "images/hud/kei_battery_tray",
     "images/inventoryimages/kei_plant_projector",
     "images/inventoryimages/kei_plant_projector_heartwood",
     "images/inventoryimages/kei_holo_lures",
@@ -229,6 +234,8 @@ for _, style in ipairs(DeviceSkin.ALL) do
 end
 RegisterInventoryItemAtlas("images/inventoryimages/kei_data_miner.xml", "kei_data_miner.tex")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_disc_press.xml", "kei_disc_press.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_battery_synth.xml", "kei_battery_synth.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_battery.xml", "kei_battery.tex")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_rabbit_wheel.xml", "kei_rabbit_wheel.tex")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_solar_panel.xml", "kei_solar_panel.tex")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_turbine_reef.xml", "kei_turbine_reef.tex")
@@ -266,6 +273,7 @@ AddMinimapAtlas("images/inventoryimages/kei_meteor_cannon.xml")
 AddMinimapAtlas("images/inventoryimages/kei_star_gate.xml")
 AddMinimapAtlas("images/inventoryimages/kei_star_forge.xml")
 AddMinimapAtlas("images/inventoryimages/kei_disc_press.xml")
+AddMinimapAtlas("images/inventoryimages/kei_battery_synth.xml")
 AddMinimapAtlas("images/inventoryimages/kei_wind_turbine.xml")
 AddMinimapAtlas(DeviceSkin.WIND.ATLAS)
 AddMinimapAtlas("images/map_icons/kei_storage.xml")

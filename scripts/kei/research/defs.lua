@@ -65,6 +65,12 @@ local TECH_LEVELS = {
                     requirements = { "kei_research_center" },
                 },
                 {
+                    prefab = "kei_battery_synth", name = "电池合成机", recipe = "kei_battery_synth_item",
+                    atlas = "images/inventoryimages/kei_battery_synth.xml", image = "kei_battery_synth.tex",
+                    description = "消耗 200 W，每通电 30 秒将 1 份硝石和 1 个金块合成为 1 节便携电池。断电保留进度。",
+                    requirements = { "kei_research_center" },
+                },
+                {
                     prefab = "researchlab", name = "科学机器", prototyper_tree = "SCIENCEMACHINE",
                     description = "永久获得科学机器的制作能力，可随身使用一级科学和一级魔法科技。",
                     requirements = { "kei_research_center" },
@@ -465,6 +471,8 @@ local function Register(node, tier)
         elseif node.merged_recipes ~= nil then
             for _, recipe in ipairs(node.merged_recipes) do
                 Defs.RECIPES[recipe] = { id = node.id }
+                local direct = recipe:gsub("_item$", "")
+                if direct ~= recipe then Defs.RECIPES[direct] = { id = node.id } end
             end
         elseif node.prototyper_tree == nil then
             local recipe = node.recipe or prefab
@@ -474,6 +482,8 @@ local function Register(node, tier)
             end
             node.recipe = recipe
             Defs.RECIPES[recipe] = { id = node.id }
+            local direct = recipe:gsub("_item$", "")
+            if direct ~= recipe then Defs.RECIPES[direct] = { id = node.id } end
         end
     end
     AddNode(node)
