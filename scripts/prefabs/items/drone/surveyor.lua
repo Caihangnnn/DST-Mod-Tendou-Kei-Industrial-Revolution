@@ -79,10 +79,6 @@ local function RefreshProjectionState(inst)
     end
 end
 
-local FISHING_ANIMATION = "kei_halo_fishing"
--- The fishing halo is a single frame and is rotated by the ground decal.
-local FISHING_ROTATION_SPEED = 24
-
 -- 图案是地面贴花，光束是机腹洒下的光。两者按同一技能配对。
 -- motes 决定粒子流向。intake 随地面图案的节拍向上聚拢。
 local PROJECTIONS =
@@ -93,11 +89,10 @@ local PROJECTIONS =
     strengthen = { animation = "kei_halo_strengthen", colour = RGB(242, 143, 229) },
     confinement = { animation = "kei_halo_confinement", colour = RGB(98, 50, 251), motes = "up" },
     dead = { animation = "kei_halo_dead", colour = RGB(9, 28, 45), accent = RGB(61, 96, 156), motes = "up" },
-    -- The compact halo build predates the dedicated survey ring. Reuse the collect pattern with the survey colour.
-    survey = { animation = "kei_halo_collect", colour = RGB(107, 220, 222) },
+    survey = { animation = "kei_halo_survey", colour = RGB(107, 220, 222) },
     teleport = { animation = "kei_halo_transmit", colour = RGB(235, 235, 235), accent = RGB(15, 15, 15), motes = "down" },
     collect = { animation = "kei_halo_collect", colour = RGB(255, 213, 121), motes = "intake" },
-    fishing = { animation = FISHING_ANIMATION, colour = RGB(103, 190, 203), motes = "intake" },
+    fishing = { animation = "kei_halo_fishing", colour = RGB(103, 190, 203), motes = "intake" },
     nature = { animation = "kei_halo_nature", colour = RGB(132, 234, 185), motes = "down" },
     friendly = { animation = "kei_halo_friendly", colour = RGB(232, 189, 224) },
 }
@@ -187,7 +182,6 @@ local function SetProjectionMode(effect, name)
     if effect.motes ~= nil then effect.motes:Remove() end
     effect.motes = CreateBeamMotes(effect.decal, effect.entity:GetParent(), art)
     effect.mode = name
-    effect.animation = art.animation
     effect.decal.AnimState:PlayAnimation(art.animation, true)
     effect.shaft.AnimState:OverrideSymbol("beam", "kei_projector_beams", "shaft_" .. name)
     effect.shaft.AnimState:SetSymbolMultColour("beam", unpack(art.colour))
@@ -225,11 +219,6 @@ local function UpdateProjectionArt(effect)
 
     local x, y, z = drone.Transform:GetWorldPosition()
     effect.decal.Transform:SetPosition(x, 0, z)
-    if effect.animation == FISHING_ANIMATION then
-        -- Keep one fishing frame and rotate the decal at runtime instead of
-        -- storing 96 camera-specific animation clips in the atlas.
-        effect.decal.Transform:SetRotation((GetTime() * FISHING_ROTATION_SPEED) % 360)
-    end
     local t = effect.progress
     local extent = t * t * (3 - 2 * t)
     -- 贴花固定尺寸，只移动显影边界。以世界坐标随无人机更新圆心。
