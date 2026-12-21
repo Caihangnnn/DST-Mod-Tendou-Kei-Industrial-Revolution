@@ -94,7 +94,7 @@ function TaskBook.GetDefinition(kind, protocol, prefab)
 
     local category
     if kind == "basic_attribute" then
-        category = "基础属性协议"
+        category = "基础协议"
     elseif def.category == "biome" then
         category = "战斗协议 · 群系"
     elseif def.category == "beast" then

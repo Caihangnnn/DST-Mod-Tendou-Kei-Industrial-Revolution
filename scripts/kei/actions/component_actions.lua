@@ -16,7 +16,6 @@ local RECORDER_STATE = Common.RECORDER_STATE
 local GetRecorderState = Common.GetRecorderState
 local IsDroneGroundStandby = Common.IsDroneGroundStandby
 local GetCombatProtocolFromItem = Common.GetCombatProtocolFromItem
-local IsBlankCDReadyForNewBinding = Common.IsBlankCDReadyForNewBinding
 local IsPotentialAnalyzableEquipment = Common.IsPotentialAnalyzableEquipment
 
 -- USEITEM：拿着某个物品点另一个目标时添加动作，例如 CD -> 记录仪、解析工具 -> 装备。
@@ -64,7 +63,6 @@ AddComponentAction("USEITEM", "inventoryitem", function(inst, doer, target, acti
         table.insert(actions, ACTIONS.KEI_SUBMIT_CD)
     elseif TUNING.KEI_ALLOW_DATA_COPY ~= false
         and inst:HasTag("kei_blank_cd")
-        and IsBlankCDReadyForNewBinding(inst)
         and target:HasTag("kei_combat_protocol")
     then
         table.insert(actions, ACTIONS.KEI_COPY_DATA_CD)
@@ -226,23 +224,4 @@ AddComponentAction("SCENE", "portablestructure", function(inst, doer, actions, r
             and controller:IsControlPressed(CONTROL_FORCE_STACK) and ACTIONS.KEI_REMOVE_GENERATOR_CORE or ACTIONS.KEI_PACKUP_GENERATOR)
         return
     end
-    if not IsKei(doer)
-        or not inst:HasTag("engineering")
-        or inst:HasTag("engineeringbattery")
-        or inst:HasAnyTag("burnt", "NOCLICK")
-        or (inst:HasTag("fire") and not inst:HasTag("campfire"))
-    then
-        return
-    end
-
-    if inst.candismantle ~= nil and not inst:candismantle(doer) then
-        return
-    end
-
-    local container = inst.replica ~= nil and inst.replica.container or nil
-    if container ~= nil and (not container:CanBeOpened() or container:IsOpenedBy(doer)) then
-        return
-    end
-
-    table.insert(actions, ACTIONS.DISMANTLE)
 end)

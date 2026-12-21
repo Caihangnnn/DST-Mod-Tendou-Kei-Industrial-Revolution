@@ -137,23 +137,6 @@ local function IsDroneGroundStandby(drone)
     return false
 end
 
-local function GetBlankCDBoundTarget(cd)
-    if cd == nil then
-        return nil
-    end
-    if cd.kei_bound_target ~= nil and cd.kei_bound_target:IsValid() then
-        return cd.kei_bound_target
-    end
-    if cd.kei_bound_guid ~= nil then
-        local target = Ents[cd.kei_bound_guid]
-        if target ~= nil and target:IsValid() then
-            cd.kei_bound_target = target
-            return target
-        end
-    end
-    return nil
-end
-
 local function GetCombatProtocolFromItem(item)
     if item == nil then
         return nil
@@ -166,22 +149,6 @@ local function GetCombatProtocolFromItem(item)
     return CombatProtocolDefs.COMBAT_PROTOCOL_PREFABS ~= nil
         and CombatProtocolDefs.COMBAT_PROTOCOL_PREFABS[item.prefab]
         or nil
-end
-
-local function IsBlankCDReadyForNewBinding(cd)
-    if cd == nil or not cd:HasTag("kei_blank_cd") then
-        return false
-    end
-    if cd.kei_bound_prefab == nil then
-        return true
-    end
-
-    local target = GetBlankCDBoundTarget(cd)
-    local ready = target == nil or not target:IsValid()
-    if ready and cd.ClearBoundTarget ~= nil then
-        cd:ClearBoundTarget()
-    end
-    return ready
 end
 
 local function IsAnalysisBlacklisted(target)
@@ -222,9 +189,7 @@ M.Say = Say
 M.IsKei = IsKei
 M.IsNonInteractiveFx = IsNonInteractiveFx
 M.IsDroneGroundStandby = IsDroneGroundStandby
-M.GetBlankCDBoundTarget = GetBlankCDBoundTarget
 M.GetCombatProtocolFromItem = GetCombatProtocolFromItem
-M.IsBlankCDReadyForNewBinding = IsBlankCDReadyForNewBinding
 M.IsAnalysisBlacklisted = IsAnalysisBlacklisted
 M.IsPotentialAnalyzableEquipment = IsPotentialAnalyzableEquipment
 

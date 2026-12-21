@@ -57,7 +57,7 @@ local function OnStart(inst, player)
             return
         end
         local duration = math.min(CHARGE_PERIOD, core.charge / FUEL_PER_SECOND)
-        local full, used = Power.ApplyGeneratorPower(player, TUNING.KEI_DORMANT_GEM_BATTERY_CHARGE_MULTIPLIER, duration)
+        local full, used = Power.ApplyGeneratorPower(player, TUNING.KEI_PORTABLE_GENERATOR_CHARGE_RATE, duration)
         if full then stop() end
         core:Consume(FUEL_PER_SECOND * used)
     end, CHARGE_PERIOD)

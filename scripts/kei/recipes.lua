@@ -130,7 +130,7 @@ end
 
 -- The infinite developer generator remains console-only.
 AddPowerRecipe("kei_generator_wood_item", { Ingredient("boards", 4), Ingredient("cutstone", 2), Ingredient("transistor", 2) }, "kei_generator_wood")
-AddPowerRecipe("kei_rabbit_wheel_item", { Ingredient("boards", 2), Ingredient("rope", 2), Ingredient("transistor", 1) },
+AddPowerRecipe("kei_rabbit_wheel_item", { Ingredient("twigs", 4), Ingredient("log", 4), Ingredient("goldnugget", 2) },
     "kei_rabbit_wheel", "images/inventoryimages/kei_rabbit_wheel.xml")
 AddPowerRecipe("kei_oil_well_item", { Ingredient("cutstone", 2), Ingredient("gears", 1), Ingredient("transistor", 2) }, "kei_geyser_oil_cap")
 AddPowerRecipe("kei_data_miner_item", { Ingredient("cutstone", 3), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_data_miner", "images/inventoryimages/kei_data_miner.xml")
@@ -421,7 +421,7 @@ AddRecipe2(
     "kei_life_cd_durability_restore",
     {
         Ingredient("sewing_kit", 1),
-        Ingredient("sewing_tape", 3),
+        Ingredient("silk", 6),
         Ingredient("greenamulet", 1),
     },
     TECH.NONE,
@@ -498,24 +498,10 @@ AddLifeSpellRecipe("fullmoon_recipe", TUNING.KEI_LIFE_FULLMOON_EXPERIENCE_COST o
 AddLifeSpellRecipe("newmoon_recipe", TUNING.KEI_LIFE_NEWMOON_EXPERIENCE_COST or 100)
 AddLifeSpellRecipe("ripen", TUNING.KEI_LIFE_RIPEN_EXPERIENCE_COST or 50)
 AddLifeSpellRecipe("weather", TUNING.KEI_LIFE_WEATHER_EXPERIENCE_COST or 50)
--- 凯伊单独制作胶带和便携发电机。
-AddCharacterRecipe(
-    "kei_sewing_tape",
-    { Ingredient("silk", 1), Ingredient("cutgrass", 3) },
-    TECH.NONE,
-    kei_config({
-        atlas = GetInventoryItemAtlas("sewing_tape.tex"),
-        image = "sewing_tape.tex",
-        product = "sewing_tape",
-        nameoverride = "sewing_tape",
-        description = "sewing_tape",
-    }),
-    filters
-)
-
+-- 凯伊单独制作便携发电机。
 AddCharacterRecipe(
     "kei_portable_generator",
-    { Ingredient("sewing_tape", 1), Ingredient("boards", 2), Ingredient("transistor", 2) },
+    { Ingredient("rope", 2), Ingredient("boards", 2), Ingredient("transistor", 2) },
     TECH.NONE,
     kei_config({
         atlas = "images/inventoryimages/kei_portable_generators.xml",

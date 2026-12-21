@@ -49,32 +49,15 @@ function Power.ApplyBattery(inst)
     end
 end
 
--- 薇诺娜电路每半秒供电一次。负载只连接选定的发电机。
-function Power.MakeGeneratorLoad(onpower)
-    local node = CreateEntity()
-    node.entity:SetCanSleep(false)
-    node.entity:AddTransform()
-    node.persists = false
-    node:AddTag("CLASSIFIED")
-    node:AddTag("NOCLICK")
-    node:AddComponent("circuitnode")
-    node.components.circuitnode.connectsacrossplatforms = false
-    node.components.circuitnode:ConnectTo(nil)
-    node:AddComponent("powerload")
-    node.components.powerload:SetLoad(3)
-    node.AddBatteryPower = onpower
-    return node
-end
-
--- 返回是否充满以及实际用于回电的秒数，供便携机按用量扣除宝石余电。
-function Power.ApplyGeneratorPower(inst, multiplier, duration)
+-- 返回是否充满以及实际用于回电的秒数，供便携发电机按用量扣除核心余电。
+function Power.ApplyGeneratorPower(inst, rate, duration)
     local hunger = inst.components.hunger
-    local rate = TUNING.KEI_DORMANT_BATTERY_CHARGE_RATE * multiplier
-    local amount = math.min(hunger.max - hunger.current, rate * (duration or .5))
+    local charge_rate = rate or TUNING.KEI_PORTABLE_GENERATOR_CHARGE_RATE or 6
+    local amount = math.min(hunger.max - hunger.current, charge_rate * (duration or .5))
     if amount > 0 then
         Recovery.ApplyHungerDelta(inst, amount, nil, true)
     end
-    return hunger.current >= hunger.max, amount > 0 and amount / rate or 0
+    return hunger.current >= hunger.max, amount > 0 and amount / charge_rate or 0
 end
 
 function Power.UpdateNoPowerState(inst, has_power_override)

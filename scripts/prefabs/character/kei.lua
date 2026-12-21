@@ -697,7 +697,6 @@ local function common_postinit(inst)
     -- the Kei address space instead of relying on the prefab fallback.
     inst.soundsname = "kei"
     inst:AddTag("electricdamageimmune")
-    inst:AddTag("batteryuser")
     inst:AddTag(FOODTYPE.KEI_DEVICE .. "_eater")
     inst.CreateHungerBadge = CreateKeiPowerBadge
     inst.CreateSanityBadge = CreateKeiStabilityBadge
@@ -930,20 +929,6 @@ local function ClearDormantAttackers(inst)
     end
 end
 
-local function StopDormantBatteryCharge(inst)
-    local node = inst.kei_dormant_charge_node
-    if node ~= nil then
-        if node:IsValid() then
-            if node.components.circuitnode ~= nil then
-                node.components.circuitnode:Disconnect()
-            end
-            node:Remove()
-        end
-        inst.kei_dormant_charge_node = nil
-        inst.kei_dormant_charge_battery = nil
-    end
-end
-
 local function CancelDormantZeroPowerExit(inst)
     if inst.kei_dormant_zero_power_exit_task ~= nil then
         inst.kei_dormant_zero_power_exit_task:Cancel()
@@ -969,115 +954,6 @@ local function ScheduleDormantZeroPowerExit(inst)
     end)
 end
 
-local function IsDormantBatteryUsable(inst, battery)
-    if battery == nil
-        or not battery:IsValid()
-        or battery:HasTag("burnt")
-        or battery.components == nil
-        or battery.components.circuitnode == nil
-        or not battery.components.circuitnode:IsEnabled()
-        or battery.components.fueled == nil
-        or battery.components.fueled:IsEmpty()
-        or (battery.IsOverloaded ~= nil and battery:IsOverloaded())
-    then
-        return false
-    end
-
-    if not battery.components.circuitnode.connectsacrossplatforms
-        and battery:GetCurrentPlatform() ~= inst:GetCurrentPlatform()
-    then
-        return false
-    end
-
-    local range = battery.components.circuitnode.range or TUNING.WINONA_BATTERY_RANGE or 16
-    return battery:GetDistanceSqToInst(inst) <= range * range
-end
-
-local function GetDormantBatteryChargeMultiplier(battery)
-    -- Winona's high battery is the gem-powered generator. Keep the default
-    -- multiplier for the ordinary battery and for compatible generators from
-    -- other mods, so they retain the existing charging rate.
-    return battery ~= nil
-        and (battery.prefab == "winona_battery_high" or battery:HasTag("gemsocket"))
-        and (TUNING.KEI_DORMANT_GEM_BATTERY_CHARGE_MULTIPLIER or 2)
-        or 1
-end
-
-local function FindDormantChargeBattery(inst)
-    local x, y, z = inst.Transform:GetWorldPosition()
-    local range = TUNING.WINONA_BATTERY_RANGE or 16
-    local selected = nil
-    local selected_multiplier = 1
-    local batteries = TheSim:FindEntities(x, y, z, range, { "engineeringbattery" }, { "INLIMBO", "burnt" })
-    for _, battery in ipairs(batteries) do
-        if IsDormantBatteryUsable(inst, battery) then
-            local multiplier = GetDormantBatteryChargeMultiplier(battery)
-            -- Select the highest available source. This makes a gem battery
-            -- override ordinary generators when both are in range, while
-            -- still falling back to an ordinary generator if the gem battery
-            -- becomes empty, overloaded, disconnected, or out of range.
-            if selected == nil or multiplier > selected_multiplier then
-                selected = battery
-                selected_multiplier = multiplier
-            end
-        end
-    end
-    return selected, selected_multiplier
-end
-
-local function AddDormantBatteryPower(node)
-    local owner = node.kei_owner
-    if not owner:IsValid() or not owner.kei_dormant_active or owner.components.hunger == nil then
-        if owner:IsValid() then owner:StopDormantBatteryCharge() else node:Remove() end
-        return
-    end
-    local full = PowerStat.ApplyGeneratorPower(owner, node.kei_dormant_charge_multiplier)
-    if owner.components.hunger.current > 0 then CancelDormantZeroPowerExit(owner) end
-    if full then owner:StopDormantBatteryCharge() end
-end
-
-local function CreateDormantChargeNode(inst)
-    local node = PowerStat.MakeGeneratorLoad(AddDormantBatteryPower)
-    node.kei_owner = inst
-    node.kei_dormant_charge_multiplier = 1
-    inst.kei_dormant_charge_node = node
-    return node
-end
-
-local function UpdateDormantBatteryCharge(inst)
-    local hunger = inst.components.hunger
-    if hunger == nil or hunger.current >= (hunger.max or TUNING.KEI_MAX_POWER or 120) then
-        StopDormantBatteryCharge(inst)
-        return false
-    end
-
-    -- Re-scan every dormant tick so a higher-quality generator can take over
-    -- immediately when it enters the range, and the lower-quality source can
-    -- resume when the gem generator is no longer usable.
-    local battery, multiplier = FindDormantChargeBattery(inst)
-    if battery == nil then
-        StopDormantBatteryCharge(inst)
-        return false
-    end
-
-    local node = inst.kei_dormant_charge_node
-    if node == nil or not node:IsValid() then
-        node = CreateDormantChargeNode(inst)
-    end
-    node.Transform:SetPosition(inst.Transform:GetWorldPosition())
-    node.kei_dormant_charge_multiplier = multiplier
-
-    if inst.kei_dormant_charge_battery ~= battery or node.components.circuitnode.numnodes <= 0 then
-        node.components.circuitnode:Disconnect()
-        node.components.circuitnode:ConnectTo(nil)
-        node.components.circuitnode:AddNode(battery)
-        inst.kei_dormant_charge_battery = battery
-        battery:PushEvent("engineeringcircuitchanged")
-    end
-
-    return true
-end
-
 local function DoDormantTick(inst)
     if not inst.kei_dormant_active
         or inst.components.health == nil
@@ -1091,14 +967,12 @@ local function DoDormantTick(inst)
     end
 
     if inst.components.hunger.current <= 0 then
-        UpdateDormantBatteryCharge(inst)
         ScheduleDormantZeroPowerExit(inst)
         return
     end
 
     CancelDormantZeroPowerExit(inst)
     ClearDormantAttackers(inst)
-    UpdateDormantBatteryCharge(inst)
 
     local health = inst.components.health
     local sanity = inst.components.sanity
@@ -1204,7 +1078,6 @@ local function StartKeiDormant(inst, playfx)
     StopDormantTask(inst)
     inst.kei_dormant_task = inst:DoPeriodicTask(1, DoDormantTick, 1)
     if inst.components.hunger.current <= 0 then
-        UpdateDormantBatteryCharge(inst)
         ScheduleDormantZeroPowerExit(inst)
     end
     UpdateDormantActionFilter(inst)
@@ -1218,7 +1091,6 @@ local function StopKeiDormant(inst, playfx)
     end
 
     CancelDormantZeroPowerExit(inst)
-    StopDormantBatteryCharge(inst)
     StopDormantTask(inst)
     inst.kei_dormant_active = nil
     inst:RemoveTag("kei_dormant")
@@ -1350,7 +1222,6 @@ local function master_postinit(inst)
 
     inst.StartKeiDormant = StartKeiDormant
     inst.StopKeiDormant = StopKeiDormant
-    inst.StopDormantBatteryCharge = StopDormantBatteryCharge
     inst.CancelDormantZeroPowerExit = CancelDormantZeroPowerExit
     inst.ScheduleDormantZeroPowerExit = ScheduleDormantZeroPowerExit
 

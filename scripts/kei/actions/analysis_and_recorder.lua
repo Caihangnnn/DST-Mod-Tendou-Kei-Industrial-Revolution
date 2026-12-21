@@ -9,7 +9,6 @@ local ConsumeOne = Common.ConsumeOne
 local DeepCopyTable = Common.DeepCopyTable
 local Say = Common.Say
 local GetCombatProtocolFromItem = Common.GetCombatProtocolFromItem
-local IsBlankCDReadyForNewBinding = Common.IsBlankCDReadyForNewBinding
 local IsAnalysisBlacklisted = Common.IsAnalysisBlacklisted
 local HIGH_ACTION_PRIORITY = Common.HIGH_ACTION_PRIORITY
 
@@ -193,7 +192,6 @@ local function CopyProtocolCD(material, target, doer)
 
     local cd = nil
     if material:HasTag("kei_blank_cd")
-        and IsBlankCDReadyForNewBinding(material)
         and target:HasTag("kei_combat_protocol")
     then
         local protocol = target.kei_combat_protocol
