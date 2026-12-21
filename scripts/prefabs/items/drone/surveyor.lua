@@ -80,26 +80,8 @@ local function RefreshProjectionState(inst)
 end
 
 local FISHING_ANIMATION = "kei_halo_fishing"
--- 网面的动画按视角分成 96 段，每段都有相同的回弹周期。
-local FISHING_VIEW_COUNT = 96
-
-local function UpdateFishingNetView(effect, x, z)
-    local eye = TheCamera ~= nil and TheCamera.camera_pos or nil
-    if eye == nil then
-        return
-    end
-    -- 六个绳结固定在世界坐标，换视角时从同一时刻继续播放网面的起伏。
-    local heading = math.atan2(eye.z - z, eye.x - x)
-    local view = math.floor(heading * FISHING_VIEW_COUNT / (2 * PI) + .5) % FISHING_VIEW_COUNT
-    if effect.fishing_view ~= view then
-        local anim = effect.decal.AnimState
-        local time = anim:GetCurrentAnimationTime()
-        local clip = view == 0 and FISHING_ANIMATION or string.format("%s_v%02d", FISHING_ANIMATION, view)
-        anim:PlayAnimation(clip, true)
-        anim:SetTime(time)
-        effect.fishing_view = view
-    end
-end
+-- The fishing halo is a single frame and is rotated by the ground decal.
+local FISHING_ROTATION_SPEED = 24
 
 -- 图案是地面贴花，光束是机腹洒下的光。两者按同一技能配对。
 -- motes 决定粒子流向。intake 随地面图案的节拍向上聚拢。
@@ -111,7 +93,8 @@ local PROJECTIONS =
     strengthen = { animation = "kei_halo_strengthen", colour = RGB(242, 143, 229) },
     confinement = { animation = "kei_halo_confinement", colour = RGB(98, 50, 251), motes = "up" },
     dead = { animation = "kei_halo_dead", colour = RGB(9, 28, 45), accent = RGB(61, 96, 156), motes = "up" },
-    survey = { animation = "kei_halo_survey", colour = RGB(107, 220, 222) },
+    -- The compact halo build predates the dedicated survey ring. Reuse the collect pattern with the survey colour.
+    survey = { animation = "kei_halo_collect", colour = RGB(107, 220, 222) },
     teleport = { animation = "kei_halo_transmit", colour = RGB(235, 235, 235), accent = RGB(15, 15, 15), motes = "down" },
     collect = { animation = "kei_halo_collect", colour = RGB(255, 213, 121), motes = "intake" },
     fishing = { animation = FISHING_ANIMATION, colour = RGB(103, 190, 203), motes = "intake" },
@@ -205,7 +188,6 @@ local function SetProjectionMode(effect, name)
     effect.motes = CreateBeamMotes(effect.decal, effect.entity:GetParent(), art)
     effect.mode = name
     effect.animation = art.animation
-    effect.fishing_view = nil
     effect.decal.AnimState:PlayAnimation(art.animation, true)
     effect.shaft.AnimState:OverrideSymbol("beam", "kei_projector_beams", "shaft_" .. name)
     effect.shaft.AnimState:SetSymbolMultColour("beam", unpack(art.colour))
@@ -244,7 +226,9 @@ local function UpdateProjectionArt(effect)
     local x, y, z = drone.Transform:GetWorldPosition()
     effect.decal.Transform:SetPosition(x, 0, z)
     if effect.animation == FISHING_ANIMATION then
-        UpdateFishingNetView(effect, x, z)
+        -- Keep one fishing frame and rotate the decal at runtime instead of
+        -- storing 96 camera-specific animation clips in the atlas.
+        effect.decal.Transform:SetRotation((GetTime() * FISHING_ROTATION_SPEED) % 360)
     end
     local t = effect.progress
     local extent = t * t * (3 - 2 * t)
