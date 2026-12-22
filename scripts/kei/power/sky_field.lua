@@ -9,16 +9,13 @@ local HIT = "kei_sky_deflect_fx"
 local SPRING = 3.4
 local DEPLOY, CLOSE = 36, 20 -- 30 fps
 
--- Keep precipitation clipping and the sheltered audio, without the void
--- umbrella's fullscreen image or fisheye. An overlapping umbrella still
--- sends its own enter / inside / exit events with its own centre and radius.
+-- Keep precipitation clipping without the void umbrella's fullscreen image,
+-- fisheye, or barrier hum sound. An overlapping void umbrella still sends its
+-- own enter / inside / exit events and barrier sound.
 local client_fields = setmetatable({}, { __mode = "k" })
 
 function SKY.WatchWeather(watcher)
-    local update, under = watcher.OnUpdate, watcher.IsUnderRainDome
-    function watcher:IsUnderRainDome()
-        return self._kei_sheltered or under(self)
-    end
+    local update = watcher.OnUpdate
 
     function watcher:OnUpdate(dt)
         self._kei_sheltered = nil

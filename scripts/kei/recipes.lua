@@ -1,4 +1,3 @@
-local KEI_ROTOR_FILTER = "KEI_ROTOR"
 local KEI_PROTOCOL_FILTER = "KEI_PROTOCOL"
 local KEI_POWER_FILTER = "KEI_POWER"
 local CombatProtocolDefs = require("kei/protocols/combat")
@@ -6,14 +5,6 @@ local LifeProtocolDefs = require("kei/protocols/life")
 local GrowthRecipes = require("kei/growth_recipes")
 local ROTOR_ICON = "kei_drone_zap_remote_close.tex"
 local ROTOR_ATLAS = "images/inventoryimages/kei_items.xml"
-
-AddRecipeFilter({
-    name = KEI_ROTOR_FILTER,
-    atlas = ROTOR_ATLAS,
-    image = ROTOR_ICON,
-    image_size = 64,
-})
-STRINGS.UI.CRAFTING_FILTERS[KEI_ROTOR_FILTER] = "无人机"
 
 local PROTOCOL_ICON = "kei_blank_cd.tex"
 local PROTOCOL_ATLAS = "images/inventoryimages/kei_items.xml"
@@ -107,9 +98,8 @@ local function fixed_experience_ingredient(amount)
     return ingredient
 end
 
--- 普通 Kei 配方归入冒险家（角色）栏；无人机配方只归入无人机栏。
+-- 普通 Kei 配方（含无人机控制器）归入冒险家（角色）栏。
 local filters = { "CHARACTER" }
-local rotor_filters = { KEI_ROTOR_FILTER }
 local protocol_filters = { KEI_PROTOCOL_FILTER }
 local power_filters = { KEI_POWER_FILTER }
 
@@ -377,7 +367,7 @@ local BASIC_BEAST_PROTOCOL_INGREDIENTS = {
     },
     stalker_atrium_basic = {
         { prefab = "skeletonhat", amount = 1 },
-        { prefab = "armorskeleton", amount = 1 },
+        { prefab = "thurible", amount = 1 },
     },
     alterguardian_basic = {
         { prefab = "alterguardianhat", amount = 1 },
@@ -504,7 +494,7 @@ AddRecipe2(
         product = "kei_rotor_survey_controller",
         nameoverride = "kei_rotor_survey_controller",
     }),
-    rotor_filters
+    filters
 )
 
 -- 协议预设盒：保存一组协议 CD，并可与当前已解锁协议槽一键交换。

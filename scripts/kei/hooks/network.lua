@@ -175,11 +175,11 @@ AddModRPCHandler(KEI_RPC_NAMESPACE, "MutatedWargFlame", function(player, x, z)
 end)
 
 AddModRPCHandler(KEI_RPC_NAMESPACE, "MapTeleport", function(player, x, z)
-    local teleport_power_cost = TUNING.KEI_MAP_TELEPORT_POWER_COST or 30
-    local hunger = player ~= nil and player.components.hunger or nil
-    if player ~= nil and (hunger == nil or hunger.current < teleport_power_cost) then
+    local experience_cost = TUNING.KEI_MAP_TELEPORT_EXPERIENCE_COST or 100
+    local experience = player ~= nil and player.components.kei_experience or nil
+    if player ~= nil and (experience == nil or (experience.current or 0) < experience_cost) then
         if player.components.talker ~= nil then
-            player.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_MAP_TELEPORT_NO_POWER)
+            player.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_MAP_TELEPORT_NO_EXPERIENCE)
         end
         return
     end
@@ -238,8 +238,8 @@ if not TheNet:IsDedicated() then
                    and not player:HasTag("kei_dormant")
                    and player._kei_map_teleport_protocol_active ~= nil
                    and player._kei_map_teleport_protocol_active:value()
-                   and player.replica.hunger ~= nil
-                   and player.replica.hunger:GetCurrent() >= (TUNING.KEI_MAP_TELEPORT_POWER_COST or 30)
+                   and player._kei_experience_current ~= nil
+                   and player._kei_experience_current:value() >= (TUNING.KEI_MAP_TELEPORT_EXPERIENCE_COST or 100)
                    and player.replica.inventory ~= nil
                 and player.replica.inventory:GetActiveItem() == nil
                 and (player.replica.rider == nil or not player.replica.rider:IsRiding())

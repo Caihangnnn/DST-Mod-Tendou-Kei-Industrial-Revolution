@@ -179,22 +179,18 @@ AddStategraphState("wilson", State{
         end
 
         local protocolslots = inst.components.kei_protocolslots
-        local hunger = inst.components.hunger
-        local teleport_power_cost = TUNING.KEI_MAP_TELEPORT_POWER_COST or 30
-        local power_cost = teleport_power_cost
-        if protocolslots ~= nil and protocolslots.GetPowerDrainMultiplier ~= nil then
-            power_cost = power_cost * protocolslots:GetPowerDrainMultiplier()
-        end
+        local experience = inst.components.kei_experience
+        local experience_cost = TUNING.KEI_MAP_TELEPORT_EXPERIENCE_COST or 100
         if protocolslots == nil
             or not protocolslots:HasLifeProtocol("map_teleport")
-            or hunger == nil
-            or hunger.current < power_cost
+            or experience == nil
+            or (experience.current or 0) < experience_cost
         then
             inst.sg:GoToState("idle")
             return
         end
 
-        hunger:DoDelta(-power_cost, nil, "kei_map_teleport")
+        experience:DoDelta(-experience_cost, nil, "kei_map_teleport")
 
         inst.sg.statemem.targetpos = targetpos
         inst.components.locomotor:Stop()
