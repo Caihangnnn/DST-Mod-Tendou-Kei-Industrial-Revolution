@@ -11,7 +11,7 @@ local function CrudeOil()
     if TheWorld.ismastersim then
         inst:AddComponent("inspectable")
         inst:AddComponent("inventoryitem")
-        inst.components.inventoryitem.atlasname = "images/inventoryimages/kei_crude_oil.xml"
+        inst.components.inventoryitem.atlasname = "images/inventoryimages/kei_items_ir.xml"
         inst:AddComponent("stackable")
         inst.components.stackable.maxsize = TUNING.STACK_SIZE_SMALLITEM
     end

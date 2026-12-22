@@ -1,33 +1,6 @@
 local KEI_RPC_NAMESPACE = "TendouKei"
 local ClientSettings = require("kei/client_settings")
 local KeiEffectManager = require("kei/effect_manager")
-local EquipmentAppearance = require("kei/equipment_appearance")
-
-AddModRPCHandler(KEI_RPC_NAMESPACE, "SetHideEquipment", function(player, value)
-    if player and player.prefab == "kei" and (value == 0 or value == 1) then
-        EquipmentAppearance.SetHidden(player, value == 1)
-    end
-end)
-
-local function SyncEquipmentAppearance(player)
-    if player and player == ThePlayer and player.prefab == "kei" then
-        local hidden = ClientSettings:GetHideEquipment()
-        if player._kei_sent_hide_equipment ~= hidden then
-            SendModRPCToServer(MOD_RPC[KEI_RPC_NAMESPACE].SetHideEquipment, hidden and 1 or 0)
-            player._kei_sent_hide_equipment = hidden
-        end
-    end
-end
-
-AddPrefabPostInit("kei", function(inst)
-    if TheWorld.ismastersim then
-        EquipmentAppearance.Track(inst)
-    end
-    if not TheNet:IsDedicated() then
-        inst:ListenForEvent("playeractivated", SyncEquipmentAppearance)
-    end
-end)
-
 AddModRPCHandler(KEI_RPC_NAMESPACE, "SetProtocolPanelExpanded", function(player, expanded)
     local slots = player ~= nil and player.components ~= nil and player.components.kei_protocolslots or nil
     if slots ~= nil then
@@ -253,8 +226,6 @@ end)
 -- Kei 的三项核心资源：电量、稳定性、机体完整度。
 
 if not TheNet:IsDedicated() then
-    ClientSettings:Subscribe(function() SyncEquipmentAppearance(ThePlayer) end)
-
     AddClassPostConstruct("screens/mapscreen", function(self)
         local old_OnMouseButton = self.OnMouseButton
         self.OnMouseButton = function(self, button, down, ...)

@@ -33,7 +33,7 @@ local function fn()
         return Ore.Get(item._ore_sample:value()) and "LOADED" or "GENERIC"
     end
     inst:AddComponent("inventoryitem")
-    inst.components.inventoryitem.atlasname = "images/inventoryimages/kei_ores.xml"
+    inst.components.inventoryitem.atlasname = "images/inventoryimages/kei_items_ir.xml"
     inst.SetOreSample = SetSample
     inst.OnSave = function(item, data)
         if item._ore_sample:value() ~= "" then data.sample = item._ore_sample:value() end

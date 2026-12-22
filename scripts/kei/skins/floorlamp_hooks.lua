@@ -14,6 +14,9 @@ end
 for _, style in ipairs(Skin.ALL) do
     if style.KIT then Register(style.KIT, style.ICON, style) end
     Register(style.DEVICE, style.BUILD, style)
+    -- Direct-deploy recipes select style.ICON in the menu while PREFAB_SKINS_IDS
+    -- keys RPC skin indices by recipe.product (style.DEVICE).
+    if style.ICON ~= style.BUILD then Register(style.DEVICE, style.ICON, style) end
 end
 
 -- Point placement sends the building itself. Kit recipes still use
@@ -84,6 +87,27 @@ if not TheNet:IsDedicated() then
         self.GetNextSkin = Cycle(self.GetNextSkin)
         self.GetPrevSkin = Cycle(self.GetPrevSkin)
     end)
+
+    -- Show the selected mod skin directly on the build placement ghost while
+    -- keeping the original placer instance (and third-party grid hooks) intact.
+    AddComponentPostInit("playercontroller", function(pc)
+        local old_start = pc.StartBuildPlacementMode
+        function pc:StartBuildPlacementMode(recipe, skin, ...)
+            local ret = old_start(self, recipe, skin, ...)
+            local style = recipe and RecipeStyle(recipe.name)
+            if style and skin == style.ICON and self.placer ~= nil and self.placer.AnimState ~= nil then
+                local anim = self.placer.AnimState
+                anim:SetBank(style.BUILD)
+                anim:SetBuild(style.BUILD)
+                if style == Skin.SOLAR then
+                    require("kei/power/solar_visual").ApplyFlowerPose(self.placer)
+                elseif style == Skin.TIDE then
+                    require("kei/power/tidal").AttachLotusPlacer(self.placer)
+                end
+            end
+            return ret
+        end
+    end)
 end
 
 -- Use the standard crafting RPC, ingredient checks and queued BUILD action.
@@ -113,7 +137,17 @@ AddComponentPostInit("builder", function(builder)
         if not style or skin ~= style.ICON then return build(self, name, pt, rot, skin, ...) end
         local previous = self._kei_device_build
         self._kei_device_build = style
+        -- Vanilla builder only calls prod:onPreBuilt for inventory items, so
+        -- direct-deploy structures receive their skin via buildstructure.
+        local function ApplyBuiltSkin(_, data)
+            local prod = data and data.item
+            if prod ~= nil and prod._kei_device_style == style then
+                Skin.Set(prod, true)
+            end
+        end
+        self.inst:ListenForEvent("buildstructure", ApplyBuiltSkin)
         local success, ok, reason = pcall(build, self, name, pt, rot, nil, ...)
+        self.inst:RemoveEventCallback("buildstructure", ApplyBuiltSkin)
         self._kei_device_build = previous
         if not success then error(ok, 0) end
         return ok, reason

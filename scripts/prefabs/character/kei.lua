@@ -821,16 +821,8 @@ end
 
 local function OnEat(inst, food)
     if food ~= nil and food.components.edible ~= nil then
-        if food.components.edible.foodtype == FOODTYPE.KEI_DEVICE and HandleKeiDeviceEat(inst, food) then
-            return
-        end
-
-        -- 饥饿值在原组件中会先完整结算，这里再扣回 80%，等价于只吸收 20%。
-        local hunger = food.components.edible:GetHunger(inst) or 0
-        local full = hunger
-        local reduced = hunger * TUNING.KEI_FOOD_ABSORPTION
-        if full ~= reduced and inst.components.hunger ~= nil then
-            inst.components.hunger:DoDelta(reduced - full)
+        if food.components.edible.foodtype == FOODTYPE.KEI_DEVICE then
+            HandleKeiDeviceEat(inst, food)
         end
     end
 end
@@ -1188,9 +1180,8 @@ local function master_postinit(inst)
     StabilityStat.Configure(inst)
 
     if inst.components.eater ~= nil then
-        -- 禁用食物回血和回理智，仅保留食物转换为电量的路径。
-        inst.components.eater:SetAbsorptionModifiers(0, 1, 0)
-        inst.components.eater:SetCanEatGears()
+        -- 禁用食物回血和回理智，饥饿值直接按 20% 吸收倍率结算。
+        inst.components.eater:SetAbsorptionModifiers(0, TUNING.KEI_FOOD_ABSORPTION, 0)
         table.insert(inst.components.eater.caneat, FOODTYPE.KEI_DEVICE)
         table.insert(inst.components.eater.preferseating, FOODTYPE.KEI_DEVICE)
         inst.components.eater.cacheedibletags = nil

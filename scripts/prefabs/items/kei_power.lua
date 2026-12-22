@@ -299,7 +299,7 @@ end
 local TILE_PLACEMENT = { placer_postinit = DeviceTilePlacerPostInit }
 
 local wheel, wheel_placer = MakeDeviceItem("kei_rabbit_wheel_item", "kei_rabbit_wheel", "kei_rabbit_wheel",
-    "kei_rabbit_wheel", "kei_rabbit_wheel.tex", "ui", "idle", 1, TILE_PLACEMENT, "images/inventoryimages/kei_rabbit_wheel.xml")
+    "kei_rabbit_wheel", "kei_rabbit_wheel.tex", "ui", "idle", 1, TILE_PLACEMENT, "images/inventoryimages/kei_items_ir.xml")
 table.insert(prefabs, wheel)
 table.insert(prefabs, wheel_placer)
 local wheel_style = DeviceSkin.WHEEL
@@ -319,12 +319,12 @@ table.insert(prefabs, MakePlacer(nuclear_style.ICON .. "_placer", nuclear_style.
 -- Keep both the preview and the server position on the same grid as wire nodes.
 for _, device in ipairs({ "kei_logic_not", "kei_logic_filter", "kei_logic_buffer" }) do
     local item, placer = MakeDeviceItem(device .. "_item", device, device, device, device .. ".tex",
-        "idle", "idle", nil, { wall_grid = true }, "images/inventoryimages/" .. device .. ".xml")
+        "idle", "idle", nil, { wall_grid = true })
     table.insert(prefabs, item)
     table.insert(prefabs, placer)
 end
 for _, device in ipairs({ "kei_sensor_light", "kei_sensor_time", "kei_sensor_temperature", "kei_sensor_cycle" }) do
-    local atlas = device == "kei_sensor_cycle" and "images/inventoryimages/kei_sensor_cycle.xml" or "images/inventoryimages/kei_sensors.xml"
+    local atlas = device == "kei_sensor_cycle" and "images/inventoryimages/kei_items_ir.xml" or "images/inventoryimages/kei_items_ir.xml"
     local item, placer = MakeDeviceItem(device .. "_item", device, device, device, device .. ".tex",
         "off", "off", nil, { wall_grid = true }, atlas)
     table.insert(prefabs, item)
@@ -334,7 +334,7 @@ end
 local turbine, turbine_placer = MakeDeviceItem("kei_turbine_reef_item", "kei_turbine_reef",
     "kei_turbine_reef", "kei_turbine_reef", "kei_turbine_reef.tex", "ui", "place", 1,
     { find = Tide.FindSite, placer_postinit = Tide.AttachPlacer, fixed_facing = true,
-      extra_deploy_distance = TILE_SCALE }, "images/inventoryimages/kei_turbine_reef.xml")
+      extra_deploy_distance = TILE_SCALE }, "images/inventoryimages/kei_items_ir.xml")
 table.insert(prefabs, turbine)
 table.insert(prefabs, turbine_placer)
 local tide_style = DeviceSkin.TIDE
@@ -353,7 +353,7 @@ end
 -- AttachPlacer supplies the full AnimState scale. Keep the placer Transform at 1.
 local solar, solar_placer = MakeDeviceItem("kei_solar_panel_item", "kei_solar_panel",
     "kei_solar_panel", "kei_solar_panel", "kei_solar_panel.tex", "ui", "on", 1,
-    { placer_postinit = SolarTilePlacer(SolarVisual.AttachPlacer) }, "images/inventoryimages/kei_solar_panel.xml")
+    { placer_postinit = SolarTilePlacer(SolarVisual.AttachPlacer) })
 table.insert(prefabs, solar)
 table.insert(prefabs, solar_placer)
 local solar_style = DeviceSkin.SOLAR
@@ -363,7 +363,7 @@ table.insert(prefabs, MakePlacer(solar_style.ICON .. "_placer", solar_style.BUIL
 
 for _, bank in ipairs({ "kei_smartbattery", "kei_largebattery" }) do
     local item, placer = MakeDeviceItem(bank .. "_item", bank, bank, bank, bank .. ".tex", "ui", "place", 1,
-        { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/" .. bank .. ".xml")
+        { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit })
     table.insert(prefabs, item)
     table.insert(prefabs, placer)
     local style = DeviceSkin.DEVICES[bank]
@@ -375,7 +375,7 @@ end
 for _, bank in ipairs({ "kei_star_gate", "kei_star_forge" }) do
     local postinit = bank == "kei_star_gate" and Star.AttachGatePlacer or DeviceTilePlacerPostInit
     local kit, placer = MakeDeviceItem(bank .. "_item", bank, bank, bank, bank .. ".tex", "ui", "place", 1,
-        { fixed_facing = true, placer_postinit = postinit }, "images/inventoryimages/" .. bank .. ".xml")
+        { fixed_facing = true, placer_postinit = postinit })
     table.insert(prefabs, kit)
     table.insert(prefabs, placer)
 end
@@ -387,7 +387,7 @@ local sky, sky_placer = MakeDeviceItem("kei_sky_field_item", "kei_sky_field",
             DeviceTilePlacerPostInit(inst)
             Pulse.ShowRange(inst, SkyField.RADIUS)
         end,
-    }, "images/inventoryimages/kei_sky_field.xml")
+    }, "images/inventoryimages/kei_items_ir.xml")
 table.insert(prefabs, sky)
 table.insert(prefabs, sky_placer)
 
@@ -398,13 +398,13 @@ local pulse, pulse_placer = MakeDeviceItem("kei_pulse_tower_item", "kei_pulse_to
             DeviceTilePlacerPostInit(inst)
             Pulse.ShowRange(inst)
         end,
-    }, "images/inventoryimages/kei_pulse_tower.xml")
+    }, "images/inventoryimages/kei_items_ir.xml")
 table.insert(prefabs, pulse)
 table.insert(prefabs, pulse_placer)
 
 local wind, wind_placer = MakeDeviceItem("kei_wind_turbine_item", "kei_wind_turbine",
     "kei_wind_turbine", "kei_wind_turbine", "kei_wind_turbine.tex", "ui", "place", 1,
-    { placer_postinit = Wind.AttachPlacer, fixed_facing = true }, "images/inventoryimages/kei_wind_turbine.xml")
+    { placer_postinit = Wind.AttachPlacer, fixed_facing = true }, "images/inventoryimages/kei_items_ir.xml")
 table.insert(prefabs, wind)
 table.insert(prefabs, wind_placer)
 local wind_style = DeviceSkin.WIND
@@ -414,7 +414,7 @@ table.insert(prefabs, MakePlacer(wind_style.ICON .. "_placer", wind_style.BUILD,
 
 local miner, miner_placer = MakeDeviceItem("kei_data_miner_item", "kei_data_miner", "kei_data_miner",
     "kei_data_miner", "kei_data_miner.tex", "ui", "place", 1.5,
-    { placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/kei_data_miner.xml")
+    { placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/kei_items_ir.xml")
 table.insert(prefabs, miner)
 table.insert(prefabs, miner_placer)
 local miner_style = DeviceSkin.MINER
@@ -424,13 +424,13 @@ table.insert(prefabs, MakePlacer(miner_style.ICON .. "_placer", miner_style.BUIL
 
 local press, press_placer = MakeDeviceItem("kei_disc_press_item", "kei_disc_press", "kei_disc_press",
     "kei_disc_press", "kei_disc_press.tex", "ui", "preview", 1,
-    { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/kei_disc_press.xml")
+    { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/kei_items_ir.xml")
 table.insert(prefabs, press)
 table.insert(prefabs, press_placer)
 
 local synth, synth_placer = MakeDeviceItem("kei_battery_synth_item", "kei_battery_synth", "kei_battery_synth",
     "kei_battery_synth", "kei_battery_synth.tex", "ui", "preview", 1,
-    { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/kei_battery_synth.xml")
+    { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/kei_items_ir.xml")
 table.insert(prefabs, synth)
 table.insert(prefabs, synth_placer)
 
@@ -513,7 +513,7 @@ table.insert(prefabs, MakeElectrobankItem(
 ))
 for _, bank in ipairs({ "kei_electrobank_charger_small", "kei_electrobank_discharger_large" }) do
     local item, placer = MakeDeviceItem(bank .. "_item", bank, bank, bank, bank .. ".tex", "ui", "place", 2,
-        { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit }, "images/inventoryimages/" .. bank .. ".xml")
+        { fixed_facing = true, placer_postinit = DeviceTilePlacerPostInit })
     table.insert(prefabs, item)
     table.insert(prefabs, placer)
     local style = DeviceSkin.DEVICES[bank]
@@ -550,8 +550,7 @@ local space_heater, space_heater_placer = MakeDeviceItem(
     "ui",
     "place",
     2,
-    { fixed_facing = true, placer_postinit = Thermal.Placer },
-    "images/inventoryimages/kei_space_heater.xml"
+    { fixed_facing = true, placer_postinit = Thermal.Placer }
 )
 table.insert(prefabs, space_heater)
 table.insert(prefabs, space_heater_placer)
@@ -569,8 +568,7 @@ local fan_ice, fan_ice_placer = MakeDeviceItem(
     "ui",
     "place",
     2,
-    { fixed_facing = true, placer_postinit = Thermal.Placer },
-    "images/inventoryimages/kei_fanice.xml"
+    { fixed_facing = true, placer_postinit = Thermal.Placer }
 )
 table.insert(prefabs, fan_ice)
 table.insert(prefabs, fan_ice_placer)

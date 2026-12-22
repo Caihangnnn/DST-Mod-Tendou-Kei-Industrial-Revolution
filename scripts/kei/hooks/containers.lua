@@ -1412,6 +1412,9 @@ if not TheNet:IsDedicated() then
     -- is 671 source pixels above the pivot at an animation scale of .33.
     local STAR_TRAY = { roof = Vector3(0, -414, 0), plate_width = 128, plate_height = 128 }
     local MINER_TRAY = { roof = Vector3(0, -222, 0), plate_width = 128, plate_height = 128 }
+    local OIL_WELL_TRAY = { roof = Vector3(0, -320, 0), plate_width = 128, plate_height = 128 }
+    local PETROL_TRAY = { roof = Vector3(0, -280, 0), plate_width = 128, plate_height = 128 }
+    local NUCLEAR_TRAY = { roof = Vector3(0, -560, 0), plate_width = 128, plate_height = 128 }
 
     -- Project the roof like FollowText, then convert screen pixels to the
     -- container parent's units. The panel itself stays at the player's HUD scale.
@@ -1503,8 +1506,9 @@ if not TheNet:IsDedicated() then
                     local font = TheFrontEnd:GetGraphicsOptions():IsSmallTexturesMode() and FALLBACK_FONT_FULL or DEFAULTFONT
                     widget._kei_machine_labels = {}
                     for i, caption in ipairs(plate.labels) do
-                        local label = widget.bgimage:AddChild(Text(font, plate.roof and 31 or 27, caption, { 1, .95, .84, 1 }))
-                        if plate.roof then
+                        local is_battery = BatterySlots.devices[container.prefab] ~= nil
+                        local label = widget.bgimage:AddChild(Text(font, is_battery and 31 or 27, caption, { 1, .95, .84, 1 }))
+                        if is_battery then
                             SetUpBatterySlot(widget.inv[i], label, plate.label_x, plate.slotpos[i].y, font)
                         else
                             label:SetPosition(plate.label_x, plate.slotpos[i].y)
@@ -1520,6 +1524,12 @@ if not TheNet:IsDedicated() then
                 FollowMachineTray(widget, container, STAR_TRAY)
             elseif container.prefab == "kei_data_miner" then
                 FollowMachineTray(widget, container, MINER_TRAY)
+            elseif container.prefab == "kei_oil_well" then
+                FollowMachineTray(widget, container, OIL_WELL_TRAY)
+            elseif container.prefab == "kei_generator_petrol" then
+                FollowMachineTray(widget, container, PETROL_TRAY)
+            elseif container.prefab == "kei_generator_nuclear" then
+                FollowMachineTray(widget, container, NUCLEAR_TRAY)
             elseif container.prefab == "kei_plant_projector" then
                 ProjectionPanel.Open(widget, container)
                 FollowMachineTray(widget, container, ProjectionPanel.params.widget)

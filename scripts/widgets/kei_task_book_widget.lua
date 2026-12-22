@@ -907,10 +907,6 @@ local TaskPage = Class(Widget, function(self, owner)
     self.mini_alice_arrow_mode_button = AddSetting("爱丽丝翻页", 82, function()
         ClientSettings:CycleMiniAliceArrowMode()
     end)
-    self.hide_equipment_button = AddSetting("隐藏装备外观", 39, function()
-        ClientSettings:SetHideEquipment(not ClientSettings:GetHideEquipment())
-    end)
-    Skin.Hint(self.hide_equipment_button, "对所有玩家隐藏自己的帽子、衣甲和背包，手持物仍然显示。装备效果不变。")
 
     Section("priority", "右键优先级", -190, -4, 380)
     SettingsText("重新装备 CD 后生效", 16, 7, -4, 183, Skin.muted, ANCHOR_RIGHT)
@@ -1275,7 +1271,6 @@ function TaskPage:RefreshClientSettings()
         self.mini_alice_arrow_mode_button:SetText(MiniAlice.GetArrowModeName(mode))
         Skin.Hint(self.mini_alice_arrow_mode_button, MiniAlice.GetArrowModeRule(mode))
     end
-    self.hide_equipment_button:SetText(ClientSettings:GetHideEquipment() and "是" or "否")
     self.updating_client_settings = nil
 end
 

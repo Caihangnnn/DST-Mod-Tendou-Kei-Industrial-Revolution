@@ -1,9 +1,0 @@
-<Atlas>
-    <Texture filename="kei_holo_lures.tex" />
-    <Elements>
-        <Element name="kei_salt_lure.tex" u1="0.001953125" u2="0.498046875" v1="0.501953125" v2="0.998046875" />
-        <Element name="kei_salt_lure.png" u1="0.001953125" u2="0.498046875" v1="0.001953125" v2="0.498046875" />
-        <Element name="kei_meat_lure.tex" u1="0.501953125" u2="0.998046875" v1="0.501953125" v2="0.998046875" />
-        <Element name="kei_meat_lure.png" u1="0.501953125" u2="0.998046875" v1="0.001953125" v2="0.498046875" />
-    </Elements>
-</Atlas>

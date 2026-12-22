@@ -66,7 +66,7 @@ local TECH_LEVELS = {
                 },
                 {
                     prefab = "kei_battery_synth", name = "电池合成机", recipe = "kei_battery_synth_item",
-                    atlas = "images/inventoryimages/kei_battery_synth.xml", image = "kei_battery_synth.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_battery_synth.tex",
                     description = "消耗 200 W，每通电 30 秒将 1 份硝石和 1 个金块合成为 1 节便携电池。断电保留进度。",
                     requirements = { "kei_research_center" },
                 },
@@ -85,7 +85,7 @@ local TECH_LEVELS = {
                 },
                 {
                     prefab = "kei_rabbit_wheel", name = "仓鼠轮发电机",
-                    atlas = "images/inventoryimages/kei_rabbit_wheel.xml", image = "kei_rabbit_wheel.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_rabbit_wheel.tex",
                     description = "一只活兔可发电 200 W。接线后开始奔跑，可随时取出喂食。",
                     requirements = { "kei_research_center" },
                 },
@@ -200,18 +200,18 @@ local TECH_LEVELS = {
                 },
                 {
                     prefab = "kei_electrobank_charger_small_item", name = "移动电池充电机",
-                    atlas = "images/inventoryimages/kei_electrobank_charger_small.xml", image = "kei_electrobank_charger_small.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_electrobank_charger_small.tex",
                     requirements = { "kei_research_center2" },
                 },
                 {
                     prefab = "kei_electrobank_discharger_large", name = "大型放电器",
-                    atlas = "images/inventoryimages/kei_electrobank_discharger_large.xml", image = "kei_electrobank_discharger_large.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_electrobank_discharger_large.tex",
                     description = "移动电池用大型放电设备。",
                     requirements = { "kei_research_center2" },
                 },
                 {
                     prefab = "kei_largebattery_item", name = "大电池",
-                    atlas = "images/inventoryimages/kei_largebattery.xml", image = "kei_largebattery.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_largebattery.tex",
                     description = "储存 120000 J。电网缺电时自动放电，无信号输出。",
                     requirements = { "kei_research_center2" },
                 },
@@ -219,12 +219,12 @@ local TECH_LEVELS = {
             {
                 {
                     prefab = "kei_space_heater_item",
-                    atlas = "images/inventoryimages/kei_space_heater.xml", image = "kei_space_heater.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_space_heater.tex",
                     requirements = { "kei_research_center2" },
                 },
                 {
                     prefab = "kei_fanice_item",
-                    atlas = "images/inventoryimages/kei_fanice.xml", image = "kei_fanice.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_fanice.tex",
                     requirements = { "kei_research_center2" },
                 },
                 {
@@ -234,19 +234,19 @@ local TECH_LEVELS = {
                 },
                 {
                     prefab = "kei_salt_lure", name = "全息舔盐器",
-                    atlas = "images/inventoryimages/kei_holo_lures.xml", image = "kei_salt_lure.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_salt_lure.tex",
                     description = "50 W。吸引半径 5 块地皮内的牛羊，无需补盐。",
                     requirements = { "kei_research_center2" },
                 },
                 {
                     prefab = "kei_meat_lure", name = "全息肉饵器",
-                    atlas = "images/inventoryimages/kei_holo_lures.xml", image = "kei_meat_lure.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_meat_lure.tex",
                     description = "50 W。吸引半径 5 块地皮内的猎犬、蜘蛛等。",
                     requirements = { "kei_research_center2" },
                 },
                 {
                     prefab = "kei_meteor_cannon", name = "陨石炮",
-                    atlas = "images/inventoryimages/kei_meteor_cannon.xml", image = "kei_meteor_cannon.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_meteor_cannon.tex",
                     description = "400 W。在高空拦截半径 8 块地皮内的陨石，保留可拾取的碎片。",
                     requirements = { "kei_research_center2" },
                 },
@@ -298,43 +298,43 @@ local TECH_LEVELS = {
                 },
                 {
                     prefab = "kei_solar_panel", name = "太阳能发电机",
-                    atlas = "images/inventoryimages/kei_solar_panel.xml", image = "kei_solar_panel.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_solar_panel.tex",
                     description = "地表白天输出 600 W，黄昏输出 300 W。夜晚和洞穴中停止发电。",
                     requirements = { "kei_research_space" },
                 },
                 {
                     prefab = "kei_wind_turbine", name = "风力发电机", recipe = "kei_wind_turbine_item",
-                    atlas = "images/inventoryimages/kei_wind_turbine.xml", image = "kei_wind_turbine.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_wind_turbine.tex",
                     description = "昼夜发电。春 400 W，夏 150 W，秋 300 W，冬 500 W。",
                     requirements = { "kei_research_space" },
                 },
                 {
                     prefab = "kei_turbine_reef", name = "潮汐发电机",
-                    atlas = "images/inventoryimages/kei_turbine_reef.xml", image = "kei_turbine_reef.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_turbine_reef.tex",
                     description = "只能放在海上。白天 100～200 W，黄昏 300～400 W，夜晚 500～600 W。月越圆，发电越多。",
                     requirements = { "kei_research_space" },
                 },
                 {
                     prefab = "kei_sky_field", name = "天穹力场", recipe = "kei_sky_field_item",
-                    atlas = "images/inventoryimages/kei_sky_field.xml", image = "kei_sky_field.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_sky_field.tex",
                     description = "600 W，半径 5.5 块地皮。地表防雨、月雹和过热，洞穴防酸雨和落石。",
                     requirements = { "kei_research_space" },
                 },
                 {
                     prefab = "kei_pulse_tower", name = "脉冲电塔", recipe = "kei_pulse_tower_item",
-                    atlas = "images/inventoryimages/kei_pulse_tower.xml", image = "kei_pulse_tower.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_pulse_tower.tex",
                     description = "600 W，每 5 秒放电。半径 6 块地皮，麻痹野生生物 1 秒。",
                     requirements = { "kei_research_space" },
                 },
                 {
                     prefab = "kei_plant_projector", name = "植株投影仪",
-                    atlas = "images/inventoryimages/kei_plant_projector.xml", image = "kei_plant_projector.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_plant_projector.tex",
                     description = "400 W。冬季照常生长，成熟后自动收获。",
                     requirements = { "kei_research_space" },
                 },
                 {
                     prefab = "kei_ore_reconstructor", name = "矿石重构",
-                    atlas = "images/inventoryimages/kei_ores.xml", image = "kei_ore_reconstructor.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_ore_reconstructor.tex",
                     merged_recipes = { "kei_ore_reconstructor", "kei_ore_scanner" },
                     description = "解锁记录仪和重构台。800 W，每天一块。",
                     requirements = { "kei_research_space" },
@@ -361,7 +361,7 @@ local TECH_LEVELS = {
                 },
                 {
                     prefab = "kei_disc_press", name = "制碟机", recipe = "kei_disc_press_item",
-                    atlas = "images/inventoryimages/kei_disc_press.xml", image = "kei_disc_press.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_disc_press.tex",
                     description = "800 W，每 120 秒用 1 张数据磁盘制成随机协议礼盒。",
                     requirements = { "kei_material_research_centre" },
                 },
@@ -375,19 +375,19 @@ local TECH_LEVELS = {
             {
                 {
                     prefab = "kei_star_gate", name = "星环传送阵", recipe = "kei_star_gate_item",
-                    atlas = "images/inventoryimages/kei_star_gate.xml", image = "kei_star_gate.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_star_gate.tex",
                     description = "200 W，右键选择其他通电阵，阵间传送不消耗宝珠。",
                     requirements = { "kei_material_research_centre" },
                 },
                 {
                     prefab = "kei_star_forge", name = "星环凝珠机", recipe = "kei_star_forge_item",
-                    atlas = "images/inventoryimages/kei_star_forge.xml", image = "kei_star_forge.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_star_forge.tex",
                     description = "800 W，每通电 480 秒产 1 颗星环宝珠，满格暂停。",
                     requirements = { "kei_material_research_centre" },
                 },
                 {
                     prefab = "kei_em_turret", name = "电磁炮塔",
-                    atlas = "images/inventoryimages/kei_em_turret.xml", image = "kei_em_turret.tex",
+                    atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_em_turret.tex",
                     description = "5 格内自动迎敌。蓄能 600 W，满蓄 50 W，伤害 100～500。",
                     requirements = { "kei_material_research_centre" },
                 },
@@ -414,12 +414,12 @@ Defs.BOOTSTRAP = {
 table.insert(TECH_LEVELS[1].right_rows, {
     {
         prefab = "kei_smartbattery_item", name = "智能电池",
-        atlas = "images/inventoryimages/kei_smartbattery.xml", image = "kei_smartbattery.tex",
+        atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_smartbattery.tex",
         description = "储存 24000 J。立柱灯带显示红绿信号，底部显示电量。",
     },
     {
         id = "kei_sensors", prefab = "kei_sensor_light_item", name = "传感器",
-        atlas = "images/inventoryimages/kei_sensors.xml", image = "kei_sensor_light.tex",
+        atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_sensor_light.tex",
         description = "解锁光敏、时间、温度和周期传感器的制作配方。",
         merged_recipes = { "kei_sensor_light_item", "kei_sensor_time_item", "kei_sensor_temperature_item", "kei_sensor_cycle_item" },
     },

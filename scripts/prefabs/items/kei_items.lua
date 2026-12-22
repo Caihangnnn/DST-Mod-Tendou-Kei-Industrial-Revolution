@@ -52,7 +52,7 @@ local ITEM_VISUALS = {
         bank = "kei_battery",
         build = "kei_battery",
         anim = "kei_battery_ground",
-        atlas = "images/inventoryimages/kei_battery.xml",
+        atlas = "images/inventoryimages/kei_items_ir.xml",
         image = "kei_battery",
         scale = 1.5,
     },

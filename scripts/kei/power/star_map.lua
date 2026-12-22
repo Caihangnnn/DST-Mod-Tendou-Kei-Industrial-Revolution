@@ -23,7 +23,7 @@ local function addPin(root)
     corners:SetBuild("kei_star_map_corners")
     corners:PlayAnimation("idle", true)
     -- A remote gate may be outside the player's simulation and minimap cache.
-    pin.image = pin:AddChild(Image("images/inventoryimages/kei_star_gate.xml", "kei_star_gate.tex"))
+    pin.image = pin:AddChild(Image("images/inventoryimages/kei_items_ir.xml", "kei_star_gate.tex"))
     pin.image:SetClickable(false)
     return pin
 end

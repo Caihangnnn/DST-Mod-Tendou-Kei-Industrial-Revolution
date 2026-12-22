@@ -71,7 +71,7 @@ local function DiscPressTray()
     for i, item in ipairs(require("kei/power/disc_press").ITEMS) do
         backgrounds[i] = {
             atlas = atlas, image = "slot_" .. i .. ".tex",
-            icon_atlas = i == 1 and "images/inventoryimages/kei_data_disk.xml" or "images/inventoryimages/kei_items.xml",
+            icon_atlas = i == 1 and "images/inventoryimages/kei_items_ir.xml" or "images/inventoryimages/kei_items.xml",
         }
         icons[i] = item .. ".tex"
     end
@@ -97,7 +97,7 @@ return {
             { atlas = "images/hud/kei_battery_tray.xml", image = "input.tex" },
             { atlas = "images/hud/kei_battery_tray.xml", image = "input.tex" },
             { atlas = "images/hud/kei_battery_tray.xml", image = "output.tex",
-              icon_atlas = "images/inventoryimages/kei_battery.xml" },
+              icon_atlas = "images/inventoryimages/kei_items_ir.xml" },
         },
         silhouettes = { "nitre.tex", "goldnugget.tex", "kei_battery.tex" },
         slotscale = 1.1, slothighlightscale = 1.19,
@@ -109,5 +109,19 @@ return {
     kei_fanice = InputTray("fan", Vector3(12, -200, 0), { "ice.tex", "oceanfish_medium_8_inv.tex" }),
     kei_electrobank_charger_small = BatteryTray("charger", -9.5, -233.75),
     kei_electrobank_discharger_large = BatteryTray("discharger", 5.75, -227.75),
-    kei_genetic_analysis_station = Faceplate("analyzer", 288, 312, -71, 28, -65, 44, "待分析种子", "已分析种子"),
+    kei_genetic_analysis_station = {
+        bgatlas = ATLAS,
+        bgimage = "analyzer.tex",
+        slotpos = { Vector3(-71, 28, 0), Vector3(-71, -65, 0) },
+        slotbg = { PORT, PORT },
+        slotscale = 1,
+        slothighlightscale = 1.10,
+        pos = Vector3(0, 112, 0),
+        side_align_tip = 288 / 2 + 8,
+        plate_width = 288,
+        plate_height = 312,
+        label_x = 44,
+        labels = { "待分析种子", "已分析种子" },
+        roof = Vector3(0, -220, 0),
+    },
 }

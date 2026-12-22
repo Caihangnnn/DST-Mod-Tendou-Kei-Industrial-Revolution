@@ -1,8 +1,0 @@
-<Atlas>
-    <Texture filename="kei_ores.tex" />
-    <Elements>
-        <Element name="kei_ore_reconstructor.tex" u1="0.017578125" u2="0.482421875" v1="0.517578125" v2="0.982421875" />
-        <Element name="kei_ore_scanner.tex" u1="0.517578125" u2="0.982421875" v1="0.517578125" v2="0.982421875" />
-        <Element name="kei_ore_scanner_loaded.tex" u1="0.017578125" u2="0.482421875" v1="0.017578125" v2="0.482421875" />
-    </Elements>
-</Atlas>

@@ -147,55 +147,24 @@ local ATLAS_ASSETS = {
     "images/inventoryimages/kei_research_space_item_wingchime",
     "images/inventoryimages/kei_material_research_centre_item_fireflyqin",
     "images/inventoryimages/kei_genetic_analysis_station_dewbell",
-    "images/inventoryimages/kei_data_miner",
     "images/inventoryimages/kei_data_miner_item_lightcore",
-    "images/inventoryimages/kei_disc_press",
-    "images/inventoryimages/kei_battery_synth",
-    "images/inventoryimages/kei_battery",
     "images/hud/kei_battery_tray",
-    "images/inventoryimages/kei_plant_projector",
     "images/inventoryimages/kei_plant_projector_heartwood",
-    "images/inventoryimages/kei_holo_lures",
-    "images/inventoryimages/kei_em_turret",
-    "images/inventoryimages/kei_meteor_cannon",
-    "images/inventoryimages/kei_ores",
-    "images/inventoryimages/kei_rabbit_wheel",
     "images/inventoryimages/kei_rabbit_wheel_item_acornwheel",
     "images/inventoryimages/kei_generator_wood_item_smokecap",
     "images/inventoryimages/kei_generator_petrol_item_emberbamboo",
     "images/inventoryimages/kei_generator_nuclear_item_moonlotus",
-    "images/inventoryimages/kei_solar_panel",
     "images/inventoryimages/kei_solar_panel_item_sunseed",
-    "images/inventoryimages/kei_turbine_reef",
     "images/inventoryimages/kei_turbine_reef_item_tidebloom",
     "images/inventoryimages/kei_oil_well_item_ambercone",
-    "images/inventoryimages/kei_sky_field",
-    "images/inventoryimages/kei_pulse_tower",
-    "images/inventoryimages/kei_star_gate",
-    "images/inventoryimages/kei_star_forge",
-    "images/inventoryimages/kei_star_orb",
-    "images/inventoryimages/kei_wind_turbine",
     "images/inventoryimages/kei_wind_turbine_item_windbloom",
-    "images/inventoryimages/kei_smartbattery",
-    "images/inventoryimages/kei_largebattery",
     "images/inventoryimages/kei_smartbattery_item_bellfruit",
     "images/inventoryimages/kei_largebattery_item_fruitcluster",
-    "images/inventoryimages/kei_electrobank_charger_small",
-    "images/inventoryimages/kei_electrobank_discharger_large",
     "images/inventoryimages/kei_electrobank_charger_small_item_dewlotus",
     "images/inventoryimages/kei_electrobank_discharger_large_item_rilllotus",
-    "images/inventoryimages/kei_fanice",
     "images/inventoryimages/kei_fanice_item_frostlotus",
-    "images/inventoryimages/kei_space_heater",
     "images/inventoryimages/kei_space_heater_item_emberbloom",
     "images/map_icons/kei_storage",
-    "images/inventoryimages/kei_data_disk",
-    "images/inventoryimages/kei_sensors",
-    "images/inventoryimages/kei_sensor_cycle",
-    "images/inventoryimages/kei_logic_not",
-    "images/inventoryimages/kei_logic_filter",
-    "images/inventoryimages/kei_logic_buffer",
-    "images/inventoryimages/kei_crude_oil",
     "images/inventoryimages/kei_portable_generators",
     "images/inventoryimages/kei_portable_generator_item_starlotus",
 }
@@ -226,55 +195,44 @@ PreloadAssets = {
     Asset("IMAGE", "images/hud/kei_experience_emblem.tex"),
 }
 
-RegisterInventoryItemAtlas("images/inventoryimages/kei_crude_oil.xml", "kei_crude_oil.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_crude_oil.tex")
 local DeviceSkin = require("kei/skins/floorlamp")
 for _, style in ipairs(DeviceSkin.ALL) do
     if style.KIT then RegisterInventoryItemAtlas(style.ATLAS, style.ICON .. ".tex") end
     RegisterInventoryItemAtlas(style.ATLAS, style.BUILD .. ".tex")
 end
-RegisterInventoryItemAtlas("images/inventoryimages/kei_data_miner.xml", "kei_data_miner.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_disc_press.xml", "kei_disc_press.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_battery_synth.xml", "kei_battery_synth.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_battery.xml", "kei_battery.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_rabbit_wheel.xml", "kei_rabbit_wheel.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_solar_panel.xml", "kei_solar_panel.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_turbine_reef.xml", "kei_turbine_reef.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_sky_field.xml", "kei_sky_field.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_pulse_tower.xml", "kei_pulse_tower.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_data_miner.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_disc_press.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_battery_synth.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_battery.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_rabbit_wheel.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_solar_panel.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_turbine_reef.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_sky_field.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_pulse_tower.tex")
 for _, name in ipairs({ "kei_star_gate", "kei_star_forge", "kei_star_orb" }) do
-    RegisterInventoryItemAtlas("images/inventoryimages/" .. name .. ".xml", name .. ".tex")
+    RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", name .. ".tex")
 end
-RegisterInventoryItemAtlas("images/inventoryimages/kei_wind_turbine.xml", "kei_wind_turbine.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_smartbattery.xml", "kei_smartbattery.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_largebattery.xml", "kei_largebattery.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_wind_turbine.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_smartbattery.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_largebattery.tex")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_electrobank.tex")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_emptyelectrobank.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_electrobank_charger_small.xml", "kei_electrobank_charger_small.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_electrobank_discharger_large.xml", "kei_electrobank_discharger_large.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_data_disk.xml", "kei_data_disk.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_sensor_cycle.xml", "kei_sensor_cycle.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_logic_not.xml", "kei_logic_not.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_logic_filter.xml", "kei_logic_filter.tex")
-RegisterInventoryItemAtlas("images/inventoryimages/kei_logic_buffer.xml", "kei_logic_buffer.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_electrobank_charger_small.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_electrobank_discharger_large.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_data_disk.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_sensor_cycle.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_logic_not.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_logic_filter.tex")
+RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_logic_buffer.tex")
 for _, sensor in ipairs({ "kei_sensor_light", "kei_sensor_time", "kei_sensor_temperature" }) do
-    RegisterInventoryItemAtlas("images/inventoryimages/kei_sensors.xml", sensor .. ".tex")
+    RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", sensor .. ".tex")
 end
 AddMinimapAtlas("images/map_icons/kei.xml")
 AddMinimapAtlas("images/map_icons/wandering_trader.xml")
 AddMinimapAtlas("images/map_icons/kei_drone.xml")
 AddMinimapAtlas("images/inventoryimages/kei_items_ir.xml")
-AddMinimapAtlas("images/inventoryimages/kei_turbine_reef.xml")
 AddMinimapAtlas(DeviceSkin.TIDE.ATLAS)
-AddMinimapAtlas("images/inventoryimages/kei_sky_field.xml")
-AddMinimapAtlas("images/inventoryimages/kei_pulse_tower.xml")
-AddMinimapAtlas("images/inventoryimages/kei_holo_lures.xml")
-AddMinimapAtlas("images/inventoryimages/kei_em_turret.xml")
-AddMinimapAtlas("images/inventoryimages/kei_meteor_cannon.xml")
-AddMinimapAtlas("images/inventoryimages/kei_star_gate.xml")
-AddMinimapAtlas("images/inventoryimages/kei_star_forge.xml")
-AddMinimapAtlas("images/inventoryimages/kei_disc_press.xml")
-AddMinimapAtlas("images/inventoryimages/kei_battery_synth.xml")
-AddMinimapAtlas("images/inventoryimages/kei_wind_turbine.xml")
 AddMinimapAtlas(DeviceSkin.WIND.ATLAS)
 AddMinimapAtlas("images/map_icons/kei_storage.xml")
 AddMinimapAtlas(DeviceSkin.SMART.ATLAS)

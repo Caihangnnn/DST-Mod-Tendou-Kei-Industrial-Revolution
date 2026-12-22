@@ -146,6 +146,7 @@ local function MakeWire(prefab, is_node, wire_kind, visual_build, default_animat
         inst.kei_power_node_type = is_node and (node_type or default_kind) or nil
 
         inst:AddTag("kei_power_wire")
+        inst:AddTag("NOBLOCK")
         if is_node then
             inst:AddTag("kei_power_node")
             inst:AddTag("inspectable")

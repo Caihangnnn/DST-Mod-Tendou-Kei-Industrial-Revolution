@@ -1,1 +1,60 @@
-<Atlas><Texture filename="kei_items_ir.tex" /><Elements><Element name="kei_batterysm.tex" u1="0.0009765625" u2="0.1240234375" v1="0.751953125" v2="0.998046875" /><Element name="kei_dev_generator.tex" u1="0.1259765625" u2="0.2490234375" v1="0.751953125" v2="0.998046875" /><Element name="kei_electrobank.tex" u1="0.2509765625" u2="0.3740234375" v1="0.751953125" v2="0.998046875" /><Element name="kei_electrobank_charger_small.tex" u1="0.3759765625" u2="0.4990234375" v1="0.751953125" v2="0.998046875" /><Element name="kei_electrobank_discharger_large.tex" u1="0.5009765625" u2="0.6240234375" v1="0.751953125" v2="0.998046875" /><Element name="kei_emptyelectrobank.tex" u1="0.6259765625" u2="0.7490234375" v1="0.751953125" v2="0.998046875" /><Element name="kei_fanice.tex" u1="0.7509765625" u2="0.8740234375" v1="0.751953125" v2="0.998046875" /><Element name="kei_floorlamp_bristle_blossom.tex" u1="0.8759765625" u2="0.9990234375" v1="0.751953125" v2="0.998046875" /><Element name="kei_generator_nuclear.tex" u1="0.0009765625" u2="0.1240234375" v1="0.501953125" v2="0.748046875" /><Element name="kei_generator_petrol.tex" u1="0.1259765625" u2="0.2490234375" v1="0.501953125" v2="0.748046875" /><Element name="kei_generator_wood.tex" u1="0.2509765625" u2="0.3740234375" v1="0.501953125" v2="0.748046875" /><Element name="kei_genetic_analysis_station.tex" u1="0.3759765625" u2="0.4990234375" v1="0.501953125" v2="0.748046875" /><Element name="kei_geyser_oil_cap.tex" u1="0.5009765625" u2="0.6240234375" v1="0.501953125" v2="0.748046875" /><Element name="kei_logic_wires.tex" u1="0.8759765625" u2="0.9990234375" v1="0.501953125" v2="0.748046875" /><Element name="kei_material_research_centre.tex" u1="0.0009765625" u2="0.1240234375" v1="0.251953125" v2="0.498046875" /><Element name="kei_research_center.tex" u1="0.1259765625" u2="0.2490234375" v1="0.251953125" v2="0.498046875" /><Element name="kei_research_center2.tex" u1="0.2509765625" u2="0.3740234375" v1="0.251953125" v2="0.498046875" /><Element name="kei_research_space.tex" u1="0.3759765625" u2="0.4990234375" v1="0.251953125" v2="0.498046875" /><Element name="kei_smartbattery.tex" u1="0.5009765625" u2="0.6240234375" v1="0.251953125" v2="0.498046875" /><Element name="kei_solar_panel.tex" u1="0.6259765625" u2="0.7490234375" v1="0.251953125" v2="0.498046875" /><Element name="kei_space_heater.tex" u1="0.7509765625" u2="0.8740234375" v1="0.251953125" v2="0.498046875" /><Element name="kei_sun_lamp.tex" u1="0.8759765625" u2="0.9990234375" v1="0.251953125" v2="0.498046875" /><Element name="kei_utilities_electric.tex" u1="0.1259765625" u2="0.2490234375" v1="0.001953125" v2="0.248046875" /><Element name="kei_utilities_electric_conduct.tex" u1="0.2509765625" u2="0.3740234375" v1="0.001953125" v2="0.248046875" /><Element name="kei_utilities_electric_conduct_hiwatt.tex" u1="0.3759765625" u2="0.4990234375" v1="0.001953125" v2="0.248046875" /></Elements></Atlas>
+<Atlas>
+    <Texture filename="kei_items_ir.tex" />
+    <Elements>
+        <Element name="kei_battery.tex" u1="0.000977" u2="0.124023" v1="0.875977" v2="0.999023" />
+        <Element name="kei_battery_synth.tex" u1="0.125977" u2="0.249023" v1="0.875977" v2="0.999023" />
+        <Element name="kei_batterysm.tex" u1="0.250977" u2="0.374023" v1="0.875977" v2="0.999023" />
+        <Element name="kei_crude_oil.tex" u1="0.375977" u2="0.499023" v1="0.875977" v2="0.999023" />
+        <Element name="kei_data_disk.tex" u1="0.500977" u2="0.624023" v1="0.875977" v2="0.999023" />
+        <Element name="kei_data_miner.tex" u1="0.625977" u2="0.749023" v1="0.875977" v2="0.999023" />
+        <Element name="kei_dev_generator.tex" u1="0.750977" u2="0.874023" v1="0.875977" v2="0.999023" />
+        <Element name="kei_disc_press.tex" u1="0.875977" u2="0.999023" v1="0.875977" v2="0.999023" />
+        <Element name="kei_electrobank.tex" u1="0.000977" u2="0.124023" v1="0.750977" v2="0.874023" />
+        <Element name="kei_electrobank_charger_small.tex" u1="0.125977" u2="0.249023" v1="0.750977" v2="0.874023" />
+        <Element name="kei_electrobank_discharger_large.tex" u1="0.250977" u2="0.374023" v1="0.750977" v2="0.874023" />
+        <Element name="kei_em_turret.tex" u1="0.375977" u2="0.499023" v1="0.750977" v2="0.874023" />
+        <Element name="kei_emptyelectrobank.tex" u1="0.500977" u2="0.624023" v1="0.750977" v2="0.874023" />
+        <Element name="kei_fanice.tex" u1="0.625977" u2="0.749023" v1="0.750977" v2="0.874023" />
+        <Element name="kei_floorlamp_bristle_blossom.tex" u1="0.750977" u2="0.874023" v1="0.750977" v2="0.874023" />
+        <Element name="kei_generator_nuclear.tex" u1="0.875977" u2="0.999023" v1="0.750977" v2="0.874023" />
+        <Element name="kei_generator_petrol.tex" u1="0.000977" u2="0.124023" v1="0.625977" v2="0.749023" />
+        <Element name="kei_generator_wood.tex" u1="0.125977" u2="0.249023" v1="0.625977" v2="0.749023" />
+        <Element name="kei_genetic_analysis_station.tex" u1="0.250977" u2="0.374023" v1="0.625977" v2="0.749023" />
+        <Element name="kei_geyser_oil_cap.tex" u1="0.375977" u2="0.499023" v1="0.625977" v2="0.749023" />
+        <Element name="kei_largebattery.tex" u1="0.500977" u2="0.624023" v1="0.625977" v2="0.749023" />
+        <Element name="kei_logic_buffer.tex" u1="0.625977" u2="0.749023" v1="0.625977" v2="0.749023" />
+        <Element name="kei_logic_filter.tex" u1="0.750977" u2="0.874023" v1="0.625977" v2="0.749023" />
+        <Element name="kei_logic_not.tex" u1="0.875977" u2="0.999023" v1="0.625977" v2="0.749023" />
+        <Element name="kei_logic_wires.tex" u1="0.000977" u2="0.124023" v1="0.500977" v2="0.624023" />
+        <Element name="kei_material_research_centre.tex" u1="0.125977" u2="0.249023" v1="0.500977" v2="0.624023" />
+        <Element name="kei_meat_lure.tex" u1="0.250977" u2="0.374023" v1="0.500977" v2="0.624023" />
+        <Element name="kei_meteor_cannon.tex" u1="0.375977" u2="0.499023" v1="0.500977" v2="0.624023" />
+        <Element name="kei_ore_reconstructor.tex" u1="0.500977" u2="0.624023" v1="0.500977" v2="0.624023" />
+        <Element name="kei_ore_scanner.tex" u1="0.625977" u2="0.749023" v1="0.500977" v2="0.624023" />
+        <Element name="kei_ore_scanner_loaded.tex" u1="0.750977" u2="0.874023" v1="0.500977" v2="0.624023" />
+        <Element name="kei_plant_projector.tex" u1="0.875977" u2="0.999023" v1="0.500977" v2="0.624023" />
+        <Element name="kei_pulse_tower.tex" u1="0.000977" u2="0.124023" v1="0.375977" v2="0.499023" />
+        <Element name="kei_rabbit_wheel.tex" u1="0.125977" u2="0.249023" v1="0.375977" v2="0.499023" />
+        <Element name="kei_research_center.tex" u1="0.250977" u2="0.374023" v1="0.375977" v2="0.499023" />
+        <Element name="kei_research_center2.tex" u1="0.375977" u2="0.499023" v1="0.375977" v2="0.499023" />
+        <Element name="kei_research_space.tex" u1="0.500977" u2="0.624023" v1="0.375977" v2="0.499023" />
+        <Element name="kei_salt_lure.tex" u1="0.625977" u2="0.749023" v1="0.375977" v2="0.499023" />
+        <Element name="kei_sensor_cycle.tex" u1="0.750977" u2="0.874023" v1="0.375977" v2="0.499023" />
+        <Element name="kei_sensor_light.tex" u1="0.875977" u2="0.999023" v1="0.375977" v2="0.499023" />
+        <Element name="kei_sensor_temperature.tex" u1="0.000977" u2="0.124023" v1="0.250977" v2="0.374023" />
+        <Element name="kei_sensor_time.tex" u1="0.125977" u2="0.249023" v1="0.250977" v2="0.374023" />
+        <Element name="kei_sky_field.tex" u1="0.250977" u2="0.374023" v1="0.250977" v2="0.374023" />
+        <Element name="kei_smartbattery.tex" u1="0.375977" u2="0.499023" v1="0.250977" v2="0.374023" />
+        <Element name="kei_solar_panel.tex" u1="0.500977" u2="0.624023" v1="0.250977" v2="0.374023" />
+        <Element name="kei_space_heater.tex" u1="0.625977" u2="0.749023" v1="0.250977" v2="0.374023" />
+        <Element name="kei_star_forge.tex" u1="0.750977" u2="0.874023" v1="0.250977" v2="0.374023" />
+        <Element name="kei_star_gate.tex" u1="0.875977" u2="0.999023" v1="0.250977" v2="0.374023" />
+        <Element name="kei_star_orb.tex" u1="0.000977" u2="0.124023" v1="0.125977" v2="0.249023" />
+        <Element name="kei_sun_lamp.tex" u1="0.125977" u2="0.249023" v1="0.125977" v2="0.249023" />
+        <Element name="kei_turbine_reef.tex" u1="0.250977" u2="0.374023" v1="0.125977" v2="0.249023" />
+        <Element name="kei_utilities_electric.tex" u1="0.375977" u2="0.499023" v1="0.125977" v2="0.249023" />
+        <Element name="kei_utilities_electric_conduct.tex" u1="0.500977" u2="0.624023" v1="0.125977" v2="0.249023" />
+        <Element name="kei_utilities_electric_conduct_hiwatt.tex" u1="0.625977" u2="0.749023" v1="0.125977" v2="0.249023" />
+        <Element name="kei_wind_turbine.tex" u1="0.750977" u2="0.874023" v1="0.125977" v2="0.249023" />
+    </Elements>
+</Atlas>
