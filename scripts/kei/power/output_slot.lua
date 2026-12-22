@@ -13,6 +13,10 @@ function OutputSlot.SetUp(inst, widget, bounded)
     if not bounded then container:EnableInfiniteStackSize(true) end
     container.CanAcceptCount = function() return 0 end
 
+    OutputSlot.AllowInternalWrites(container)
+end
+
+function OutputSlot.AllowInternalWrites(container)
     -- Loading restores items via GiveItem. A failed outgoing transfer also gives
     -- its remainder back to the source slot. Both are internal writes.
     for _, method in ipairs({ "OnLoad", "MoveItemFromAllOfSlot", "MoveItemFromHalfOfSlot", "MoveItemFromCountOfSlot" }) do

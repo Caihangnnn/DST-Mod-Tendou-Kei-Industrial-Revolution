@@ -169,7 +169,7 @@ end
 AddBuildingRecipe("kei_generator_wood", { Ingredient("boards", 4), Ingredient("cutstone", 2), Ingredient("transistor", 2) }, "kei_generator_wood")
 AddBuildingRecipe("kei_rabbit_wheel", { Ingredient("twigs", 4), Ingredient("log", 4), Ingredient("goldnugget", 2) },
     "kei_rabbit_wheel", "images/inventoryimages/kei_items_ir.xml")
-AddBuildingRecipe("kei_oil_well", { Ingredient("cutstone", 2), Ingredient("gears", 1), Ingredient("transistor", 2) }, "kei_geyser_oil_cap", nil, {
+AddBuildingRecipe("kei_oil_well", { Ingredient("goldenpickaxe", 1), Ingredient("cutstone", 3), Ingredient("rope", 2) }, "kei_geyser_oil_cap", nil, {
     can_build = function(pt) return pt ~= nil and OilWell.FindSite(pt) ~= nil end,
 })
 AddBuildingRecipe("kei_data_miner", { Ingredient("cutstone", 3), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_data_miner", "images/inventoryimages/kei_items_ir.xml")
@@ -177,37 +177,37 @@ AddBuildingRecipe("kei_battery_synth", { Ingredient("cutstone", 2), Ingredient("
     "kei_battery_synth", "images/inventoryimages/kei_items_ir.xml")
 AddBuildingRecipe("kei_disc_press", { Ingredient("gears", 2), Ingredient("transistor", 4), Ingredient("moonglass", 4) },
     "kei_disc_press", "images/inventoryimages/kei_items_ir.xml")
-AddPowerRecipe("kei_electrobank", { Ingredient("goldnugget", 2), Ingredient("transistor", 1) }, "kei_electrobank")
-AddBuildingRecipe("kei_electrobank_charger_small", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_electrobank_charger_small")
+AddPowerRecipe("kei_emptyelectrobank", { Ingredient("transistor", 1), Ingredient("nitre", 2) }, "kei_emptyelectrobank")
+AddBuildingRecipe("kei_electrobank_charger_small", { Ingredient("nightmarefuel", 3), Ingredient("moonglass", 3), Ingredient("marble", 4) }, "kei_electrobank_charger_small")
 AddBuildingRecipe("kei_research_center", { Ingredient("boards", 4), Ingredient("cutstone", 4), Ingredient("goldnugget", 2) }, "kei_research_center")
-AddBuildingRecipe("kei_research_center2", { Ingredient("boards", 6), Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_research_center2")
-AddBuildingRecipe("kei_material_research_centre", { Ingredient("cutstone", 8), Ingredient("transistor", 6), Ingredient("thulecite", 4) }, "kei_material_research_centre")
-AddPowerRecipe("kei_utilities_electric_item", { Ingredient("twigs", 2), Ingredient("transistor", 1) }, "kei_utilities_electric")
-AddPowerRecipe("kei_utilities_electric_conduct_item", { Ingredient("goldnugget", 1), Ingredient("transistor", 1) }, "kei_utilities_electric_conduct")
-AddPowerRecipe("kei_utilities_electric_conduct_hiwatt_item", { Ingredient("goldnugget", 2), Ingredient("transistor", 2) }, "kei_utilities_electric_conduct_hiwatt")
+AddBuildingRecipe("kei_research_center2", { Ingredient("goldenshovel", 1), Ingredient("moonglass", 4), Ingredient("moonrocknugget", 2) }, "kei_research_center2")
+AddBuildingRecipe("kei_material_research_centre", { Ingredient("lunarplant_husk", 2), Ingredient("purebrilliance", 2), Ingredient("horrorfuel", 2), Ingredient("voidcloth", 2) }, "kei_material_research_centre")
+AddPowerRecipe("kei_utilities_electric_item", { Ingredient("goldnugget", 2), Ingredient("cutgrass", 2), Ingredient("twigs", 2) }, "kei_utilities_electric")
+AddPowerRecipe("kei_utilities_electric_conduct_item", { Ingredient("goldnugget", 2), Ingredient("log", 2) }, "kei_utilities_electric_conduct")
+AddPowerRecipe("kei_utilities_electric_conduct_hiwatt_item", { Ingredient("transistor", 2), Ingredient("boards", 2) }, "kei_utilities_electric_conduct_hiwatt")
 AddPowerRecipe("kei_logic_wires_item", { Ingredient("twigs", 2), Ingredient("transistor", 1) }, "kei_logic_wires")
-AddBuildingRecipe("kei_research_space", { Ingredient("boards", 6), Ingredient("transistor", 4), Ingredient("moonrocknugget", 4) }, "kei_research_space")
-AddBuildingRecipe("kei_smartbattery", { Ingredient("goldnugget", 4), Ingredient("transistor", 2) }, "kei_smartbattery")
-AddBuildingRecipe("kei_largebattery", { Ingredient("goldnugget", 8), Ingredient("transistor", 4), Ingredient("cutstone", 4) },
+AddBuildingRecipe("kei_research_space", { Ingredient("refined_dust", 1), Ingredient("amulet", 1), Ingredient("orangegem", 1) }, "kei_research_space")
+AddBuildingRecipe("kei_smartbattery", { Ingredient("goldnugget", 4), Ingredient("rocks", 4) }, "kei_smartbattery")
+AddBuildingRecipe("kei_largebattery", { Ingredient("transistor", 2), Ingredient("nitre", 2), Ingredient("cutstone", 2) },
     "kei_largebattery", "images/inventoryimages/kei_items_ir.xml")
-AddBuildingRecipe("kei_solar_panel", { Ingredient("goldnugget", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) }, "kei_solar_panel")
-AddBuildingRecipe("kei_star_gate", { Ingredient("cutstone", 4), Ingredient("transistor", 4), Ingredient("moonrocknugget", 6) },
+AddBuildingRecipe("kei_solar_panel", { Ingredient("moonglass", 6), Ingredient("moonrocknugget", 4), Ingredient("transistor", 2) }, "kei_solar_panel")
+AddBuildingRecipe("kei_star_gate", { Ingredient("vault_orb_refined", 2), Ingredient("transistor", 4), Ingredient("moonrocknugget", 6) },
     "kei_star_gate", "images/inventoryimages/kei_items_ir.xml")
 AddBuildingRecipe("kei_star_forge", { Ingredient("gears", 2), Ingredient("transistor", 5), Ingredient("moonglass", 6) },
     "kei_star_forge", "images/inventoryimages/kei_items_ir.xml")
 AddBuildingRecipe("kei_sky_field", { Ingredient("cutstone", 4), Ingredient("transistor", 4), Ingredient("moonglass", 6) },
     "kei_sky_field", "images/inventoryimages/kei_items_ir.xml")
-AddBuildingRecipe("kei_pulse_tower", { Ingredient("cutstone", 4), Ingredient("goldnugget", 4), Ingredient("transistor", 3) },
+AddBuildingRecipe("kei_pulse_tower", { Ingredient("trinket_6", 4), Ingredient("goldnugget", 4), Ingredient("transistor", 3) },
     "kei_pulse_tower", "images/inventoryimages/kei_items_ir.xml")
-AddBuildingRecipe("kei_wind_turbine", { Ingredient("cutstone", 4), Ingredient("gears", 2), Ingredient("transistor", 3) },
+AddBuildingRecipe("kei_wind_turbine", { Ingredient("boards", 3), Ingredient("transistor", 2), Ingredient("featherfan", 1) },
     "kei_wind_turbine", "images/inventoryimages/kei_items_ir.xml")
 AddBuildingRecipe("kei_turbine_reef", { Ingredient("driftwood_log", 4), Ingredient("gears", 2), Ingredient("transistor", 3) }, "kei_turbine_reef", "images/inventoryimages/kei_items_ir.xml", {
     water = true,
     can_build = function(pt) return pt ~= nil and Tide.FindSite(pt) ~= nil end,
 })
-AddBuildingRecipe("kei_generator_petrol", { Ingredient("cutstone", 4), Ingredient("gears", 2), Ingredient("transistor", 2) }, "kei_generator_petrol")
-AddBuildingRecipe("kei_generator_nuclear", { Ingredient("cutstone", 8), Ingredient("transistor", 6), Ingredient("moonrocknugget", 8) }, "kei_generator_nuclear")
-AddBuildingRecipe("kei_electrobank_discharger_large", { Ingredient("cutstone", 4), Ingredient("transistor", 3) }, "kei_electrobank_discharger_large")
+AddBuildingRecipe("kei_generator_petrol", { Ingredient("gears", 2), Ingredient("transistor", 2), Ingredient("thulecite", 2) }, "kei_generator_petrol")
+AddBuildingRecipe("kei_generator_nuclear", { Ingredient("coolant", 1), Ingredient("lunarplant_kit", 10), Ingredient("voidcloth_kit", 10) }, "kei_generator_nuclear")
+AddBuildingRecipe("kei_electrobank_discharger_large", { Ingredient("nightmarefuel", 3), Ingredient("moonglass", 3), Ingredient("marble", 4) }, "kei_electrobank_discharger_large")
 AddBuildingRecipe("kei_logic_not", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
     "kei_logic_not", "images/inventoryimages/kei_items_ir.xml", { wall_grid = true })
 AddBuildingRecipe("kei_logic_filter", { Ingredient("transistor", 1), Ingredient("goldnugget", 1) },
@@ -223,15 +223,15 @@ AddBuildingRecipe("kei_sensor_temperature", { Ingredient("transistor", 1), Ingre
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_floorlamp_bristle_blossom.tex")
 AddBuildingRecipe("kei_floorlamp_bristle_blossom", { Ingredient("twigs", 2), Ingredient("transistor", 1), Ingredient("lightbulb", 1) }, "kei_floorlamp_bristle_blossom", nil, { wall_grid = true })
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_space_heater.tex")
-AddBuildingRecipe("kei_space_heater", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("charcoal", 2) }, "kei_space_heater")
+AddBuildingRecipe("kei_space_heater", { Ingredient("heatrock", 1), Ingredient("mitegland", 2), Ingredient("goldnugget", 4) }, "kei_space_heater")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_fanice.tex")
-AddBuildingRecipe("kei_fanice", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("ice", 4) }, "kei_fanice")
+AddBuildingRecipe("kei_fanice", { Ingredient("minifan", 1), Ingredient("transistor", 2), Ingredient("ice", 4) }, "kei_fanice")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_sun_lamp.tex")
 AddBuildingRecipe("kei_sun_lamp", { Ingredient("cutstone", 2), Ingredient("transistor", 2), Ingredient("lightbulb", 4) }, "kei_sun_lamp")
 RegisterInventoryItemAtlas("images/inventoryimages/kei_items_ir.xml", "kei_genetic_analysis_station.tex")
 AddRecipe2(
     "kei_genetic_analysis_station",
-    { Ingredient("boards", 4), Ingredient("cutstone", 2), Ingredient("transistor", 2) },
+    { Ingredient("red_cap", 2), Ingredient("green_cap", 2), Ingredient("blue_cap", 2), Ingredient("boards", 4) },
     TECH.NONE,
     kei_config({
         placer = "kei_genetic_analysis_station_placer",
@@ -245,29 +245,29 @@ AddRecipe2(
 local projector_atlas = "images/inventoryimages/kei_items_ir.xml"
 RegisterInventoryItemAtlas(projector_atlas, "kei_plant_projector.tex")
 AddRecipe2("kei_plant_projector",
-    { Ingredient("boards", 3), Ingredient("transistor", 2), Ingredient("purplegem", 1) },
+    { Ingredient("boards", 3), Ingredient("transistor", 2), Ingredient("treegrowthsolution", 2) },
     TECH.NONE, kei_config({
         placer = "kei_plant_projector_placer", atlas = projector_atlas,
         image = "kei_plant_projector.tex", nounlock = true,
     }), power_filters)
 
-local function AddLureRecipe(prefab, material)
+local function AddLureRecipe(prefab, ingredients)
     local atlas = "images/inventoryimages/kei_items_ir.xml"
     RegisterInventoryItemAtlas(atlas, prefab .. ".tex")
     AddRecipe2(prefab,
-        { Ingredient("cutstone", 2), Ingredient("transistor", 1), Ingredient(material, 2) },
+        ingredients,
         TECH.NONE, kei_config({
             placer = prefab .. "_placer", min_spacing = 2, nounlock = true,
             atlas = atlas, image = prefab .. ".tex",
         }), power_filters)
 end
-AddLureRecipe("kei_salt_lure", "nitre")
-AddLureRecipe("kei_meat_lure", "houndstooth")
+AddLureRecipe("kei_salt_lure", { Ingredient("saltrock", 2), Ingredient("nitre", 2), Ingredient("transistor", 2) })
+AddLureRecipe("kei_meat_lure", { Ingredient("pigskin", 2), Ingredient("tallbirdegg", 1), Ingredient("transistor", 2) })
 
 local turret_atlas = "images/inventoryimages/kei_items_ir.xml"
 RegisterInventoryItemAtlas(turret_atlas, "kei_em_turret.tex")
 AddRecipe2("kei_em_turret",
-    { Ingredient("cutstone", 4), Ingredient("transistor", 3), Ingredient("gears", 2) },
+    { Ingredient("purplegem", 1), Ingredient("transistor", 3), Ingredient("gears", 2) },
     TECH.NONE, kei_config({
         placer = "kei_em_turret_placer", min_spacing = 3, nounlock = true,
         atlas = turret_atlas, image = "kei_em_turret.tex",
@@ -288,7 +288,7 @@ RegisterInventoryItemAtlas(ore_atlas, "kei_ore_reconstructor.tex")
 RegisterInventoryItemAtlas(ore_atlas, "kei_ore_scanner.tex")
 RegisterInventoryItemAtlas(ore_atlas, "kei_ore_scanner_loaded.tex")
 AddRecipe2("kei_ore_reconstructor",
-    { Ingredient("cutstone", 3), Ingredient("transistor", 2), Ingredient("purplegem", 1) },
+    { Ingredient("gears", 5), Ingredient("transistor", 2), Ingredient("thulecite", 10), Ingredient("ancienttree_seed", 1) },
     TECH.NONE, kei_config({
         placer = "kei_ore_reconstructor_placer", atlas = ore_atlas,
         min_spacing = OreSite.RADIUS * 2,
@@ -425,7 +425,7 @@ end
 -- 数据记录仪部署包：部署后创建场景中的记录仪结构，并支持收回。
 AddRecipe2(
     "kei_data_recorder_item",
-    { Ingredient("transistor", 2), Ingredient("gears", 1) },
+    { Ingredient("transistor", 2), Ingredient("gears", 2) },
     TECH.NONE,
     kei_config({
         atlas = "images/inventoryimages/kei_items.xml",
@@ -556,20 +556,6 @@ AddCharacterRecipe(
 
 -- Growth recipes consume the current full experience value.
 AddRecipe2(
-    GrowthRecipes.SLOT_UNLOCK_RECIPE,
-    { experience_ingredient(GrowthRecipes.SLOT_UNLOCK_RECIPE) },
-    TECH.NONE,
-    kei_config({
-        atlas = "images/inventoryimages/kei_protocol_slot_states.xml",
-        image = "kei_protocol_slot_openable.tex",
-        product = GrowthRecipes.SLOT_UNLOCK_RECIPE,
-        nounlock = true,
-        canbuild = GrowthRecipes.CanBuildSlotUnlock,
-    }),
-    filters
-)
-
-AddRecipe2(
     GrowthRecipes.DEEP_IMPLANT_RECIPE,
     { experience_ingredient(GrowthRecipes.DEEP_IMPLANT_RECIPE) },
     TECH.NONE,
@@ -593,36 +579,6 @@ AddRecipe2(
         product = GrowthRecipes.POTENTIAL_RECIPE,
         nounlock = true,
         canbuild = GrowthRecipes.CanBuildPotential,
-    }),
-    filters
-)
-
-AddRecipe2(
-    GrowthRecipes.MINI_ALICE_PAGE_RECIPE,
-    { experience_ingredient(GrowthRecipes.MINI_ALICE_PAGE_RECIPE) },
-    TECH.NONE,
-    kei_config({
-        atlas = "images/inventoryimages/kei_alice_slot.xml",
-        image = "kei_alice_slot.tex",
-        product = GrowthRecipes.MINI_ALICE_PAGE_RECIPE,
-        nounlock = true,
-        canbuild = GrowthRecipes.CanBuildMiniAlicePage,
-        getlimitedrecipecount = GrowthRecipes.GetMiniAlicePageRecipeCount,
-    }),
-    filters
-)
-
-AddRecipe2(
-    GrowthRecipes.ANALYSIS_ARMOR_UPGRADE_RECIPE,
-    { experience_ingredient(GrowthRecipes.ANALYSIS_ARMOR_UPGRADE_RECIPE) },
-    TECH.NONE,
-    kei_config({
-        atlas = "images/inventoryimages/kei_items.xml",
-        image = "kei_analysis_cd.tex",
-        product = GrowthRecipes.ANALYSIS_ARMOR_UPGRADE_RECIPE,
-        nounlock = true,
-        canbuild = GrowthRecipes.CanBuildAnalysisArmorUpgrade,
-        getlimitedrecipecount = GrowthRecipes.GetAnalysisArmorUpgradeRecipeCount,
     }),
     filters
 )

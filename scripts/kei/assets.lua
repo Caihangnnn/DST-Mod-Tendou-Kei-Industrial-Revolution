@@ -149,6 +149,7 @@ local ATLAS_ASSETS = {
     "images/inventoryimages/kei_genetic_analysis_station_dewbell",
     "images/inventoryimages/kei_data_miner_item_lightcore",
     "images/hud/kei_battery_tray",
+    "images/hud/kei_analyzer_tray",
     "images/inventoryimages/kei_plant_projector_heartwood",
     "images/inventoryimages/kei_rabbit_wheel_item_acornwheel",
     "images/inventoryimages/kei_generator_wood_item_smokecap",

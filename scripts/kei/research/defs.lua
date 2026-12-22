@@ -4,8 +4,8 @@ local Alice = require("kei/mini_alice")
 local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
 local CHARACTER_UPGRADE_ATLAS = "images/hud/kei_research_upgrades.xml"
 local TECH_CHARACTER_UPGRADES = {
-    { upgrade = "slots", prefab = "kei_protocol_slot_unlock", name = "插槽解锁", description = "解锁下一个协议槽。" },
-    { upgrade = "alice", prefab = "kei_mini_alice_page_unlock", name = "娇小爱丽丝升级", description = "为娇小爱丽丝解锁新的一页。" },
+    { upgrade = "slots", prefab = "kei_protocol_slot_unlock", name = "插槽解锁", description = "解锁下一个协议槽，并提高经验上限" },
+    { upgrade = "alice", prefab = "kei_mini_alice_page_unlock", name = "娇小爱丽丝升级", description = "为娇小爱丽丝解锁新的一页，增加14格储物空间" },
     { upgrade = "armor", prefab = "kei_analysis_armor_upgrade", name = "虚拟护甲升级", description = "提升头部和身体数据化装备的护甲继承率。" },
 }
 
@@ -182,7 +182,7 @@ local TECH_LEVELS = {
                 {
                     prefab = "kei_generator_petrol", name = "石油发电机",
                     atlas = TECH_ICON_ATLAS, image = "kei_generator_petrol.tex",
-                    description = "解锁石油发电机套件。将油井产出的石油装进燃料格，接线后可输出 800 W。",
+                    description = "解锁石油发电机。将油井产出的石油装进燃料格，接线后可输出 800 W。",
                     requirements = { "kei_research_center2", "kei_oil_well_item" },
                 },
             },
@@ -194,11 +194,8 @@ local TECH_LEVELS = {
                     requirements = { "kei_research_center2" },
                 },
                 {
-                    prefab = "kei_electrobank",
-                    atlas = TECH_ICON_ATLAS, image = "kei_electrobank.tex",
-                    requirements = { "kei_research_center2" },
-                },
-                {
+                    merged_recipes = { "kei_electrobank_charger_small_item", "kei_emptyelectrobank" },
+                    description = "同时解锁充电机和空的移动电池。接入电网后逐节充电。",
                     prefab = "kei_electrobank_charger_small_item", name = "移动电池充电机",
                     atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_electrobank_charger_small.tex",
                     requirements = { "kei_research_center2" },
@@ -336,7 +333,7 @@ local TECH_LEVELS = {
                     prefab = "kei_ore_reconstructor", name = "矿石重构",
                     atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_ore_reconstructor.tex",
                     merged_recipes = { "kei_ore_reconstructor", "kei_ore_scanner" },
-                    description = "解锁记录仪和重构台。800 W，每天一块。",
+                    description = "解锁记录仪和重构台。1600 W，每天一块。",
                     requirements = { "kei_research_space" },
                 },
             },
@@ -419,6 +416,7 @@ table.insert(TECH_LEVELS[1].right_rows, {
     },
     {
         id = "kei_sensors", prefab = "kei_sensor_light_item", name = "传感器",
+        requirements = { "kei_logic_wires_item" },
         atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_sensor_light.tex",
         description = "解锁光敏、时间、温度和周期传感器的制作配方。",
         merged_recipes = { "kei_sensor_light_item", "kei_sensor_time_item", "kei_sensor_temperature_item", "kei_sensor_cycle_item" },

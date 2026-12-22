@@ -294,6 +294,7 @@ end
 
 local function SavedResearchId(id)
     if type(id) ~= "string" or Research.Defs.NODES[id] then return id end
+    if id == "kei_electrobank" then return "kei_electrobank_charger_small_item" end
     if id == "kei_logic_not_item" then return "kei_logic_wires_item" end
     -- Older jobs used the base prefab or prefab:station. Empty configured
     -- tiers are skipped just as they are in the chart.

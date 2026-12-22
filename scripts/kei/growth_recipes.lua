@@ -2,8 +2,6 @@
 
 local ProtocolSlotUnlocks = require("kei/protocols/slot_unlocks")
 local ProtocolContainers = require("kei/protocols/containers")
-local MiniAlice = require("kei/mini_alice")
-local AnalysisArmorUpgrade = require("kei/protocols/analysis/armor_upgrade")
 local CombatProtocolDefs = require("kei/protocols/combat")
 
 local KEI_EXPERIENCE_INGREDIENT = "kei_experience"
@@ -26,11 +24,8 @@ end
 STRINGS.NAMES[string.upper(KEI_EXPERIENCE_INGREDIENT)] = "经验"
 
 local GrowthRecipes = {
-    SLOT_UNLOCK_RECIPE = "kei_protocol_slot_unlock",
     DEEP_IMPLANT_RECIPE = "kei_deep_implant",
     POTENTIAL_RECIPE = "kei_potential_activation",
-    MINI_ALICE_PAGE_RECIPE = "kei_mini_alice_page_unlock",
-    ANALYSIS_ARMOR_UPGRADE_RECIPE = AnalysisArmorUpgrade.RECIPE,
     PROTOCOL_CD_RECYCLE_RECIPE = "kei_protocol_cd_recycle",
 }
 
@@ -51,29 +46,10 @@ local function GetUnlockedSlots(builder)
 end
 
 function GrowthRecipes.GetExperienceCost(recname, experience, builder)
-    builder = builder or (experience ~= nil and experience.inst or nil)
-    local cost_per_slot = TUNING.KEI_EXPERIENCE_COST_PER_SLOT or 1000
-    local slot_count
-
-    if AnalysisArmorUpgrade.IsRecipe(recname) then
-        return AnalysisArmorUpgrade.GetExperienceCost(builder), false
-    elseif recname == GrowthRecipes.SLOT_UNLOCK_RECIPE then
-        slot_count = GetUnlockedSlots(builder)
-    elseif recname == GrowthRecipes.DEEP_IMPLANT_RECIPE
-        or recname == GrowthRecipes.POTENTIAL_RECIPE
-    then
-        slot_count = ProtocolSlotUnlocks.GetMaxSlots()
-    elseif recname == GrowthRecipes.MINI_ALICE_PAGE_RECIPE then
-        -- Kei starts with one Alice page. Each purchase unlocks the next
-        -- page, so the first costs 1000 and each following page costs one
-        -- additional 1000 experience.
-        return MiniAlice.GetUnlockedPages(builder)
-            * (TUNING.KEI_EXPERIENCE_COST_PER_SLOT or 1000), false
-    else
-        return 0, true
+    if recname == GrowthRecipes.DEEP_IMPLANT_RECIPE or recname == GrowthRecipes.POTENTIAL_RECIPE then
+        return ProtocolSlotUnlocks.GetMaxSlots() * (TUNING.KEI_EXPERIENCE_COST_PER_SLOT or 1000), true
     end
-
-    return math.max(0, slot_count * cost_per_slot), true
+    return 0, true
 end
 
 function GrowthRecipes.GetExperienceIngredientAmount(ingredient, builder)
@@ -200,46 +176,6 @@ local function IsKeiBuilder(builder)
     return builder ~= nil and builder:HasTag("kei")
 end
 
-function GrowthRecipes.CanBuildSlotUnlock(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return false
-    end
-    if GetUnlockedSlots(builder) >= ProtocolSlotUnlocks.GetMaxSlots() then
-        return false, "KEI_PROTOCOL_SLOTS_FULL"
-    end
-    if not GrowthRecipes.HasEnoughExperience(builder, GrowthRecipes.SLOT_UNLOCK_RECIPE) then
-        return false, "KEI_EXPERIENCE_NOT_FULL"
-    end
-    return true
-end
-
-function GrowthRecipes.CanBuildAnalysisArmorUpgrade(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return false
-    end
-
-    -- The protocol slot component exists only on the server. The crafting
-    -- screen runs this callback on the client too, so use the replicated
-    -- upgrade level rather than treating a missing server component as maxed.
-    if AnalysisArmorUpgrade.GetLevel(builder) >= AnalysisArmorUpgrade.MAX_LEVEL then
-        return false, "KEI_ANALYSIS_ARMOR_UPGRADE_MAX"
-    end
-    if not GrowthRecipes.HasEnoughExperience(builder, AnalysisArmorUpgrade.RECIPE) then
-        return false, "KEI_EXPERIENCE_NOT_ENOUGH"
-    end
-    return true
-end
-
-function GrowthRecipes.GetAnalysisArmorUpgradeRecipeCount(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return 0
-    end
-    return math.max(
-        0,
-        AnalysisArmorUpgrade.MAX_LEVEL - AnalysisArmorUpgrade.GetLevel(builder)
-    )
-end
-
 function GrowthRecipes.CanBuildDeepImplant(recipe, builder)
     if not IsKeiBuilder(builder) then
         return false
@@ -271,31 +207,6 @@ function GrowthRecipes.CanBuildPotential(recipe, builder)
         return false, "KEI_EXPERIENCE_NOT_FULL"
     end
     return true
-end
-
-function GrowthRecipes.CanBuildMiniAlicePage(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return false
-    end
-
-    if MiniAlice.GetUnlockedPages(builder) >= MiniAlice.GetMaxPages() then
-        return false, "KEI_MINI_ALICE_PAGES_FULL"
-    end
-    if not GrowthRecipes.HasEnoughExperience(builder, GrowthRecipes.MINI_ALICE_PAGE_RECIPE) then
-        return false, "KEI_EXPERIENCE_NOT_FULL"
-    end
-    return true
-end
-
-function GrowthRecipes.GetMiniAlicePageRecipeCount(recipe, builder)
-    if not IsKeiBuilder(builder) then
-        return 0
-    end
-
-    return math.max(
-        0,
-        MiniAlice.GetMaxPages() - MiniAlice.GetUnlockedPages(builder)
-    )
 end
 
 -- 协议槽中的 CD 不能通过普通配方材料系统表达，因此回收配方使用
@@ -395,12 +306,9 @@ function GrowthRecipes.CanBuildProtocolCDRecycle(recipe, builder)
 end
 
 function GrowthRecipes.IsGrowthRecipe(recname)
-    return recname == GrowthRecipes.SLOT_UNLOCK_RECIPE
-        or recname == GrowthRecipes.DEEP_IMPLANT_RECIPE
+    return recname == GrowthRecipes.DEEP_IMPLANT_RECIPE
         or recname == GrowthRecipes.POTENTIAL_RECIPE
-        or recname == GrowthRecipes.MINI_ALICE_PAGE_RECIPE
         or recname == GrowthRecipes.PROTOCOL_CD_RECYCLE_RECIPE
-        or AnalysisArmorUpgrade.IsRecipe(recname)
 end
 
 local function PrepareDirectBuild(builder, recname, pt, rotation, skin)
@@ -442,29 +350,6 @@ function GrowthRecipes.DoBuild(builder, recname, pt, rotation, skin)
 
     local experience = inst.components ~= nil and inst.components.kei_experience or nil
     local slots = inst.components ~= nil and inst.components.kei_protocolslots or nil
-    if AnalysisArmorUpgrade.IsRecipe(recname) then
-        if slots == nil then
-            return false, "KEI_ANALYSIS_ARMOR_UPGRADE_MAX"
-        end
-        local can_upgrade, upgrade_reason = slots:CanUpgradeAnalysisArmor()
-        if not can_upgrade then
-            return false, upgrade_reason
-        end
-
-        local spent, spend_reason = ConsumeConfiguredExperience(inst, recname)
-        if not spent then
-            return false, spend_reason
-        end
-
-        local upgraded, actual_reason = slots:UpgradeAnalysisArmor()
-        if not upgraded then
-            return false, actual_reason or upgrade_reason
-        end
-        if inst.components.talker ~= nil then
-            inst.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_ANALYSIS_ARMOR_UPGRADE)
-        end
-        return true
-    end
     if slots == nil then
         return false, "KEI_EXPERIENCE_NOT_FULL"
     end
@@ -493,23 +378,7 @@ function GrowthRecipes.DoBuild(builder, recname, pt, rotation, skin)
         return true
     end
 
-    if recname == GrowthRecipes.SLOT_UNLOCK_RECIPE then
-        if slots.unlocked_slots >= ProtocolSlotUnlocks.GetMaxSlots() then
-            return false, "KEI_PROTOCOL_SLOTS_FULL"
-        end
-        local spent, spend_reason = ConsumeConfiguredExperience(inst, recname)
-        if not spent then
-            return false, spend_reason
-        end
-        local unlocked, unlock_reason = slots:UnlockNextSlot()
-        if not unlocked then
-            return false, unlock_reason
-        end
-        if inst.components.talker ~= nil then
-            inst.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_PROTOCOL_UNLOCK)
-        end
-        return true
-    elseif recname == GrowthRecipes.DEEP_IMPLANT_RECIPE then
+    if recname == GrowthRecipes.DEEP_IMPLANT_RECIPE then
         if GetUnlockedSlots(inst) < ProtocolSlotUnlocks.GetMaxSlots() then
             return false, "KEI_PROTOCOL_SLOTS_NOT_FULL"
         end
@@ -540,25 +409,6 @@ function GrowthRecipes.DoBuild(builder, recname, pt, rotation, skin)
         experience:StartPotential(TUNING.KEI_POTENTIAL_DURATION or 240)
         if inst.components.talker ~= nil then
             inst.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_POTENTIAL)
-        end
-        return true
-    elseif recname == GrowthRecipes.MINI_ALICE_PAGE_RECIPE then
-        local can_unlock, unlock_reason = slots:CanUnlockMiniAlicePage()
-        if not can_unlock then
-            return false, unlock_reason
-        end
-
-        local spent, spend_reason = ConsumeConfiguredExperience(inst, recname)
-        if not spent then
-            return false, spend_reason
-        end
-
-        local unlocked, actual_reason = slots:UnlockMiniAlicePage()
-        if not unlocked then
-            return false, actual_reason or unlock_reason
-        end
-        if inst.components.talker ~= nil then
-            inst.components.talker:Say(STRINGS.CHARACTERS.KEI.ANNOUNCE_KEI_MINI_ALICE_PAGE_UNLOCK)
         end
         return true
     end

@@ -1383,20 +1383,23 @@ if not TheNet:IsDedicated() then
     -- Fit the 67-unit freshness meter inside the 56-unit inset. The silhouette
     -- and the original item icon share a scale, independent of the hit area.
     local INPUT_TILE_SCALE = 56 / 67
-    local function SetUpSilhouetteSlot(slot, texture, atlas)
+    local function SetUpTraySlot(slot, texture, atlas)
         slot.bgimage:SetSize(64, 64)
-        slot:SetBGImage2(atlas or GetInventoryItemAtlas(texture), texture, { 0, 0, 0, .56 })
-        local hint = slot.bgimage2
-        -- Custom inventory atlases include high-resolution disk artwork.
-        if atlas then hint:SetSize(63, 63) end
-        hint:SetScale(INPUT_TILE_SCALE)
-        hint:SetClickable(false)
+        local hint
+        if texture then
+            slot:SetBGImage2(atlas or GetInventoryItemAtlas(texture), texture, { 0, 0, 0, .56 })
+            hint = slot.bgimage2
+            -- Custom inventory atlases include high-resolution disk artwork.
+            if atlas then hint:SetSize(63, 63) end
+            hint:SetScale(INPUT_TILE_SCALE)
+            hint:SetClickable(false)
+        end
         local function UpdateTile(tile)
             if tile then
-                hint:Hide()
+                if hint then hint:Hide() end
                 if atlas and tile.image then tile.image:SetSize(63, 63) end
                 tile:SetBaseScale(INPUT_TILE_SCALE)
-            else
+            elseif hint then
                 hint:Show()
             end
         end
@@ -1497,9 +1500,9 @@ if not TheNet:IsDedicated() then
             local plate = MachineWidgets[container.prefab]
             if plate then
                 widget.bgimage:SetSize(plate.plate_width, plate.plate_height)
-                if plate.silhouettes then
-                    for i, texture in ipairs(plate.silhouettes) do
-                        SetUpSilhouetteSlot(widget.inv[i], texture, plate.slotbg[i].icon_atlas)
+                if not plate.labels then
+                    for i, bg in ipairs(plate.slotbg) do
+                        SetUpTraySlot(widget.inv[i], plate.silhouettes and plate.silhouettes[i], bg.icon_atlas)
                     end
                 else
                     local Text = require("widgets/text")

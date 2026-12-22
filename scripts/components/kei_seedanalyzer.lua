@@ -13,9 +13,21 @@ local SeedAnalyzer = Class(function(self, inst)
     self.pst_task = nil
     self.evaluatetask = nil
 
-    inst:ListenForEvent("itemget", function() self:QueueEvaluate() end)
-    inst:ListenForEvent("itemlose", function() self:QueueEvaluate() end)
-
+    local function changed() self:QueueEvaluate() end
+    inst:ListenForEvent("itemget", function(_, data)
+        if data.slot > 4 then
+            inst:ListenForEvent("stacksizechange", changed, data.item)
+        end
+        changed()
+    end)
+    inst:ListenForEvent("itemlose", function(_, data)
+        if data.slot > 4 then
+            inst:RemoveEventCallback("stacksizechange", changed, data.prev_item)
+        elseif data.slot == self.input then
+            self.input = nil
+        end
+        changed()
+    end)
     self:QueueEvaluate()
 end)
 
@@ -23,32 +35,33 @@ function SeedAnalyzer:GetDuration()
     return TUNING.KEI_GENETIC_ANALYSIS_DURATION or self.duration or 10
 end
 
-function SeedAnalyzer:CanAnalyze()
-    local container = self.inst.components.container
-    if container == nil then
-        return false
-    end
-    -- Rule: slot 1 must have an unanalyzed mutant seed
-    local item1 = container:GetItemInSlot(1)
-    if item1 == nil or not Mutations.IsSeed(item1)
-        or Mutations.GetMask(item1) == 0
-        or Mutations.IsIdentified(item1)
-    then
-        return false
-    end
-    -- Rule: slot 2 can receive output if empty or if it can stack with the analyzed seed
-    local item2 = container:GetItemInSlot(2)
-    if item2 ~= nil then
-        if item2.prefab ~= item1.prefab
-            or item2.components.stackable == nil
-            or item2.components.stackable:IsFull()
-            or Mutations.GetMask(item2) ~= Mutations.GetMask(item1)
-            or not Mutations.IsIdentified(item2)
-        then
-            return false
+local function FindOutput(container, slot)
+    local seed = container:GetItemInSlot(slot)
+    if not Mutations.IsSeed(seed) or Mutations.IsIdentified(seed) then return end
+    local mask = Mutations.GetMask(seed)
+    if mask == 0 then return end
+
+    local empty
+    for i = 5, 8 do
+        local result = container:GetItemInSlot(i)
+        if not result then
+            empty = empty or i
+        elseif result.prefab == seed.prefab and result.skinname == seed.skinname
+            and Mutations.GetMask(result) == mask
+            and Mutations.IsIdentified(result) and result.components.stackable
+            and not result.components.stackable:IsFull() then
+            return i
         end
     end
-    return true
+    return empty
+end
+
+function SeedAnalyzer:FindInput()
+    local container = self.inst.components.container
+    if not container then return end
+    for slot = 1, 4 do
+        if FindOutput(container, slot) then return slot end
+    end
 end
 
 function SeedAnalyzer:IsPowered()
@@ -57,7 +70,7 @@ function SeedAnalyzer:IsPowered()
 end
 
 function SeedAnalyzer:UpdatePowerDemand()
-    local demand = (self.working or self:CanAnalyze()) and self.power_demand or 0
+    local demand = (self.working or self:FindInput()) and self.power_demand or 0
     if self.inst.kei_power_consumption ~= demand then
         self.inst.kei_power_consumption = demand
         if TheWorld ~= nil and TheWorld.ismastersim then
@@ -79,8 +92,9 @@ function SeedAnalyzer:Evaluate()
     self:UpdatePowerDemand()
 
     if self.working then
-        if not self:CanAnalyze() then
+        if not self.input or not FindOutput(self.inst.components.container, self.input) then
             self:StopWorking()
+            self:QueueEvaluate()
             return
         end
         if not self:IsPowered() then
@@ -102,11 +116,8 @@ function SeedAnalyzer:Evaluate()
         if self.pst_task ~= nil then
             return
         end
-        if self:CanAnalyze() then
-            if self:IsPowered() then
-                self:StartWorking()
-            end
-        end
+        local input = self:FindInput()
+        if input and self:IsPowered() then self:StartWorking(input) end
     end
 end
 
@@ -115,19 +126,9 @@ function SeedAnalyzer:OnPowerStateChanged(powered)
     self:QueueEvaluate()
 end
 
-function SeedAnalyzer:StartWorking()
-    if self.working then
-        return
-    end
-
-    local container = self.inst.components.container
-    if container ~= nil and container:IsOpen() then
-        container:Close()
-    end
-    if container ~= nil then
-        container.canbeopened = false
-    end
-
+function SeedAnalyzer:StartWorking(input)
+    if self.working then return end
+    self.input = input
     self.working = true
     self.paused = false
     self.duration = self:GetDuration()
@@ -187,60 +188,39 @@ function SeedAnalyzer:Complete()
         self:Pause()
         return
     end
-    self.task = nil
-    self.working = false
-    self.paused = false
-    self.remaining = nil
-    self.deadline = nil
-
+    -- LongUpdate can finish a cycle before its scheduled callback.
+    if self.task then
+        self.task:Cancel()
+        self.task = nil
+    end
     local container = self.inst.components.container
-    local item1 = container ~= nil and container:GetItemInSlot(1) or nil
-    if item1 ~= nil then
-        local seed
-        if item1.components.stackable ~= nil and item1.components.stackable:IsStack() then
-            seed = item1.components.stackable:Get(1)
-        else
-            seed = container:RemoveItemBySlot(1)
-        end
-        if seed ~= nil then
-            if seed.components.kei_cropmutation ~= nil then
-                seed.components.kei_cropmutation:Identify()
-            end
-            self.inst._kei_inserting_output = true
-            local success = container:GiveItem(seed, 2, nil, false)
-            self.inst._kei_inserting_output = nil
+    local slot = self.input
+    local output = slot and FindOutput(container, slot)
+    if output then
+        local item = container:GetItemInSlot(slot)
+        local stack = item.components.stackable
+        local seed = stack and stack:IsStack() and stack:Get(1) or container:RemoveItemBySlot(slot)
+        if seed then
+            seed.components.kei_cropmutation:Identify()
+            container.kei_storing_output = true
+            local success = container:GiveItem(seed, output, nil, false)
+            container.kei_storing_output = nil
             if not success and seed:IsValid() then
-                local x, y, z = self.inst.Transform:GetWorldPosition()
-                seed.Transform:SetPosition(x, y, z)
-                if seed.components.inventoryitem ~= nil then
-                    seed.components.inventoryitem:OnDropped(true, 0.5)
-                end
+                seed.Transform:SetPosition(self.inst.Transform:GetWorldPosition())
+                seed.components.inventoryitem:OnDropped(true, 0.5)
             end
         end
     end
 
-    -- Continue analyzing the next seed in slot 1 if conditions are still met
-    if self:CanAnalyze() and self:IsPowered() then
-        self.duration = self:GetDuration()
-        self.remaining = self.duration
-        self.deadline = GetTime() + self.remaining
-        if self.task ~= nil then
-            self.task:Cancel()
-        end
-        self.task = self.inst:DoTaskInTime(self.remaining, function()
-            self.task = nil
-            self:Complete()
-        end)
-        self:UpdatePowerDemand()
+    self.input = self:FindInput()
+    if self.input and self:IsPowered() then
+        self.remaining = self:GetDuration()
+        self:Evaluate()
         return
     end
-
-    self.task = nil
     self.working = false
-    self.paused = false
     self.remaining = nil
     self.deadline = nil
-
     self:UpdatePowerDemand()
 
     self.inst.AnimState:PlayAnimation("working_pst")
@@ -252,9 +232,6 @@ function SeedAnalyzer:Complete()
     end
     self.pst_task = self.inst:DoTaskInTime(pst_len, function()
         self.pst_task = nil
-        if container ~= nil then
-            container.canbeopened = true
-        end
         self:Evaluate()
     end)
 end
@@ -273,10 +250,7 @@ function SeedAnalyzer:StopWorking()
     self.remaining = nil
     self.deadline = nil
 
-    local container = self.inst.components.container
-    if container ~= nil then
-        container.canbeopened = true
-    end
+    self.input = nil
     self.inst.AnimState:Resume()
     self.inst.AnimState:PlayAnimation("on", true)
     self:UpdatePowerDemand()
@@ -307,8 +281,9 @@ end
 
 function SeedAnalyzer:OnSave()
     local data = {}
-    if self.working then
+    if self.working and self.input then
         data.working = true
+        data.input = self.input
         local remaining = self.remaining
         if not self.paused and self.deadline ~= nil then
             remaining = math.max(0.1, self.deadline - GetTime())
@@ -325,9 +300,7 @@ function SeedAnalyzer:OnLoad(data)
         self.duration = self:GetDuration()
         self.remaining = math.max(0.1, math.min(self.duration, data.remaining or self.duration))
         self.paused = data.paused == true
-        if self.inst.components.container ~= nil then
-            self.inst.components.container.canbeopened = false
-        end
+        self.input = data.input or 1
         self.inst.AnimState:PlayAnimation("working_loop", true)
         if self.paused then
             self.inst.AnimState:Pause()

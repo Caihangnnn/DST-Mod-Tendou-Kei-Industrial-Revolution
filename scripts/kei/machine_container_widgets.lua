@@ -89,6 +89,25 @@ local function DiscPressTray()
     }
 end
 
+local function AnalyzerTray()
+    local atlas = "images/hud/kei_battery_tray.xml"
+    local input = { atlas = atlas, image = "input.tex" }
+    local output = { atlas = atlas, image = "output.tex" }
+    return {
+        bgatlas = "images/hud/kei_analyzer_tray.xml", bgimage = "tray.tex",
+        slotpos = {
+            Vector3(-148, 41, 0), Vector3(-66, 41, 0),
+            Vector3(-148, -41, 0), Vector3(-66, -41, 0),
+            Vector3(66, 41, 0), Vector3(148, 41, 0),
+            Vector3(66, -41, 0), Vector3(148, -41, 0),
+        },
+        slotbg = { input, input, input, input, output, output, output, output },
+        slotscale = 1.1, slothighlightscale = 1.19,
+        pos = Vector3(0, 200, 0), side_align_tip = 212,
+        plate_width = 408, plate_height = 192, roof = Vector3(0, -220, 0),
+    }
+end
+
 return {
     kei_battery_synth = {
         bgatlas = "images/hud/kei_battery_tray.xml", bgimage = "tray.tex",
@@ -109,19 +128,5 @@ return {
     kei_fanice = InputTray("fan", Vector3(12, -200, 0), { "ice.tex", "oceanfish_medium_8_inv.tex" }),
     kei_electrobank_charger_small = BatteryTray("charger", -9.5, -233.75),
     kei_electrobank_discharger_large = BatteryTray("discharger", 5.75, -227.75),
-    kei_genetic_analysis_station = {
-        bgatlas = ATLAS,
-        bgimage = "analyzer.tex",
-        slotpos = { Vector3(-71, 28, 0), Vector3(-71, -65, 0) },
-        slotbg = { PORT, PORT },
-        slotscale = 1,
-        slothighlightscale = 1.10,
-        pos = Vector3(0, 112, 0),
-        side_align_tip = 288 / 2 + 8,
-        plate_width = 288,
-        plate_height = 312,
-        label_x = 44,
-        labels = { "待分析种子", "已分析种子" },
-        roof = Vector3(0, -220, 0),
-    },
+    kei_genetic_analysis_station = AnalyzerTray(),
 }

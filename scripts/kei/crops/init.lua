@@ -14,19 +14,17 @@ containers.params.kei_genetic_analysis_station = {
 }
 
 function containers.params.kei_genetic_analysis_station.itemtestfn(container, item, slot)
-    if slot == 1 then
-        return item ~= nil and Mutations.IsSeed(item)
-            and Mutations.GetMask(item) > 0
-            and not Mutations.IsIdentified(item)
-    elseif slot == 2 then
-        return container.inst ~= nil and container.inst._kei_inserting_output == true
-            and item ~= nil and Mutations.IsSeed(item) and Mutations.IsIdentified(item)
-    elseif slot == nil then
-        return item ~= nil and Mutations.IsSeed(item)
-            and Mutations.GetMask(item) > 0
-            and not Mutations.IsIdentified(item)
+    if not Mutations.IsSeed(item) or Mutations.GetMask(item) == 0 then return false end
+    if slot and slot > 4 then
+        return slot <= 8 and container.kei_storing_output == true and Mutations.IsIdentified(item)
     end
-    return false
+    if Mutations.IsIdentified(item) then return false end
+    if not slot then return true end
+    -- Quick transfer selects the first slot whose test passes, even when occupied.
+    local current = container:GetItemInSlot(slot)
+    if not current or current == item then return true end
+    local stack = current.replica.stackable
+    return stack ~= nil and not stack:IsFull() and stack:CanStackWith(item)
 end
 
 local function InstallPlant(inst)

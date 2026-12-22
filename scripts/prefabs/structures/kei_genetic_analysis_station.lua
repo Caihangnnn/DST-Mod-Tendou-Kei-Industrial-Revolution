@@ -58,17 +58,12 @@ local function GetStatus(inst)
         end
     end
     local container = inst.components.container
-    if container ~= nil and container:GetItemInSlot(2) ~= nil then
-        return "DONE"
+    for slot = 5, 8 do
+        if container:GetItemInSlot(slot) then return "DONE" end
     end
-    if analyzer ~= nil and not analyzer:IsPowered() and container ~= nil and container:GetItemInSlot(1) ~= nil then
-        return "NO_POWER"
-    end
-    if container ~= nil and container:GetItemInSlot(1) ~= nil then
-        return "WAITING"
-    end
-    if analyzer ~= nil and not analyzer:IsPowered() then
-        return "NO_POWER"
+    if analyzer and not analyzer:IsPowered() then return "NO_POWER" end
+    for slot = 1, 4 do
+        if container:GetItemInSlot(slot) then return "WAITING" end
     end
     return "GENERIC"
 end
@@ -161,6 +156,7 @@ local function fn()
     inst:AddComponent("container")
     inst.components.container:WidgetSetup("kei_genetic_analysis_station")
 
+    require("kei/power/output_slot").AllowInternalWrites(inst.components.container)
     inst:AddComponent("kei_seedanalyzer")
 
     inst:AddComponent("lootdropper")
@@ -186,16 +182,18 @@ local function fn()
     end
 
     inst.OnSave = function(entity, data)
+        data.analyzer_slots = 8
         Skin.Save(entity, data)
         return Power.SaveConnections(entity, data)
     end
-    -- Container:OnLoad restores saved stacks through GiveItem. Slot 2
-    -- accepts identified seeds only during a machine write or a restore.
-    inst.OnPreLoad = function(entity)
-        entity._kei_inserting_output = true
+    inst.OnPreLoad = function(entity, data)
+        -- Legacy two-slot saves put the finished stack in today's second input.
+        local items = data and data.container and data.container.items
+        if items and not data.analyzer_slots and items[2] and not items[5] then
+            items[5], items[2] = items[2], nil
+        end
     end
     inst.OnLoad = function(entity, data)
-        entity._kei_inserting_output = nil
         Skin.Load(entity, data)
     end
 

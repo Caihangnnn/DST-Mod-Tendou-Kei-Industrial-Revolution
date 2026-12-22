@@ -1,0 +1,6 @@
+<Atlas>
+  <Texture filename="kei_analyzer_tray.tex" />
+  <Elements>
+    <Element name="tray.tex" u1="0" u2="0.796875" v1="0.25" v2="1" />
+  </Elements>
+</Atlas>

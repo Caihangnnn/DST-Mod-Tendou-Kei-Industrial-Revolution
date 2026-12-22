@@ -193,7 +193,7 @@ configuration_options = {
     {
         name = "KEI_MINI_ALICE_MAX_PAGES",
         label = "娇小爱丽丝最大页数",
-        hover = "设置娇小爱丽丝最多可以通过扩容配方解锁的页数，默认6页，最高10页，每次扩容消耗1000点经验值。",
+        hover = "通过研究扩容，默认最多6页，最高10页。每次需要已解锁页数 × 1000 点经验，经验上限取决于协议槽数。",
         options = {
             { description = "1", data = 1 },
             { description = "2", data = 2 },

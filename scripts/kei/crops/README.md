@@ -46,11 +46,12 @@ Unidentified seeds can still be planted and all their traits take effect.
 Only seeds with identical traits AND identification state can stack. Splitting,
 planting and saving preserve both values; ordinary seeds cannot absorb mutations.
 
-kei_genetic_analysis_station is crafted in the Power crafting tab, unlocked by default
-(TECH.NONE, nounlock = true) using 4 boards, 2 cut stone and 2 electrical doodads.
-It accepts one mutant seed in its container and analyzes it automatically in 10 seconds,
-even with the container closed. Analysis progress survives saves. Removing a seed cancels its
-analysis; hammering the analyzer returns its contents. The recipe uses kei_genetic_analysis_station.tex
+The T1 plant analyzer costs 1 data disk or 4 seeds, 2 petals and 2 evil petals to research.
+Build it with 2 red, 2 green and 2 blue caps plus 4 boards. Slots 1–4 accept unknown
+mutant seeds. Slots 5–8 hold identified seeds. One seed is analyzed at a time
+(10 seconds by default), skipping inputs with no compatible output space.
+The container stays open during analysis. Removing the active stack cancels its
+progress. Saving preserves progress and hammering returns the contents. The recipe uses kei_genetic_analysis_station.tex
 from images/inventoryimages/kei_items_ir.xml, and the structure uses anim/kei_genetic_analysis_station.zip directly.
 
 ## Other-mod integration

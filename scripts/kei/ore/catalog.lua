@@ -1,6 +1,6 @@
 -- A sample is a catalogue key, never an entity save record or a loot table.
 -- Only registered, mineable world objects may be used as a source.
-local Ore = { POWER = 800 }
+local Ore = { POWER = 1600 }
 local samples, sources = {}, {}
 
 local function Define(id, prefab, name, bank, build, anim)

@@ -1929,7 +1929,6 @@ function TechPage:SelectTechNode(node)
     local point,def = node.point,node.point.def
     self.detail_icon:KillAllChildren()
     AddResearchIcon(self.detail_icon,def,48)
-    SetDetailText(self.detail_name, node.tech_name, SUMMARY_WIDTH, 31)
     local key = def.prefab:upper()
     local description=def.description or (point.lab and STRINGS.CHARACTERS.GENERIC.DESCRIBE[key]) or STRINGS.RECIPE_DESC[key]
     self.detail_description:ResetRegionSize()
@@ -1939,10 +1938,8 @@ function TechPage:SelectTechNode(node)
     self.detail_description:SetPosition(SUMMARY_LEFT + SUMMARY_WIDTH / 2, cost and 10 or 3)
     self.detail_description:SetRegionSize(SUMMARY_WIDTH, cost and 20 or 39)
     SetDetailText(self.material_cost, cost and ("材料：" .. cost) or "", SUMMARY_WIDTH, 21)
-    Skin.Hint(self.research_button, cost and ("娇小爱丽丝：" .. cost) or nil)
-    if def.disk_cost then
-        Skin.Hint(self.disk_button, string.format("从娇小爱丽丝消耗 %d 张数据磁盘，替代本次全部材料", def.disk_cost))
-    end
+    self.research_materials = cost
+    self.research_title = nil
     self:ShowResearchFacts(point)
     self:RefreshResearch()
 end
@@ -1976,6 +1973,21 @@ function TechPage:RefreshResearch()
     local progress = state.progress ~= nil and state.progress[node.tech_id] or 0
     local started = state.progress ~= nil and state.progress[node.tech_id] ~= nil
     local needs_payment = def.materials and next(def.materials) and not complete and not started and not active
+    local xp, full = ResearchMaterials.ExperienceCost(self.owner, def)
+    local title = node.tech_name
+    if xp and not complete then
+        title = title .. (started and " · 已支付" or string.format(full and " · 经验 %d（须满）" or " · 经验 %d", xp))
+    end
+    if self.research_title ~= title then
+        self.research_title = title
+        SetDetailText(self.detail_name, title, SUMMARY_WIDTH, 31)
+        local extra = xp and not started and not complete and string.format("，另需 %d 点经验", xp) or ""
+        local cost = self.research_materials
+        Skin.Hint(self.research_button, needs_payment and ("娇小爱丽丝：" .. cost .. extra) or nil)
+        if def.disk_cost then
+            Skin.Hint(self.disk_button, string.format("消耗 %d 张数据磁盘替代材料", def.disk_cost) .. extra)
+        end
+    end
     local choose_payment = needs_payment and def.disk_cost ~= nil
     if choose_payment then
         self.disk_button:Show()
