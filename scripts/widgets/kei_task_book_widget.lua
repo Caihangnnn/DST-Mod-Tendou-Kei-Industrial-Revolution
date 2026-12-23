@@ -1,3 +1,4 @@
+local TextButton = require "widgets/textbutton"
 local ImageButton = require "widgets/imagebutton"
 local Image = require "widgets/image"
 local Widget = require "widgets/widget"
@@ -929,7 +930,20 @@ local TaskPage = Class(Widget, function(self, owner)
         self.priority_spinners[index] = spinner
     end
 
-    SettingsText("天童凯伊反馈 QQ 群  711300573", 15, -190, -170, 380, Skin.muted, ANCHOR_MIDDLE)
+    SettingsText("天童凯伊反馈 QQ 群  711300573", 15, -190, -170, 260, Skin.muted, ANCHOR_MIDDLE)
+    local wiki = settings:AddChild(TextButton("KeiWikiLink"))
+    wiki:SetFont(Skin.Font(NEWFONT))
+    wiki:SetTextSize(17)
+    wiki:SetTextColour(Skin.accent)
+    wiki:SetTextFocusColour(Skin.ink)
+    wiki:SetText("模组 Wiki")
+    wiki:SetPosition(123, -170)
+    wiki.image:SetSize(104, 28)
+    StatusArt(wiki, "rule", 78, 2, 0, -10)
+    Skin.Hint(wiki, "打开天童柯伊 Wiki 首页")
+    wiki:SetOnClick(function()
+        VisitURL("https://caihangnnn.github.io/Tendou-Kei-Wiki/index.html")
+    end)
 
     -- 明细保留完整算式，合计独立对齐，长算式不会挤压结果。
     local function AddStatusValue(icon, label, y)
@@ -1498,7 +1512,6 @@ end
 local Research = require("kei/research/manager")
 local ResearchMaterials = require("kei/research/materials")
 local LayoutResearchChart = require("kei/research/chart_layout")
-local TextButton = require("widgets/textbutton")
 local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
 local TREE_ATLAS = "images/hud/kei_research_tree.xml"
 local VIEW_W, VIEW_H, VIEW_Y = 810, 348, 61
