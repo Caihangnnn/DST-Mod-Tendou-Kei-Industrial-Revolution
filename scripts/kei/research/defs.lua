@@ -320,7 +320,7 @@ local TECH_LEVELS = {
                 {
                     prefab = "kei_sky_field", name = "天穹力场", recipe = "kei_sky_field_item",
                     atlas = "images/inventoryimages/kei_items_ir.xml", image = "kei_sky_field.tex",
-                    description = "600 W，半径 5.5 块地皮。地表防雨、月雹和过热，洞穴防酸雨和落石。",
+                    description = "600 W，半径 5.5 块地皮。地表挡雨和月雹，防过热和夏季自燃，洞穴防酸雨和落石。",
                     requirements = { "kei_research_space" },
                 },
                 {

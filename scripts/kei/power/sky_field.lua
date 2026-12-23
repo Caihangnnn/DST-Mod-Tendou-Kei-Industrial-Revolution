@@ -168,11 +168,14 @@ local function StopProtection(inst)
         inst._sky_task:Cancel()
         inst._sky_task = nil
     end
+    inst:RemoveTag("shadecanopysmall")
     inst.components.raindome:Disable()
 end
 
 local function StartProtection(inst)
     local dome = inst.components.raindome
+    -- Vanilla wildfires checks this tag using the same radius as the dome.
+    if not TheWorld:HasTag("cave") then inst:AddTag("shadecanopysmall") end
     dome:Enable()
     dome.delay = 0
     dome:OnUpdate(0)
@@ -341,7 +344,7 @@ end
 
 function SKY.Describe(inst)
     local status = inst._kei_powered:value() and "屏障已展开" or "屏障已收起"
-    local effect = TheWorld:HasTag("cave") and "阻挡酸雨和落石" or "阻挡雨水、月雹，防止过热"
+    local effect = TheWorld:HasTag("cave") and "阻挡酸雨和落石" or "阻挡雨水和月雹，防过热和夏季自燃"
     return status .. " · 半径 5.5 块地皮\n" .. effect
 end
 
