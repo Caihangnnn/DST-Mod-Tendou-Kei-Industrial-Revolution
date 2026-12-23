@@ -1,6 +1,6 @@
 local OutputSlot = require("kei/power/output_slot")
 local Power = require("kei/power/system")
-local SECONDS_PER_OIL = 60
+local SECONDS_PER_OIL = 120
 local METER_STEPS = 30
 local SNAP_DISTANCE = 1.8
 local FISSURE_TAGS = { "kei_oil_fissure" }

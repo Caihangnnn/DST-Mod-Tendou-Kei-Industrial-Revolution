@@ -1119,7 +1119,7 @@ local prefabs = {
             shadow_size = { 2.1, 1.1 },
             idle_animation = "on", work_animation = "working_loop",
             work_pre_animation = "working_pre", work_post_animation = "working_pst",
-            slot_fuel = "kei_crude_oil", fuel_capacity = 120, initial_fuel = 0, fuel_rate = 1,
+            slot_fuel = "kei_crude_oil", fuel_capacity = 480, initial_fuel = 0, fuel_rate = 1,
             update_fuel_meter = UpdatePetrolMeter,
         }),
     DeviceSkin.MakePrefab(DeviceSkin.PETROL.DEVICE, DeviceSkin.PETROL.BUILD),

@@ -177,7 +177,7 @@ local TECH_LEVELS = {
                 {
                     prefab = "kei_oil_well_item", name = "油井",
                     atlas = TECH_ICON_ATLAS, image = "kei_geyser_oil_cap.tex",
-                    description = "架在地下梦魇裂缝上，阻止该处生成绝望石矿苗。耗电 240 W，每通电 60 秒产出 1 份石油。",
+                    description = "架在地下梦魇裂缝上，阻止该处生成绝望石矿苗。耗电 240 W，每通电 120 秒产出 1 份石油。",
                 },
                 {
                     prefab = "kei_generator_petrol", name = "石油发电机",

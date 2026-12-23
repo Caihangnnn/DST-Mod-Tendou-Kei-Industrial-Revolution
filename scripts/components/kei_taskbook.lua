@@ -6,8 +6,8 @@ local TASK_MILESTONE_GIFTS = {
     -- count 是该颜色礼盒的重复奖励间隔，而不是一次性的绝对里程碑。
     { count = 5, prefab = "kei_blank_cd_random" },
     { count = 10, prefab = "kei_combat_cd_blue_random" },
-    { count = 15, prefab = "kei_combat_cd_golden_random" },
-    { count = 30, prefab = "kei_combat_cd_purple_random" },
+    { count = 20, prefab = "kei_combat_cd_golden_random" },
+    { count = 40, prefab = "kei_combat_cd_purple_random" },
 }
 
 local TASK_REFUSAL_GIFTS = {

@@ -26,10 +26,10 @@ end
 local KEI_SKIN_OPTIONS = {
     { skin = "kei_none", name = "新生" },
     { skin = "kei_skin_decagrammaton", name = "十字神名" },
-    { skin = "kei_skin_rulutieh", name = "露露缇耶" },
-    { skin = "kei_skin_whalemaid", name = "DS娘" },
-    { skin = "kei_skin_izumi_konata", name = "泉此方" },
-    { skin = "kei_skin_suzumiya_haruhi", name = "凉宫春日" },
+    { skin = "kei_skin_rulutieh", name = "露露缇耶（AI）" },
+    { skin = "kei_skin_whalemaid", name = "DS娘（AI）" },
+    { skin = "kei_skin_izumi_konata", name = "泉此方（AI）" },
+    { skin = "kei_skin_suzumiya_haruhi", name = "凉宫春日（AI）" },
 }
 local KEI_SKIN_INDEX = {}
 for index, option in ipairs(KEI_SKIN_OPTIONS) do

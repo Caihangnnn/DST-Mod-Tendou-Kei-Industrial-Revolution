@@ -419,3 +419,25 @@ end
 
 AddDormantPreviewState("kei_dormant_poweroff", true)
 AddDormantPreviewState("kei_dormant_poweron", false)
+
+-- 休眠时仅将移速乘为 0 仍会触发 SGwilson/SGwilson_client 的 locomote 进入跑步并播放脚步声；
+-- 在顶层 locomote 事件中拦截休眠态，彻底禁止踏步与脚步音效。
+for _, sg_name in ipairs({ "wilson", "wilson_client" }) do
+    AddStategraphPostInit(sg_name, function(sg)
+        local locomote = sg.events ~= nil and sg.events.locomote or nil
+        if locomote == nil or locomote.fn == nil or locomote._kei_dormant_patched then
+            return
+        end
+        locomote._kei_dormant_patched = true
+        local old_fn = locomote.fn
+        locomote.fn = function(inst, data, ...)
+            if inst ~= nil and inst:HasTag("kei_dormant") then
+                if inst.components.locomotor ~= nil then
+                    inst.components.locomotor:Stop()
+                end
+                return
+            end
+            return old_fn(inst, data, ...)
+        end
+    end)
+end

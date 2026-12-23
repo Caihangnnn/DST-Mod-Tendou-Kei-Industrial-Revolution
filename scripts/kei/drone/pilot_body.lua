@@ -30,6 +30,9 @@ function PilotBody.Stop(owner)
     owner.components.health:SetInvincible(session.was_invincible)
     if owner.components.drownable then owner.components.drownable.enabled = session.drownable end
     for _, tag in ipairs(session.added_tags) do owner:RemoveTag(tag) end
+    if owner.components.talker then
+        owner.components.talker:StopIgnoringAll("kei_rotor_pilot")
+    end
     owner:Show()
     if session.body:IsValid() then
         session.body:Remove()
@@ -79,6 +82,10 @@ function PilotBody.Start(owner)
     if owner.components.drownable then
         session.drownable = owner.components.drownable.enabled
         owner.components.drownable.enabled = false
+    end
+    if owner.components.talker then
+        owner.components.talker:IgnoreAll("kei_rotor_pilot")
+        owner.components.talker:ShutUp()
     end
     owner:Hide()
     owner.components.combat:SetTarget(nil)
