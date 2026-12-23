@@ -76,7 +76,9 @@ end
 function KeiProtocolSidebar:RefreshPosition()
     self:SetPosition(self:GetAnchorPosition())
     -- Real ContainerWidgets are siblings; keep this frame underneath them.
-    self:MoveToBack()
+    if self:GetParent() ~= nil then
+        self:MoveToBack()
+    end
     self:UpdateSlotLayout()
 end
 

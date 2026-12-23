@@ -5,7 +5,7 @@ local TECH_ICON_ATLAS = "images/inventoryimages/kei_items_ir.xml"
 local CHARACTER_UPGRADE_ATLAS = "images/hud/kei_research_upgrades.xml"
 local TECH_CHARACTER_UPGRADES = {
     { upgrade = "slots", prefab = "kei_protocol_slot_unlock", name = "插槽解锁", description = "解锁下一个协议槽，并提高经验上限" },
-    { upgrade = "alice", prefab = "kei_mini_alice_page_unlock", name = "娇小爱丽丝升级", description = "为娇小爱丽丝解锁新的一页，增加14格储物空间" },
+    { upgrade = "alice", prefab = "kei_mini_alice_page_unlock", name = "娇小爱丽丝升级", description = "每页增加14格储物空间，满级解锁永久保鲜。" },
     { upgrade = "armor", prefab = "kei_analysis_armor_upgrade", name = "虚拟护甲升级", description = "提升头部和身体数据化装备的护甲继承率。" },
 }
 

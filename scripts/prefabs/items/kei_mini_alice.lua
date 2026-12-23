@@ -1,3 +1,5 @@
+local MiniAlice = require("kei/mini_alice")
+
 local assets = {
     Asset("ANIM", "anim/kei_items.zip"),
     Asset("ATLAS", "images/inventoryimages/kei_mini_alice.xml"),
@@ -131,7 +133,10 @@ local function fn()
     AllowParallelProtocolSlotOpen(inst.components.container)
 
     inst:AddComponent("preserver")
-    inst.components.preserver:SetPerishRateMultiplier(0)
+    inst.components.preserver:SetPerishRateMultiplier(function(alice)
+        local owner = alice.components.inventoryitem:GetGrandOwner()
+        return owner ~= nil and MiniAlice.GetUnlockedPages(owner) >= MiniAlice.GetMaxPages() and 0 or 1
+    end)
 
     RefreshAliceIcon(inst)
     return inst
