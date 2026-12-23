@@ -528,11 +528,11 @@ local function AddLifeSpellRecipe(protocol, cost)
     )
 end
 
-AddLifeSpellRecipe("fish_call", TUNING.KEI_LIFE_FISH_CALL_EXPERIENCE_COST or 50)
+AddLifeSpellRecipe("fish_call", TUNING.KEI_LIFE_FISH_CALL_EXPERIENCE_COST or 100)
 AddLifeSpellRecipe("fullmoon_recipe", TUNING.KEI_LIFE_FULLMOON_EXPERIENCE_COST or 100)
 AddLifeSpellRecipe("newmoon_recipe", TUNING.KEI_LIFE_NEWMOON_EXPERIENCE_COST or 100)
-AddLifeSpellRecipe("ripen", TUNING.KEI_LIFE_RIPEN_EXPERIENCE_COST or 50)
-AddLifeSpellRecipe("weather", TUNING.KEI_LIFE_WEATHER_EXPERIENCE_COST or 50)
+AddLifeSpellRecipe("ripen", TUNING.KEI_LIFE_RIPEN_EXPERIENCE_COST or 100)
+AddLifeSpellRecipe("weather", TUNING.KEI_LIFE_WEATHER_EXPERIENCE_COST or 100)
 -- 凯伊单独制作便携发电机。
 AddCharacterRecipe(
     "kei_portable_generator",

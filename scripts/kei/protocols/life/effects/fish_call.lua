@@ -6,7 +6,7 @@ local RecipeUnlocks = require("kei/protocols/life/recipe_unlocks")
 
 local PROTOCOL = "fish_call"
 local RECIPE = "kei_fish_call_spell"
-local EXPERIENCE_COST = TUNING.KEI_LIFE_FISH_CALL_EXPERIENCE_COST or 50
+local EXPERIENCE_COST = TUNING.KEI_LIFE_FISH_CALL_EXPERIENCE_COST or 100
 local POND_MAX_WAIT = 2
 local OCEAN_HOOK_RADIUS = 20
 local FISH_SPAWN_OFFSET = 10

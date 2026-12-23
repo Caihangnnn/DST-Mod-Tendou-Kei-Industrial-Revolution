@@ -6,7 +6,7 @@ local RecipeUnlocks = require("kei/protocols/life/recipe_unlocks")
 
 local PROTOCOL = "ripen"
 local RECIPE = "kei_ripen_spell"
-local EXPERIENCE_COST = TUNING.KEI_LIFE_RIPEN_EXPERIENCE_COST or 50
+local EXPERIENCE_COST = TUNING.KEI_LIFE_RIPEN_EXPERIENCE_COST or 100
 local GROW_TIMER_NAME = "grow"
 local RIPEN_CANT_TAGS = { "INLIMBO", "FX", "player", "playerghost", "stump", "withered", "barren" }
 

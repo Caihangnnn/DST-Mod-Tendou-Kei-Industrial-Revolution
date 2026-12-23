@@ -6,7 +6,7 @@ local RecipeUnlocks = require("kei/protocols/life/recipe_unlocks")
 
 local PROTOCOL = "weather"
 local RECIPE = "kei_weather_spell"
-local EXPERIENCE_COST = TUNING.KEI_LIFE_WEATHER_EXPERIENCE_COST or 50
+local EXPERIENCE_COST = TUNING.KEI_LIFE_WEATHER_EXPERIENCE_COST or 100
 
 local function AddRecipeToBuilder(inst)
     RecipeUnlocks.Enable(inst, PROTOCOL, RECIPE)
