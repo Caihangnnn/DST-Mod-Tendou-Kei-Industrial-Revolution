@@ -247,6 +247,12 @@ local TECH_LEVELS = {
                     description = "400 W。在高空拦截半径 8 块地皮内的陨石，保留可拾取的碎片。",
                     requirements = { "kei_research_center2" },
                 },
+                {
+                    prefab = "krr_depot", name = "拾遗充电站",
+                    atlas = "images/inventoryimages/krr_depot.xml", image = "krr_depot.tex",
+                    description = "派拾遗号归箱、采矿、伐木、清桩和补种。",
+                    requirements = { "kei_research_center2" },
+                },
             },
         },
     },

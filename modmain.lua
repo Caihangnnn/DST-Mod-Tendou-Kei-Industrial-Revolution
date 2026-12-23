@@ -21,5 +21,7 @@ modimport("scripts/kei/sounds.lua")
 modimport("scripts/kei/config.lua")
 modimport("scripts/kei/hooks/init.lua")
 modimport("scripts/kei/init.lua")
+table.insert(PrefabFiles, "krr_depot")
+modimport("scripts/krr/init.lua")
 
 AddModCharacter(char_prefab, "FEMALE")

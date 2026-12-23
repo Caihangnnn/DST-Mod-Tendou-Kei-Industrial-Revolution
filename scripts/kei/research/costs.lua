@@ -49,6 +49,7 @@ return {
     kei_salt_lure = { disks = 1, materials = { beefalowool = 2, lightninggoathorn = 1, manrabbit_tail = 2 } },
     kei_meat_lure = { disks = 1, materials = { monstermeat = 2, meat = 2, smallmeat = 2 } },
     kei_meteor_cannon = { disks = 4, materials = { purplegem = 1, transistor = 2, moonrocknugget = 4 } },
+    krr_depot = { disks = 2, materials = { wagpunk_bits = 4, redgem = 1, thulecite = 3 } },
 
     -- Tier 3
     kei_rotor_upgrade_mobility_4 = { disks = 3, materials = { wagpunk_bits = 4, townportaltalisman = 4 } },

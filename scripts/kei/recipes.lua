@@ -457,14 +457,15 @@ AddRecipe2(
         Ingredient("silk", 6),
         Ingredient("greenamulet", 1),
     },
-    TECH.NONE,
+    TECH.LOST,
     kei_config({
         atlas = LifeProtocolDefs.ICON_ATLAS,
         image = "kei_life_cd_durability_restore.tex",
         product = "kei_life_cd_durability_restore",
         nounlock = true,
-    }),
-    filters
+        sg_state = "give",
+        actionstr = "HERMITCRABSHOP",
+    })
 )
 
 AddRecipe2(
@@ -473,14 +474,15 @@ AddRecipe2(
         Ingredient("telestaff", 1),
         Ingredient("orangestaff", 1),
     },
-    TECH.NONE,
+    TECH.LOST,
     kei_config({
         atlas = LifeProtocolDefs.ICON_ATLAS,
         image = "kei_life_cd_map_teleport.tex",
         product = "kei_life_cd_map_teleport",
         nounlock = true,
-    }),
-    filters
+        sg_state = "give",
+        actionstr = "HERMITCRABSHOP",
+    })
 )
 
 -- Rotor surveyor controller recipe.
