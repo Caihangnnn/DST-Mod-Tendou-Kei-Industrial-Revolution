@@ -432,8 +432,23 @@ for _, sg_name in ipairs({ "wilson", "wilson_client" }) do
         local old_fn = locomote.fn
         locomote.fn = function(inst, data, ...)
             if inst ~= nil and inst:HasTag("kei_dormant") then
-                if inst.components.locomotor ~= nil then
-                    inst.components.locomotor:Stop()
+                local locomotor = inst.components.locomotor
+                if locomotor ~= nil then
+                    locomotor.wantstomoveforward = false
+                    locomotor.wantstorun = false
+                    locomotor.dest = nil
+                    if locomotor.ResetPath ~= nil then
+                        locomotor:ResetPath()
+                    end
+                    if locomotor.StopMoving ~= nil then
+                        locomotor:StopMoving()
+                    end
+                    if locomotor.StopUpdatingInternal ~= nil then
+                        locomotor:StopUpdatingInternal()
+                    end
+                end
+                if inst.sg ~= nil and inst.sg:HasStateTag("moving") then
+                    inst.sg:GoToState("idle")
                 end
                 return
             end
