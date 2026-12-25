@@ -22,8 +22,8 @@ Growth acceleration never shortens the ripe shelf life or rotten regrowth timer.
 
 Each seed independently rolls all seven traits. Parents do not guarantee inheritance.
 When harvested, traits carried by the plant itself have a 33% base inheritance chance
-(configurable via `KEI_CROP_MUTATION_INHERIT_CHANCE`), while uncarried traits use the
-configured base mutation rate (defaulting to 0.01).
+(`TUNING.KEI_CROP_MUTATION_INHERIT_CHANCE = 0.33`), while uncarried traits use the
+base mutation rate (`0.01`).
 Its final chance is capped at 1:
 
     base chance (0.33 for parent's own traits / 0.01 for other traits) + 0.01 * nearby family members carrying this trait

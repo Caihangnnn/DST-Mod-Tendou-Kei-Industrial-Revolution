@@ -54,7 +54,7 @@ if not TheNet:IsDedicated() then
         local open,close=ui.Open,ui.Close
         ui.Open=function(self,inst,doer,...)
             local result=open(self,inst,doer,...)
-            if inst.prefab=="krr_depot" and self.container==inst and self.isopen then
+            if inst ~= nil and inst.prefab=="krr_depot" and self.container==inst and self.isopen then
                 local Panel=require("widgets/krr_panel")
                 self.bgimage:SetSize(608,348)
                 self:SetScale(.69)
