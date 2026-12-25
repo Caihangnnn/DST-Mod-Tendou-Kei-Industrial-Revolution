@@ -6,7 +6,7 @@
 -- 模组在游戏列表中的基础信息（版本号约定：1.x.y 为正式版，0.x.y 为测试版，后续数字为迭代版本号）。
 author = "Caihangnnn"
 version = "1.0.0"
-name = "Tendou Kei"
+name = "天童柯伊/Tendou Kei(碧蓝档案/Blue Archive)"
 description = "《蔚蓝档案》天童 柯伊（天童 ケイ / 凯伊）工业革命版角色模组。\n\n从人工智能「Key」到 AMAS，从钢铁大陆的有缺陷素体到如今的身体——由自己定义了自己的千年科学学园学生，携工业电力网络、信号自动化、四阶科技树、75+ 协议与装备解析、旋翼无人机、基因作物变异及「娇小爱丽丝」随身空间降临永恒领域！"
 icon_atlas = "modicon.xml"
 icon = "modicon.tex"
