@@ -50,6 +50,10 @@ AddModRPCHandler("TendouKei", "SetKeiTaskBookSkin", function(player, skin_name)
 
     if player.components.skinner.skin_name ~= skin_name then
         player.components.skinner:SetSkinName(skin_name)
+        local cradle = player.kei_dormant_visual
+        if cradle ~= nil and cradle:IsValid() and cradle.components.skinner ~= nil then
+            cradle.components.skinner:CopySkinsFromPlayer(player, true)
+        end
     end
 end)
 
