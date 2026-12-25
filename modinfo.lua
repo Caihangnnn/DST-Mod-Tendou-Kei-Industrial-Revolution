@@ -20,11 +20,18 @@ dont_starve_compatible = false
 reign_of_giants_compatible = false
 all_clients_require_mod = true
 
--- 服务器筛选标签，方便玩家按角色 / Kei / Tendou 关键词检索。
+-- 服务器筛选标签，方便玩家按角色 / 蔚蓝档案 / Kei 关键词检索。
 server_filter_tags = {
     "character",
     "kei",
     "tendou",
+    "bluearchive",
+    "blue archive",
+    "ba",
+    "蔚蓝档案",
+    "碧蓝档案",
+    "天童柯伊",
+    "天童凯伊",
 }
 
 configuration_options = {
