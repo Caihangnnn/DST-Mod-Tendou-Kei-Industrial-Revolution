@@ -266,8 +266,6 @@ function MusicAPI:Play(index)
     self.current_index = index
     self.playing = true
     UpdateClientCarolState()
-    print("[Tendou-Kei] music ui play track " .. tostring(index)
-        .. " mode " .. tostring(self.mode) .. " volume " .. tostring(self.volume))
     if self.mode == "public" then
         if ThePlayer ~= nil then
             KillCarolMusic(ThePlayer)
@@ -395,8 +393,6 @@ AddModRPCHandler("TendouKei", "SetKeiCarolMusic", function(player, index, volume
     player._kei_carol_mode = mode
     player._kei_carol_volume = volume
     player._kei_carol_rule = rule or player._kei_carol_rule or CAROL_RULE_SEQUENCE
-    print("[Tendou-Kei] music rpc " .. tostring(command)
-        .. " track " .. tostring(index) .. " mode " .. tostring(mode))
     if command == "play" and mode == "public" then
         player._kei_carol_playing = true
         PlayCarolMusicOnEmitter(player, index, volume)
@@ -459,7 +455,6 @@ local function InstallCarolSoundHook(inst)
                 return
             end
             address = ChooseCarolSound(inst)
-            print("[Tendou-Kei] carol music " .. tostring(address))
             local channel = select(1, ...)
             return old_play_sound(self, address, channel or CAROL_CHANNEL, CAROL_VOLUME)
         end
@@ -477,7 +472,6 @@ local function InstallCarolSoundHook(inst)
                     return
                 end
                 address = ChooseCarolSound(inst)
-                print("[Tendou-Kei] carol music " .. tostring(address))
                 local params = select(1, ...)
                 local ispredicted = select(3, ...)
                 return old_play_sound_with_params(self, address, params, CAROL_VOLUME, ispredicted)

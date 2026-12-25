@@ -527,7 +527,10 @@ for tier, level in ipairs(TECH_LEVELS) do
     if tier > 2 then station.prerequisites = { TECH_LEVELS[tier - 1].building } end
     AddNode(station)
     for _, node in ipairs(Defs.CHARACTER_STAGES[tier]) do Register(node, tier) end
-    if tier > 1 then Defs.RECIPES[station.recipe] = { id = station.id } end
+    if tier > 1 then
+        Defs.RECIPES[station.recipe] = { id = station.id }
+        Defs.RECIPES[station.prefab] = { id = station.id }
+    end
     for _, rows in ipairs({ level.left_rows, level.right_rows }) do
         for _, row in ipairs(rows or {}) do
             for _, node in ipairs(row) do
